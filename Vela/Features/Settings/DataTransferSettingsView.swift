@@ -61,6 +61,18 @@ struct DataTransferSettingsView: View {
                 Text("历史以 Vela 自己的 JSON 格式导出；导入的记录会按「导入」来源写进历史列表。")
             }
 
+            Section {
+                NavigationLink {
+                    WebDAVBackupView()
+                } label: {
+                    SettingsActionLabel(title: "WebDAV 备份", systemImage: "externaldrive.connected.to.line.below")
+                }
+            } header: {
+                Text("备份到自己的服务器")
+            } footer: {
+                Text("把书签和历史记录备份到坚果云、Nextcloud、群晖等支持 WebDAV 的服务，换机或重装后再恢复。")
+            }
+
             if let summary, !summary.isEmpty {
                 Section {
                     Text(summary)

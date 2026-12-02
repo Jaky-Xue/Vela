@@ -11,6 +11,15 @@ struct SiteCapabilitiesView: View {
         guard tab.privacyMode != .private, let url else { return [] }
         return env.userScripts.scripts.filter { $0.enabled && (UserScriptMatcher.matches($0, url: url) || env.webCoordinator.hasScriptFrame(id: $0.id, tabId: tab.id)) }
     }
+    /// 跟踪保护 as it applies to this site: the level in force, or the site
+    /// exception that turns it off here.
+    private var trackingStatus: String {
+        let level = env.settings.preferences.webSecurity.trackingProtection
+        guard level != .off else { return "已关闭" }
+        if env.settings.contentBlocker.isExcepted(host: host) { return "站点放行" }
+        return env.services.contentBlocker.trackingLevelInForce == level ? level.displayName : "准备中"
+    }
+
     var body: some View {
         List {
             Section {
@@ -19,6 +28,7 @@ struct SiteCapabilitiesView: View {
             }
             Section("页面保护") {
                 LabeledContent("过滤状态", value: !env.settings.contentBlocker.enabled ? "已关闭" : env.settings.contentBlocker.isExcepted(host: host) ? "站点放行" : env.services.contentBlocker.isReady ? "已就绪" : "准备中")
+                LabeledContent("跟踪保护", value: trackingStatus)
                 NavigationLink("过滤管理") { ContentBlockerSettingsView() }
                 Toggle("暂停隐藏", isOn: Binding(get: { (env.settings.manualElementHide.pausedHosts ?? []).contains(host) }, set: { paused in
                     env.settings.updateManualElementHide {
