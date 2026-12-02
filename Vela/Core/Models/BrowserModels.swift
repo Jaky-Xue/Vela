@@ -296,7 +296,8 @@ public struct ExternalNavigationSiteRule: Codable, Equatable, Sendable, Identifi
 
 // MARK: - Tracking protection
 
-/// `BrowserTrackingProtectionSettingsCoordinator`.
+/// 跟踪保护. Each level above `off` attaches a third-party-only block list
+/// (`TrackingProtectionRules`) to every page.
 public enum TrackingProtectionLevel: String, Codable, Sendable, CaseIterable, Identifiable {
     /// No cross-site cookie blocking.
     case off
@@ -318,11 +319,11 @@ public enum TrackingProtectionLevel: String, Codable, Sendable, CaseIterable, Id
     public var detail: String {
         switch self {
         case .off:
-            return "允许所有 Cookie 与跨站跟踪。"
+            return "不额外拦截。WebKit 自带的智能防跟踪（限制第三方 Cookie）仍然有效。"
         case .standard:
-            return "阻止第三方 Cookie，保留站点登录状态。"
+            return "拦截第三方的访问统计、会话录制和设备指纹采集服务，不影响网页内容。"
         case .strict:
-            return "阻止第三方 Cookie，并对已知跟踪脚本收紧。可能影响部分站点登录。"
+            return "在标准的基础上，再拦截社交网络像素、广告效果追踪和分享插件。少数网站的分享按钮或嵌入内容可能无法显示。"
         }
     }
 }
@@ -556,6 +557,9 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
     /// 视口抬到 1200 的桌面宽度再等比缩放，让 768–1024 宽的 iPad 也进入站点
     /// 的桌面断点。Optional for decode compatibility; absent means on.
     public var desktopViewportEnabled: Bool?
+    /// 下拉刷新：页面在顶部继续往下拉时重新载入。Optional for decode
+    /// compatibility; absent means on, which is what Safari ships.
+    public var pullToRefreshEnabled: Bool?
 
     public init(
         searchEngine: SearchEngineSettings = .default,
@@ -604,7 +608,8 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
         keepsRecentlyClosedTabs: Bool? = nil,
         novelPageMode: String? = nil,
         forcedZoomEnabled: Bool? = nil,
-        desktopViewportEnabled: Bool? = nil
+        desktopViewportEnabled: Bool? = nil,
+        pullToRefreshEnabled: Bool? = nil
     ) {
         self.searchEngine = searchEngine
         self.webSecurity = webSecurity
@@ -653,7 +658,11 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
         self.novelPageMode = novelPageMode
         self.forcedZoomEnabled = forcedZoomEnabled
         self.desktopViewportEnabled = desktopViewportEnabled
+        self.pullToRefreshEnabled = pullToRefreshEnabled
     }
+
+    /// The resolved switch: 下拉刷新 is on unless explicitly turned off.
+    public var pullsToRefresh: Bool { pullToRefreshEnabled ?? true }
 
     /// The resolved switch: protection is on unless explicitly turned off.
     public var topProtectionEnabled: Bool { topProtection ?? true }

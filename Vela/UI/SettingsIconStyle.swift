@@ -69,6 +69,7 @@ extension SettingsDestination {
         case .elementHide: return "隐藏的元素"
         case .passwords: return "密码与保险箱"
         case .privateBrowsing: return "无痕模式"
+        case .safeBrowsing: return "安全浏览"
         case .sitePermissions: return "网站权限"
         case .externalNavigation: return "外部应用跳转"
         case .webrtc: return "WebRTC 泄露防护"
@@ -93,6 +94,7 @@ extension SettingsDestination {
         case .elementHide: return "eye.slash"
         case .passwords: return "key.fill"
         case .privateBrowsing: return "eyeglasses"
+        case .safeBrowsing: return "checkmark.shield"
         case .sitePermissions: return "lock.shield"
         case .externalNavigation: return "arrow.up.forward.app"
         case .webrtc: return "shield.lefthalf.filled"
@@ -118,6 +120,7 @@ extension SettingsDestination {
         case .elementHide: return 0xF0509A
         case .passwords: return 0xF5B301
         case .privateBrowsing: return 0x9B5DE5
+        case .safeBrowsing: return 0x34A853
         case .sitePermissions: return 0x2F7BF6
         case .externalNavigation: return 0xF5413A
         case .webrtc: return 0x0FA3B1
@@ -142,6 +145,7 @@ extension SettingsDestination {
         case .elementHide: return 0xD12C78
         case .passwords: return 0xD29400
         case .privateBrowsing: return 0x7D3FC8
+        case .safeBrowsing: return 0x1E7E34
         case .sitePermissions: return 0x1B5FD0
         case .externalNavigation: return 0xD32720
         case .webrtc: return 0x0A8290
@@ -181,6 +185,8 @@ extension SettingsDestination {
             return "密码 保险箱 自动填充 password vault autofill"
         case .privateBrowsing:
             return "无痕 隐私 私密 隐身 验证 锁定 private incognito"
+        case .safeBrowsing:
+            return "安全 浏览 跟踪 追踪 防跟踪 隐私 https 加密 证书 tracking protection https secure"
         case .sitePermissions:
             return "网站 权限 摄像头 麦克风 位置 通知 permission camera microphone location"
         case .externalNavigation:

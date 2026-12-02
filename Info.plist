@@ -157,5 +157,7 @@
 	     the vault can only be opened with the passcode. -->
 	<key>NSFaceIDUsageDescription</key>
 	<string>Vela 使用面容 ID 解锁密码与保险箱。</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Vela 在你选择「存储图像」时，把网页截图或网页中的图片保存到照片图库。</string>
 </dict>
 </plist>

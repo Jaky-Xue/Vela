@@ -30,6 +30,7 @@ enum MenuPresentation: Equatable {
     case bookshelf
     case passwords
     case qrScanner
+    case pageTools
 }
 
 /// The shelf a bookshelf sheet was opened for.
@@ -74,6 +75,7 @@ enum ShellOverlay: Identifiable {
     case share
     case addBookmarkChoice
     case siteCapabilities
+    case pageTools
 
     /// The overlay's identity, without its payload.
     ///
@@ -96,6 +98,7 @@ enum ShellOverlay: Identifiable {
         case share
         case addBookmarkChoice
         case siteCapabilities
+        case pageTools
     }
 
     var kind: Kind {
@@ -114,6 +117,7 @@ enum ShellOverlay: Identifiable {
         case .share: return .share
         case .addBookmarkChoice: return .addBookmarkChoice
         case .siteCapabilities: return .siteCapabilities
+        case .pageTools: return .pageTools
         }
     }
 
@@ -140,6 +144,7 @@ enum ShellOverlay: Identifiable {
         case .share: self = .share
         case .addBookmarkChoice: self = .addBookmarkChoice
         case .siteCapabilities: self = .siteCapabilities
+        case .pageTools: self = .pageTools
         }
     }
 }

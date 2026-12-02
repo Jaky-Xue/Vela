@@ -34,6 +34,14 @@ public final class BrowserWebCoordinator: NSObject {
     let settings: SettingsService
     let contentBlocker: ContentBlocker
     private let attachedContentRules = NSMapTable<WKUserContentController, WKContentRuleList>.weakToStrongObjects()
+    /// The 跟踪保护 list attached to each controller, tracked apart from the ad
+    /// filter so either can change without disturbing the other.
+    private let attachedTrackingRules = NSMapTable<WKUserContentController, WKContentRuleList>.weakToStrongObjects()
+    /// HTTPS 优先: the cleartext address each tab's in-flight upgrade replaced,
+    /// so a failed secure attempt can fall back to it exactly once.
+    @ObservationIgnored var httpsUpgradeOrigins: [String: URL] = [:]
+    /// Hosts that failed an HTTPS upgrade this launch and are loaded as asked.
+    @ObservationIgnored var httpsUpgradeExemptHosts: Set<String> = []
     let history: HistoryService
     let downloads: DownloadService
     let userScripts: UserScriptRepository
@@ -955,16 +963,34 @@ extension BrowserWebCoordinator: BrowserWebViewConfigurationProviding {
     }
 
     func updateContentRules(forHost host: String?, in controller: WKUserContentController) {
-        let current = attachedContentRules.object(forKey: controller)
-        let desired = contentBlocker.ruleList(forHost: host)
+        Self.swapRuleList(
+            contentBlocker.ruleList(forHost: host),
+            in: controller,
+            ledger: attachedContentRules
+        )
+        Self.swapRuleList(
+            contentBlocker.trackingRuleList(forHost: host),
+            in: controller,
+            ledger: attachedTrackingRules
+        )
+    }
+
+    /// Replaces the one list a ledger tracks on a controller, touching the
+    /// controller only when the list actually changes.
+    private static func swapRuleList(
+        _ desired: WKContentRuleList?,
+        in controller: WKUserContentController,
+        ledger: NSMapTable<WKUserContentController, WKContentRuleList>
+    ) {
+        let current = ledger.object(forKey: controller)
         guard current !== desired else { return }
 
         if let current { controller.remove(current) }
         if let desired {
             controller.add(desired)
-            attachedContentRules.setObject(desired, forKey: controller)
+            ledger.setObject(desired, forKey: controller)
         } else {
-            attachedContentRules.removeObject(forKey: controller)
+            ledger.removeObject(forKey: controller)
         }
     }
 

@@ -98,6 +98,14 @@ struct WebViewHost: UIViewRepresentable {
     /// only ever learns that a load started and that it finished — so a progress
     /// line fed from the tab sits at zero and then snaps to full.
     let onProgress: ((Double) -> Void)?
+    /// 下拉刷新. Called when the page is pulled down past its top by more than
+    /// the trigger distance and released; nil turns the gesture off.
+    ///
+    /// Drawn and detected by the host rather than with a `UIRefreshControl`:
+    /// a refresh control works by changing the scroll view's top inset, and
+    /// the top inset here is owned by the container (`updateTopLayout`), which
+    /// would fight it on every layout pass.
+    var onPullToRefresh: (() -> Void)? = nil
 
     func makeUIView(context: Context) -> WebViewContainerView {
         let container = WebViewContainerView()
@@ -115,6 +123,11 @@ struct WebViewHost: UIViewRepresentable {
         container.topContentOffset = topContentOffset
         container.protectsStatusBar = protectsStatusBar
         container.statusBarStrip = statusBarStrip
+        context.coordinator.configurePullToRefresh(
+            webView: webView,
+            container: container,
+            handler: onPullToRefresh
+        )
 
         let pageColour = UIColor(pageColor)
         // Overscroll shows the colour WebKit paints behind the document;
@@ -167,6 +180,7 @@ struct WebViewHost: UIViewRepresentable {
         // outlives this view.
         container.detachWebView()
         coordinator.stopObserving()
+        coordinator.stopPullToRefresh()
     }
 
     func makeCoordinator() -> Coordinator {
@@ -180,8 +194,82 @@ struct WebViewHost: UIViewRepresentable {
     /// immune to a page that swallows scroll events or never installs the
     /// script. Progress is observed for the same reason — `estimatedProgress` is
     /// a `WKWebView` property, so there is nothing for a page to opt out of.
-    final class Coordinator {
+    final class Coordinator: NSObject {
         private(set) var observedWebView: WKWebView?
+
+        // 下拉刷新 state.
+        private weak var pullWebView: WKWebView?
+        private weak var pullContainer: WebViewContainerView?
+        private var pullHandler: (() -> Void)?
+        /// Whether the current drag began with the page at its top. A drag that
+        /// began mid-page and bounced at the top is a fling, not a pull.
+        private var pullBeganAtTop = false
+        private var pullArmed = false
+        private var pullFeedback: UISelectionFeedbackGenerator?
+        static let pullTriggerDistance: CGFloat = 84
+
+        @MainActor
+        func configurePullToRefresh(
+            webView: WKWebView,
+            container: WebViewContainerView,
+            handler: (() -> Void)?
+        ) {
+            pullHandler = handler
+            pullContainer = container
+            guard pullWebView !== webView else { return }
+            pullWebView?.scrollView.panGestureRecognizer.removeTarget(self, action: #selector(handlePullPan(_:)))
+            pullWebView = webView
+            webView.scrollView.panGestureRecognizer.addTarget(self, action: #selector(handlePullPan(_:)))
+        }
+
+        @MainActor
+        func stopPullToRefresh() {
+            pullWebView?.scrollView.panGestureRecognizer.removeTarget(self, action: #selector(handlePullPan(_:)))
+            pullWebView = nil
+            pullHandler = nil
+            pullBeganAtTop = false
+            pullArmed = false
+            pullContainer?.endPullIndicator(triggered: false)
+        }
+
+        @MainActor
+        @objc private func handlePullPan(_ pan: UIPanGestureRecognizer) {
+            guard let webView = pullWebView, let container = pullContainer else { return }
+            let scrollView = webView.scrollView
+            let distance = -(scrollView.contentOffset.y + scrollView.contentInset.top)
+            let trigger = Self.pullTriggerDistance
+
+            switch pan.state {
+            case .began:
+                pullBeganAtTop = pullHandler != nil && distance >= -1
+                pullArmed = false
+                if pullBeganAtTop {
+                    if pullFeedback == nil { pullFeedback = UISelectionFeedbackGenerator() }
+                    pullFeedback?.prepare()
+                }
+            case .changed:
+                guard pullBeganAtTop else { return }
+                container.updatePullIndicator(distance: distance, trigger: trigger)
+                if distance >= trigger, !pullArmed {
+                    pullArmed = true
+                    pullFeedback?.selectionChanged()
+                } else if distance < trigger * 0.8, pullArmed {
+                    pullArmed = false
+                }
+            case .ended:
+                guard pullBeganAtTop else { return }
+                pullBeganAtTop = false
+                let fire = distance >= trigger && pullHandler != nil
+                container.endPullIndicator(triggered: fire)
+                pullArmed = false
+                if fire { pullHandler?() }
+            default:
+                guard pullBeganAtTop else { return }
+                pullBeganAtTop = false
+                pullArmed = false
+                container.endPullIndicator(triggered: false)
+            }
+        }
         private var offsetObservation: NSKeyValueObservation?
         private var pendingOffset: Double?
         private var scrollDeliveryTask: Task<Void, Never>?
@@ -484,6 +572,78 @@ final class WebViewContainerView: UIView {
         updateTopLayout()
         webView.scrollView.contentInset.bottom = 0
         webView.scrollView.verticalScrollIndicatorInsets.bottom = 0
+    }
+
+    // MARK: 下拉刷新 indicator
+
+    private var pullIndicator: UIVisualEffectView?
+    private var pullIcon: UIImageView?
+
+    private func makePullIndicator() -> UIVisualEffectView {
+        if let pullIndicator { return pullIndicator }
+        let indicator = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
+        indicator.layer.cornerRadius = 19
+        indicator.layer.cornerCurve = .continuous
+        indicator.clipsToBounds = true
+        indicator.isUserInteractionEnabled = false
+        indicator.isAccessibilityElement = false
+        indicator.alpha = 0
+        let icon = UIImageView(image: UIImage(
+            systemName: "arrow.clockwise",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+        ))
+        icon.tintColor = .secondaryLabel
+        icon.contentMode = .center
+        icon.frame = CGRect(x: 0, y: 0, width: 38, height: 38)
+        indicator.contentView.addSubview(icon)
+        addSubview(indicator)
+        pullIndicator = indicator
+        pullIcon = icon
+        return indicator
+    }
+
+    /// Places the indicator under the page's top edge, following the pull.
+    func updatePullIndicator(distance: CGFloat, trigger: CGFloat) {
+        let indicator = makePullIndicator()
+        bringSubviewToFront(indicator)
+        let progress = max(0, min(1, distance / trigger))
+        let size: CGFloat = 38
+        let inset = attachedWebView?.scrollView.contentInset.top ?? 0
+        let travel = min(max(0, distance), trigger * 1.4)
+        indicator.layer.removeAllAnimations()
+        indicator.transform = .identity
+        indicator.frame = CGRect(
+            x: (bounds.width - size) / 2,
+            y: reservedTop + inset + max(6, travel / 2 - size / 2),
+            width: size,
+            height: size
+        )
+        indicator.alpha = progress
+        let armed = distance >= trigger
+        pullIcon?.layer.removeAllAnimations()
+        pullIcon?.transform = CGAffineTransform(rotationAngle: progress * .pi * 1.6)
+        pullIcon?.tintColor = armed ? tintColor : .secondaryLabel
+        indicator.transform = armed ? CGAffineTransform(scaleX: 1.1, y: 1.1) : .identity
+    }
+
+    /// Takes the indicator away: a quick spin when the pull fired, a fade
+    /// when it was let go short of the trigger.
+    func endPullIndicator(triggered: Bool) {
+        guard let indicator = pullIndicator, indicator.alpha > 0 else { return }
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        if triggered, !reduceMotion {
+            UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseInOut]) {
+                self.pullIcon?.transform = CGAffineTransform(rotationAngle: .pi * 1.99)
+            }
+        }
+        UIView.animate(
+            withDuration: reduceMotion ? 0.1 : 0.25,
+            delay: triggered && !reduceMotion ? 0.3 : 0,
+            options: [.beginFromCurrentState, .curveEaseOut]
+        ) {
+            indicator.alpha = 0
+            indicator.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        }
     }
 
     /// Removes the web view from the hierarchy without releasing it.

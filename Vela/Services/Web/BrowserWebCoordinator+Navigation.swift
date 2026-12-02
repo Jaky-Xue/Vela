@@ -229,6 +229,24 @@ extension BrowserWebCoordinator: WKNavigationDelegate {
             return .allow
         }
 
+        // 4. HTTPS 优先. A cleartext page view to a public host is tried over
+        //    TLS first; `handleLoadFailure` falls back to the address that was
+        //    asked for when the secure attempt cannot connect. The rewrite is a
+        //    cancel-and-reissue, like the app-link one below, so the secure
+        //    request comes back through this policy as an ordinary navigation.
+        if let upgraded = httpsUpgrade(for: navigationAction, url: url, tab: tab) {
+            let request = navigationAction.request
+            Task { @MainActor [weak self, weak webView] in
+                guard let webView, self?.tab(for: webView)?.id == tab.id else { return }
+                var secure = request
+                secure.url = upgraded
+                secure.setValue(nil, forHTTPHeaderField: "User-Agent")
+                webView.load(secure)
+            }
+            log(tab: tab, event: .redirect, url: url.absoluteString, type: typeName, finalUrl: upgraded.absoluteString)
+            return .cancel
+        }
+
         // Apply the destination identity before either rewrite can issue a request.
         let isWebNavigation = !tab.isOfflinePage && (scheme == "http" || scheme == "https")
         let identity = webIdentity(for: tab, url: url)
@@ -309,6 +327,35 @@ extension BrowserWebCoordinator: WKNavigationDelegate {
             transition: Self.transition(for: navigationAction.navigationType)
         )
         return .allow
+    }
+
+    /// The secure address a navigation should be retried at, if any.
+    ///
+    /// Also notices the one case that must *not* be upgraded again: the secure
+    /// attempt redirecting back to cleartext on the same host, which is a site
+    /// saying it only serves http. Upgrading that would loop; the host is
+    /// exempted for the rest of the launch instead.
+    @MainActor
+    func httpsUpgrade(for action: WKNavigationAction, url: URL, tab: BrowserTabState) -> URL? {
+        guard url.scheme?.lowercased() == "http" else { return nil }
+        let host = url.host?.lowercased() ?? ""
+        if let origin = httpsUpgradeOrigins[tab.id] {
+            httpsUpgradeOrigins.removeValue(forKey: tab.id)
+            if origin.host?.lowercased() == host {
+                httpsUpgradeExemptHosts.insert(host)
+                return nil
+            }
+        }
+        guard settings.preferences.webSecurity.httpsFirstNavigation,
+              !tab.isOfflinePage,
+              action.navigationType == .other || action.navigationType == .linkActivated,
+              (action.request.httpMethod ?? "GET") == "GET",
+              action.request.httpBody == nil,
+              action.request.httpBodyStream == nil,
+              let upgraded = HTTPSUpgradePolicy.upgradedURL(for: url, exemptHosts: httpsUpgradeExemptHosts)
+        else { return nil }
+        httpsUpgradeOrigins[tab.id] = url
+        return upgraded
     }
 
     /// Maps WebKit's navigation type onto the history transition taxonomy, so a
@@ -553,6 +600,9 @@ extension BrowserWebCoordinator: WKNavigationDelegate {
 
             tab.isHome = false
             tab.loadState = .committed
+            // A document arrived: whatever HTTPS 优先 attempt this tab had in
+            // flight either succeeded or was replaced.
+            self.httpsUpgradeOrigins.removeValue(forKey: tab.id)
             if let url = webView.url,
                !(tab.isOfflinePage && url.absoluteString.hasPrefix("about:")) {
                 tab.url = url.absoluteString
@@ -826,6 +876,21 @@ extension BrowserWebCoordinator: WKNavigationDelegate {
         // the request the tab actually made. Dropping it there is what leaves a
         // tab stuck on a page that never loads with nothing to show for it.
         if isStale(navigation, in: webView), webView.isLoading { return }
+
+        // HTTPS 优先's fallback: the secure attempt could not be made, so the
+        // address the user asked for is loaded as asked, and the host is not
+        // tried over TLS again this launch.
+        if let origin = httpsUpgradeOrigins[tab.id],
+           HTTPSUpgradePolicy.shouldFallBack(after: nsError) {
+            httpsUpgradeOrigins.removeValue(forKey: tab.id)
+            if let host = origin.host?.lowercased() {
+                httpsUpgradeExemptHosts.insert(host)
+            }
+            log(tab: tab, event: .redirect, url: trace(for: webView)?.url ?? tab.url,
+                finalUrl: origin.absoluteString, error: nsError)
+            webView.load(URLRequest(url: origin))
+            return
+        }
 
         if TabNavigationFailure.isCancellation(nsError) {
             // A page that already committed is still on screen and is not

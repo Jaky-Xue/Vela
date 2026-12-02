@@ -119,6 +119,9 @@ final class PublicWebSmokeTests: XCTestCase {
     /// pages" presented itself. `example.com` serves both schemes.
     func testACleartextHttpPageOpens() async throws {
         guard let url = URL(string: "http://example.com/") else { return XCTFail("bad test URL") }
+        // This test is about the cleartext exemption itself; HTTPS 优先 would
+        // otherwise turn the request into an https one before it is sent.
+        harness.settings.update { $0.webSecurity.httpsFirstNavigation = false }
         let tab = harness.open(url)
 
         // Polled without failing first, so that "no answer at all" and "Vela was

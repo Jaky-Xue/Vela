@@ -12,7 +12,7 @@ import WebKit
 
 extension BrowserShellView {
     func presentations() -> some View {
-        bookmarksPresentations()
+        pageToolsPresentation(bookmarksPresentations())
         .sheet(isPresented: shell.binding(forKind: .siteCapabilities)) {
             if let tab = activeTab {
                 NavigationStack { SiteCapabilitiesView(tab: tab) }.environment(env).browserAmbientSheet()
@@ -294,6 +294,33 @@ extension BrowserShellView {
                     .presentationDragIndicator(.visible)
                     .browserGlassSheet()
             }
+    }
+
+    /// 网页工具: reader, print, PDF, screenshot, source and connection details
+    /// for the page on screen.
+    ///
+    /// Wrapped around the chain rather than added to it for the same reason
+    /// the bookmarks layer is: the chain is at the type checker's budget.
+    private func pageToolsPresentation<Content: View>(_ content: Content) -> some View {
+        content.sheet(isPresented: shell.binding(forKind: .pageTools)) {
+            if let tab = activeTab, let webView = tabManager.webView(for: tab.id) {
+                PageToolsView(
+                    webView: webView,
+                    pageTitle: tab.title,
+                    pageURL: URL(string: tab.url),
+                    isPrivate: tab.privacyMode == .private,
+                    onOpenURL: { url in
+                        shell.dismiss(kind: .pageTools)
+                        navigate(to: url, in: tab)
+                    }
+                )
+                .environment(env)
+                .browserAmbientSheet()
+            } else {
+                Text("当前没有可以操作的网页。")
+                    .padding()
+            }
+        }
     }
 
     /// The bookmarks sheet exists on phone only; on iPad the same flag drives

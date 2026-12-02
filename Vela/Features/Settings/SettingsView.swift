@@ -196,6 +196,10 @@ struct SettingsView: View {
                     destination: .privateBrowsing,
                     detail: env.settings.preferences.lockPrivateTabs ? "需验证" : "无需验证"
                 ),
+                SettingsRowSpec(
+                    destination: .safeBrowsing,
+                    detail: env.settings.preferences.webSecurity.trackingProtection.displayName
+                ),
                 SettingsRowSpec(destination: .sitePermissions),
                 SettingsRowSpec(
                     destination: .externalNavigation,
@@ -386,6 +390,7 @@ enum SettingsDestination: String, Identifiable, Hashable, CaseIterable {
     case elementHide
     case passwords
     case privateBrowsing
+    case safeBrowsing
     case sitePermissions
     case externalNavigation
     case webrtc
@@ -412,6 +417,7 @@ enum SettingsDestination: String, Identifiable, Hashable, CaseIterable {
         case .elementHide: ElementHideSettingsView()
         case .passwords: PasswordVaultView()
         case .privateBrowsing: PrivateBrowsingSettingsView()
+        case .safeBrowsing: SafeBrowsingSettingsView()
         case .sitePermissions: SitePermissionsSettingsView()
         case .externalNavigation: ExternalNavigationSettingsView()
         case .webrtc: WebRTCProtectionSettingsView()

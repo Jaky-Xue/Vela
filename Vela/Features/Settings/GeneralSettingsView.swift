@@ -128,6 +128,11 @@ struct GeneralSettingsView: View {
                     get: { env.settings.preferences.topProtectionEnabled },
                     set: { value in env.settings.update { $0.topProtection = value } }
                 ))
+
+                Toggle("下拉刷新", isOn: Binding(
+                    get: { env.settings.preferences.pullsToRefresh },
+                    set: { value in env.settings.update { $0.pullToRefreshEnabled = value } }
+                ))
             } header: {
                 Text("界面与显示")
             }

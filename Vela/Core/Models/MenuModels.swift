@@ -19,6 +19,7 @@ import Foundation
 enum VelaMenuAction: String, CaseIterable, Identifiable, Sendable, Equatable {
     case addBookmark
     case share
+    case pageTools
     case findInPage
     case novel
     case bookshelf
@@ -45,6 +46,7 @@ enum VelaMenuAction: String, CaseIterable, Identifiable, Sendable, Equatable {
         switch self {
         case .addBookmark: return "添加书签"
         case .share: return "分享"
+        case .pageTools: return "网页工具"
         case .findInPage: return "查找网页"
         case .novel: return "小说模式"
         case .bookshelf: return "书架"
@@ -69,6 +71,7 @@ enum VelaMenuAction: String, CaseIterable, Identifiable, Sendable, Equatable {
         switch self {
         case .addBookmark: return "bookmark"
         case .share: return "square.and.arrow.up"
+        case .pageTools: return "wrench.and.screwdriver"
         case .findInPage: return "magnifyingglass"
         case .novel: return "text.book.closed"
         case .bookshelf: return "books.vertical"
@@ -94,7 +97,7 @@ enum VelaMenuAction: String, CaseIterable, Identifiable, Sendable, Equatable {
     /// reference panels grey out what a page-less context cannot do.
     var requiresPage: Bool {
         switch self {
-        case .addBookmark, .share, .findInPage, .novel,
+        case .addBookmark, .share, .pageTools, .findInPage, .novel,
              .hideElements, .desktopSite, .saveOfflinePage, .reload:
             return true
         default:

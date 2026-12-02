@@ -302,6 +302,7 @@ final class ShellState {
         case .bookshelf: onBookshelfRequested?()
         case .passwords: present(.passwords)
         case .qrScanner: present(.qrScanner)
+        case .pageTools: present(.pageTools)
         }
     }
 }

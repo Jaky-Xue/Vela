@@ -22,6 +22,20 @@ public final class ContentBlocker {
     private var compiledList: WKContentRuleList?
     private var hasRestoredCache = false
 
+    // MARK: Tracking protection state
+
+    /// Identifier prefix of the compiled 跟踪保护 lists. Distinct from
+    /// `identifier`, so the ad filter's pruning never removes them.
+    public static let trackingIdentifierPrefix = "org.vela.browser.tracking-protection"
+    /// The level whose list is attached to pages right now.
+    public private(set) var trackingLevelInForce: TrackingProtectionLevel = .off
+    /// Rules in the attached tracking list.
+    public private(set) var trackingRuleCount = 0
+    /// Why the last tracking compile failed, if it did.
+    public private(set) var trackingError: String?
+    private var trackingList: WKContentRuleList?
+    private var trackingCompileTask: Task<Void, Never>?
+
     public init(settings: SettingsService, store: WKContentRuleListStore? = nil,
                 cacheDirectory: URL? = nil, session: URLSession? = nil) {
         self.settings = settings
@@ -40,7 +54,95 @@ public final class ContentBlocker {
         return compiledList
     }
 
+    /// The 跟踪保护 list for a page, or nil when the level is off, the list
+    /// has not compiled yet, or the user let the site through.
+    ///
+    /// The per-site exception is shared with the ad filter: 「站点放行」 is the
+    /// one switch a user reaches for when a site breaks, and it should not
+    /// leave a second, invisible filter behind.
+    public func trackingRuleList(forHost host: String?) -> WKContentRuleList? {
+        guard trackingLevelInForce != .off, let trackingList else { return nil }
+        if let host, settings.contentBlocker.isExcepted(host: host) { return nil }
+        return trackingList
+    }
+
+    /// Stores a new 跟踪保护 level and compiles its list. Open pages pick it up
+    /// through `onChange`; a reload is what applies it to requests already made.
+    public func setTrackingProtection(_ level: TrackingProtectionLevel) {
+        settings.update { $0.webSecurity.trackingProtection = level }
+        applyTrackingProtection()
+    }
+
+    /// Compiles (or looks up) the list for the stored level.
+    public func applyTrackingProtection() {
+        let level = settings.preferences.webSecurity.trackingProtection
+        trackingCompileTask?.cancel()
+        trackingCompileTask = Task { [weak self] in
+            await self?.compileTracking(level)
+        }
+    }
+
+    private func compileTracking(_ level: TrackingProtectionLevel) async {
+        guard let text = TrackingProtectionRules.filterList(for: level) else {
+            let changed = trackingList != nil
+            trackingList = nil
+            trackingRuleCount = 0
+            trackingLevelInForce = .off
+            trackingError = nil
+            if changed { onChange?() }
+            removeStaleTrackingLists(keeping: nil)
+            return
+        }
+        let compiled = await Task.detached(priority: .utility) {
+            AdBlockRuleCompiler.compile(filterList: text, includeCosmetic: false)
+        }.value
+        guard !Task.isCancelled else { return }
+        do {
+            guard compiled.invalidRuleCount == 0, !compiled.rules.isEmpty else {
+                throw FilterError.invalid("跟踪保护规则无效")
+            }
+            let encoded = try AdBlockRuleCompiler.encode(compiled.rules)
+            let id = Self.trackingIdentifierPrefix + "." + level.rawValue + "."
+                + String(Self.hash(Data(encoded.utf8)).prefix(16))
+            let store = self.store
+            let existing: WKContentRuleList? = await withCheckedContinuation { continuation in
+                store.lookUpContentRuleList(forIdentifier: id) { list, _ in
+                    continuation.resume(returning: list)
+                }
+            }
+            let list: WKContentRuleList?
+            if let existing {
+                list = existing
+            } else {
+                list = try await store.compileContentRuleList(forIdentifier: id, encodedContentRuleList: encoded)
+            }
+            guard !Task.isCancelled else { return }
+            guard let list else { throw FilterError.invalid("WebKit 未返回跟踪保护规则") }
+            trackingList = list
+            trackingRuleCount = compiled.rules.count
+            trackingLevelInForce = level
+            trackingError = nil
+            onChange?()
+            removeStaleTrackingLists(keeping: id)
+        } catch {
+            trackingError = error.localizedDescription
+        }
+    }
+
+    private func removeStaleTrackingLists(keeping id: String?) {
+        store.getAvailableContentRuleListIdentifiers { [weak self] identifiers in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                for candidate in identifiers ?? []
+                where candidate.hasPrefix(Self.trackingIdentifierPrefix) && candidate != id {
+                    self.store.removeContentRuleList(forIdentifier: candidate) { _ in }
+                }
+            }
+        }
+    }
+
     public func prepare() {
+        if trackingCompileTask == nil { applyTrackingProtection() }
         guard !isCompiling else { return }
         isCompiling = true
         Task { [weak self] in

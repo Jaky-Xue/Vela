@@ -209,7 +209,12 @@ extension BrowserShellView {
                             },
                             onProgress: { progress in
                                 env.tabManager.updateProgress(progress, id: tab.id)
-                            }
+                            },
+                            // 下拉刷新: the page pulled past its top reloads,
+                            // the way Safari does. Nil turns the gesture off.
+                            onPullToRefresh: env.settings.preferences.pullsToRefresh
+                                ? { _ = navigationActions.reload(tab) }
+                                : nil
                         )
                         .id("web-\(tab.id)")
                         // 顶部保护 on: let SwiftUI end the host at the top safe

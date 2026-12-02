@@ -181,6 +181,8 @@ extension BrowserShellView {
             queueMenuPresentation(.addBookmark)
         case .share:
             queueMenuPresentation(.share)
+        case .pageTools:
+            queueMenuPresentation(.pageTools)
         case .findInPage:
             showFindBar = true
         case .saveOfflinePage:
