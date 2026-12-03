@@ -177,19 +177,18 @@ struct NewTabHomeView: View {
 
     // MARK: - Start page
 
-    /// The empty shelf offers the first shortcut.
+    /// The empty shelf gives the first shortcut one prominent touch target.
     private var emptyHome: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: BrowserSpacing.row) {
             AccentGlyphBadge(
-                systemImage: isPrivate ? "eyeglasses" : "safari",
-                size: 76,
-                iconSize: 34
+                systemImage: isPrivate ? "eyeglasses" : "safari"
             )
             Text(isPrivate ? "无痕浏览" : "开始浏览")
-                .font(.title3.weight(.semibold))
+                .font(BrowserTypography.title)
+                .accessibilityAddTraits(.isHeader)
                 .foregroundStyle(homePrimaryText)
             Text(isPrivate ? "不留下访问记录" : "输入网址开始浏览")
-                .font(.footnote)
+                .font(BrowserTypography.subheadline)
                 .foregroundStyle(homeSecondaryText)
                 .multilineTextAlignment(.center)
 
@@ -197,21 +196,20 @@ struct NewTabHomeView: View {
                 showingNewFavorite = true
             } label: {
                 Label("添加图标", systemImage: "plus")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(homePrimaryText)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(palette.controlFill.opacity(0.7), in: Capsule())
+                    .font(BrowserTypography.callout.weight(.semibold))
+                    .foregroundStyle(palette.onAccent)
+                    .padding(.horizontal, BrowserSpacing.regular)
+                    .frame(minHeight: BrowserControlSize.touchTarget)
+                    .background(palette.accent, in: Capsule())
             }
-            .buttonStyle(.plain)
-            .padding(.top, 2)
+            .buttonStyle(JellyPressButtonStyle())
+            .hoverEffect(.highlight)
         }
         .shadow(color: homeTextShadow, radius: 8, y: 1)
         .frame(maxWidth: .infinity)
         .onTapGesture { onChromeSwipe?(60) }
         .simultaneousGesture(chromeSwipeGesture)
-        .padding(.top, 28)
-        .padding(.bottom, 40)
+        .padding(.vertical, BrowserSpacing.page)
     }
 
     // MARK: - Add door
@@ -433,7 +431,8 @@ struct NewTabHomeView: View {
             iconSize: tileIconSize,
             cornerRadius: tileCornerRadius,
             titleColor: homePrimaryText,
-            titleShadow: homeTextShadow
+            titleShadow: homeTextShadow,
+            titleHasBackdrop: backgroundImage != nil
         )
         .contentShape(Rectangle())
     }
@@ -671,7 +670,7 @@ struct NewTabHomeView: View {
 
     private func endFavoriteDrag() {
         guard draggingFavoriteID != nil else { return }
-        withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.88)) {
+        withAnimation(BrowserMotion.tileDrag(reduceMotion)) {
             draggingFavoriteID = nil
             favoriteDragTranslation = .zero
         }

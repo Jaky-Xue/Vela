@@ -2,7 +2,8 @@
 //  SiteIconView.swift
 //  Vela
 //
-//  The favicon tile: a site icon that cascades through its sources and trims its transparent margins.
+//  Favicon artwork uses a neutral board. Missing artwork keeps its identity
+//  with one stable hue, without changing how the underlying image is fetched.
 //
 
 import ImageIO
@@ -56,7 +57,7 @@ struct SiteIconView: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: resolvedCornerRadius, style: .continuous)
-                .fill(tileFill)
+                .fill(iconBackground)
 
             if let image {
                 Image(uiImage: image)
@@ -77,8 +78,8 @@ struct SiteIconView: View {
                     .padding(size * Self.iconInset)
             } else {
                 Text(initial)
-                    .font(.system(size: size * 0.42, weight: .semibold, design: .rounded))
-                    .foregroundStyle(color)
+                    .font(.system(size: size * BrowserSiteIconStyle.initialRatio, weight: .semibold, design: .rounded))
+                    .foregroundStyle(BrowserSiteIconStyle.initialColor(hue: hue, dark: colorScheme == .dark))
                     .minimumScaleFactor(0.6)
             }
         }
@@ -92,7 +93,9 @@ struct SiteIconView: View {
             // A hairline that keeps the tile reading as a tile over any
             // backdrop, the way Via's tiles hold their edge on a picture.
             RoundedRectangle(cornerRadius: resolvedCornerRadius, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                .strokeBorder(Color.primary.opacity(BrowserSiteIconStyle.edgeOpacity),
+                              lineWidth: BrowserControlSize.hairline)
+                .allowsHitTesting(false)
         }
         .frame(width: size, height: size)
         .task(id: "\(host)|\(faviconUrl ?? "")|\(allowsThirdPartyLookup)") {
@@ -101,11 +104,11 @@ struct SiteIconView: View {
     }
 
     private var resolvedCornerRadius: CGFloat {
-        cornerRadius ?? size * 0.22
+        cornerRadius ?? size * BrowserSiteIconStyle.cornerRatio
     }
 
     /// How far the icon sits inside its tile, as a fraction of the tile.
-    private static let iconInset: CGFloat = 0.14
+    private static let iconInset = BrowserSiteIconStyle.artworkInset
 
     /// The radius the icon's own canvas is masked with. The canvas is inset
     /// inside the tile, so carrying the tile's radius inward by the same
@@ -118,8 +121,16 @@ struct SiteIconView: View {
     /// The tile every icon rides: one quiet neutral, so a grid of them reads
     /// as a shelf of equals — the uniformity the reference home has — instead
     /// of every favicon arriving on whatever backdrop its own alpha implies.
-    private var tileFill: Color {
-        colorScheme == .dark ? Color(white: 0.17) : Color(white: 0.94)
+    private var iconBackground: LinearGradient {
+        let dark = colorScheme == .dark
+        if image != nil {
+            let board = dark ? BrowserSiteIconStyle.darkBoard : BrowserSiteIconStyle.lightBoard
+            return LinearGradient(colors: [board, board], startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+        return LinearGradient(colors: [
+            BrowserSiteIconStyle.placeholderColor(hue: hue, dark: dark, emphasized: false),
+            BrowserSiteIconStyle.placeholderColor(hue: hue, dark: dark, emphasized: true)
+        ], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     /// The source pixels the picture needs to fill the tile without being
@@ -679,17 +690,14 @@ struct SiteIconView: View {
     /// A stable hue from the host. FNV-1a rather than `hashValue`, which is
     /// seeded per process and would make a site change colour between launches.
     ///
-    /// The hue colours the letter only — the tile stays neutral — so sites
-    /// without an icon stay distinguishable without breaking the grid's
-    /// uniform backdrop.
-    private var color: Color {
+    /// The letter and its backdrop share the host's hue.
+    private var hue: Double {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in host.lowercased().utf8 {
             hash ^= UInt64(byte)
             hash = hash &* 0x0000_0100_0000_01b3
         }
-        let hue = Double(hash % 360) / 360.0
-        return Color(hue: hue, saturation: 0.45, brightness: 0.62)
+        return Double(hash % 360) / 360.0
     }
 }
 

@@ -483,6 +483,25 @@ enum BrowserAddressStyle {
     static let httpWarning = Color(uiColor: .systemOrange)
 }
 
+/// An icon's opaque board keeps logos and fallback letters readable on photos.
+enum BrowserSiteIconStyle {
+    static let lightBoard = Color(white: 0.94)
+    static let darkBoard = Color(white: 0.17)
+    static let cornerRatio: CGFloat = 0.22
+    static let artworkInset: CGFloat = 0.14
+    static let initialRatio: CGFloat = 0.42
+    static let edgeOpacity = 0.08
+
+    static func initialColor(hue: Double, dark: Bool) -> Color {
+        Color(hue: hue, saturation: dark ? 0.32 : 0.52, brightness: dark ? 0.94 : 0.31)
+    }
+
+    static func placeholderColor(hue: Double, dark: Bool, emphasized: Bool) -> Color {
+        Color(hue: hue, saturation: dark ? 0.32 : 0.13,
+              brightness: dark ? (emphasized ? 0.28 : 0.19) : (emphasized ? 0.96 : 0.90))
+    }
+}
+
 /// The insets the floating chrome uses.
 ///
 /// Deliberately not part of the spacing scale: these are the gap between the

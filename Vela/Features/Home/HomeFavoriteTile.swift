@@ -3,6 +3,8 @@
 //  Vela
 //
 //  One favourite tile: the site's icon, and its name when the tile shows one.
+//  Photo-backed labels have an opaque reading surface. The icon and title
+//  keep their individual shapes without changing the grid's hit geometry.
 //
 //  The home grid and the 外观 ▸ 主页图标 preview draw this same view. Keeping
 //  one tile means the settings picture cannot show a shape, size or name rule
@@ -20,13 +22,15 @@ struct HomeFavoriteTile: View {
     var cornerRadius: CGFloat?
     var titleColor: Color
     var titleShadow: Color = .clear
+    var titleHasBackdrop = false
     /// Whether the tile takes an equal share of its row. The home's grid wants
     /// that; a preview with a fixed number of tiles also wants it, so the
     /// default is on.
     var fillsWidth: Bool = true
+    @Environment(\.browserPalette) private var palette
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: BrowserSpacing.tight) {
             SiteIconView(
                 host: favorite.displayHost,
                 size: iconSize,
@@ -36,21 +40,26 @@ struct HomeFavoriteTile: View {
                 // one place a page's declared 512-pixel icon is worth a fetch.
                 allowsPageDiscovery: !isPrivate
             )
-            .padding(5)
-            .browserFloatingChrome(radius: (cornerRadius ?? iconSize * 0.22) + 5, elevation: .card)
+            .padding(BrowserSpacing.tight)
+            .browserFloatingChrome(
+                radius: (cornerRadius ?? iconSize * BrowserSiteIconStyle.cornerRatio) + BrowserSpacing.tight,
+                elevation: .card
+            )
 
             if showsTitle {
                 Text(favorite.displayTitle)
-                    .font(.caption2.weight(.medium))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                    .truncationMode(.middle)
-                    .foregroundStyle(titleColor)
-                    .shadow(color: titleShadow, radius: 3, y: 1)
+                    .font(BrowserTypography.caption.weight(.medium))
+                    .lineLimit(1)
+                    .foregroundStyle(titleHasBackdrop ? palette.primaryText : titleColor)
+                    .shadow(color: titleHasBackdrop ? .clear : titleShadow,
+                            radius: BrowserSpacing.hairline)
+                    .padding(.horizontal, BrowserSpacing.tight)
+                    .padding(.vertical, BrowserSpacing.hairline)
+                    .background(titleHasBackdrop ? palette.card : .clear, in: Capsule())
                     .frame(maxWidth: fillsWidth ? .infinity : nil)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, BrowserSpacing.hairline)
         .frame(maxWidth: fillsWidth ? .infinity : nil)
     }
 }
