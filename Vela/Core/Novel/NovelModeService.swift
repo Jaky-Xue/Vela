@@ -560,7 +560,13 @@ enum NovelModeService {
         if (isNavigation(label)) { continue; }
         var href = routeOf(anchor);
         if (!href || seen[href] || href === String(location.href)) { continue; }
-        if (!markedAnchors.has(anchor) && !looksLikeEntry(title, href)) { continue; }
+        if (!markedAnchors.has(anchor)) {
+          // A catalogue container is the authority when there is one. Outside
+          // it, keep only chapter-shaped links and ignore the site's own
+          // chrome, so a「最新章节」teaser in the header cannot lead the list.
+          if (anchor.closest('header, nav, footer, aside, [class*="recommend"], [class*="related"], [class*="hot"]')) { continue; }
+          if (!looksLikeEntry(title, href)) { continue; }
+        }
         seen[href] = true;
         entries.push({ title: title, url: href });
       }
