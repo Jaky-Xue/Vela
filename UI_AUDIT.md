@@ -1,0 +1,69 @@
+# Vela 4.2 界面审计
+
+## 阶段 0 · 基线
+
+- 源码基线 `49777d6`。分支 `feature/ui-polish-4.2` 的空提交 `1de8dfe` 启动 [GitHub Actions 47044373716](https://github.com/Jaky-Xue/Vela/actions/runs/47044373716)。
+- 下表记录代码检查点和基线目检。改动后逐屏补充对照。
+- 当前版本 4.1（109）。最低 iOS 17，Swift 5。保留现有导航、手势判定、WebView 安全区计算、数据层和 CI 工作流。
+- 当前 HEAD 的设置图标已改为统一主题色，旧版渐变字段和对应测试也已移除。4.2 按本任务要求恢复可区分的两色令牌及其测试，并在视觉提交中说明原因。
+
+## 优先级与阶段范围
+
+1. **P0 基线与门禁。** iPhone、iPad 单元测试及 IPA 构建。下载两端截图，给下表补充目检结论和附件引用。
+2. **P1 设计系统。** 排版、间距、圆角、色彩、材质回退、按压与触感。建立可复用的列表行、单选行、空态、加载态和轻提示组件。先验证组件的深浅色、降低透明度、减少动态效果与大字号。
+3. **P1 浏览与导航。** 按 4.1–4.5 每节独立提交，包括地址栏、工具栏、主页、总览和菜单。
+4. **P2 设置与辅助页面。** 按 4.6–4.10 每节独立提交，包括表单、各内容列表、网页工具、浏览提示和小说界面。
+5. **P2 iPad 与全局。** 按 4.11–4.12 分别核对宽窄窗口、指针、弹层和下拉刷新外观。
+6. **交付。** 核对未触及业务逻辑，更新版本、下载最终构建和截图，记录真机才能确认的项目。
+
+## 逐屏检查
+
+以下行号以基线提交为准。每项目前均待处理。
+
+| 屏幕 | 代码检查点 | 问题与拟处理方式 |
+| --- | --- | --- |
+| 共享表面、行与空态 | `Vela/UI/BrowserSurfaces.swift:19`、`Vela/UI/BrowserComponents.swift:19`、`Vela/UI/Theme.swift:455` | 卡片、操作行和空态各自指定字号和间距。统一 Dynamic Type 文本级别和圆角，给暗色边缘用轻描边，核对降低透明度时的实色回退。 |
+| 使用指南 | `Vela/UI/BrowserWelcomeView.swift:191` | 引导和手势预览仍使用本地动画曲线。收敛到 BrowserMotion，同时验证横屏和大字号下翻页按钮可达。 |
+| 地址栏与输入建议 | `Vela/UI/Omnibox/OmniboxView.swift:259`、`Vela/UI/Omnibox/OmniboxSuggestionListView.swift:290`、`Vela/UI/Omnibox/OmniboxSuggestionListView.swift:348` | 固定行高和一行标题会压缩放大的文字。沿用来源分组、排序及键盘行为，统一建议行、按压和高亮，核对清除、取消的触控面积。 |
+| 手机底栏与 iPad 顶栏 | `Vela/App/BrowserShellView+Chrome.swift:38`、`Vela/App/BrowserShellView+PadLayout.swift:107` | 两端分头绘制按钮、禁用与拖动提示。统一图标、触控面积与视觉反馈。所有手势判定和阈值保留。 |
+| 主页与无痕主页 | `Vela/Features/Home/HomeFavoriteTile.swift:14`、`Vela/Features/Home/NewTabHomeView.swift:674`、`Vela/UI/SiteIconView.swift:1` | 照片与彩色光场上必须单独核对收藏文字及透明图标的对比度。检查网格在 AX5 和窄窗的密度，统一拖动曲线和空态。沿用现有图标取得路径。 |
+| 标签页与解锁 | `Vela/Features/Tabs/TabsOverviewView.swift:391`、`Vela/Features/Tabs/TabsOverviewView.swift:568`、`Vela/Features/Tabs/TabsOverviewView.swift:834` | 核对固定栏、选中描边、缩略图标题和 44pt 关闭目标。无痕解锁当前使用固定高度，需验证大字号下能滚动到操作区。 |
+| 菜单面板 | `Vela/UI/MenuPanelView.swift:248`、`Vela/UI/MenuPanelView.swift:442` | 页头与网格缺少清楚的上下文层级，排序有本地弹簧曲线。只使用调用端已有的站点信息，补齐选中、禁用和拖动反馈。 |
+| 设置根页与表单 | `Vela/Features/Settings/SettingsView.swift:85`、`Vela/Features/Settings/WebDAVBackupView.swift:54`、`Vela/Features/Settings/DataTransferSettingsView.swift:13` | 搜索匹配尚无视觉标记。WebDAV 字段的含义依赖 placeholder。统一分组、持久标签、状态和危险操作的后果提示。设置入口与搜索词保留。 |
+| 跟踪保护、WebRTC 与外观 | `Vela/Features/Settings/SafeBrowsingSettingsView.swift:16`、`Vela/Features/Settings/WebRTCProtectionSettingsView.swift:17`、`Vela/Features/Settings/AppearanceSettingsView.swift:337`、`Vela/Features/Settings/AppearanceSettingsView.swift:590` | 单选项的图块、勾选和说明重复实现。统一控件并检查选中态是否能在无颜色差异时辨认。用迷你页面说明配色与背景。 |
+| 书签、历史、下载、离线 | `Vela/Features/Bookmarks/BookmarksView.swift:62`、`Vela/Features/History/HistoryView.swift:52`、`Vela/Features/Downloads/DownloadsView.swift:139`、`Vela/Features/Offline/OfflinePagesView.swift:31` | 对齐标题、站点图标、次要信息和滑动操作。下载只呈现已有进度、数据与状态，不添加新的传输统计。区分空列表和搜索未命中。 |
+| 网页工具、证书、阅读模式 | `Vela/Features/PageTools/PageToolsView.swift:19`、`Vela/Features/PageTools/PageToolsView.swift:97`、`Vela/Features/PageTools/PageInspectionViews.swift:149`、`Vela/Features/PageTools/ReaderModeView.swift:17` | 高频操作视觉权重一致，复制目前走通用通知。安排高频卡片与次要操作，复制改轻提示，错误保留原决策路径。核对阅读面板、文字宽度及四种底色。 |
+| 网页错误、权限与脚本安装 | `Vela/Features/Web/WebPageErrorView.swift:28`、`Vela/Features/Web/PermissionPromptView.swift:67`、`Vela/Features/Web/UserScriptInstallPromptView.swift:120` | 核对错误类型、来源、授权范围与操作按钮的视觉顺序。权限固定高度需要验证大字展示。加载提示保留现有请求状态。 |
+| 查找、扫码 | `Vela/UI/FindBar.swift:1`、`Vela/Features/Tools/QRScannerView.swift:253` | 核对上下匹配按钮触控面积与无障碍名称。扫描线已有本地动画，迁移到 BrowserMotion。查找计数只在现有数据充分时显示。 |
+| 小说、书架与目录 | `Vela/Features/Novels/NovelBookshelfView.swift:16`、`Vela/Features/Novels/NovelReaderView.swift:146`、`Vela/Features/Novels/NovelTOCSheet.swift:31` | 核对占位封面、加载/空态与进度的共同层级。把阅读器工具栏的本地动画收敛到令牌，沿用翻页实现与设置。 |
+| iPad 侧栏、书签栏与弹层 | `Vela/Features/Pad/BrowserSidebarView.swift:23`、`Vela/Features/Pad/BookmarksBarView.swift:15`、`Vela/App/BrowserShellView+Presentations.swift:1` | 核对选中状态、停驻反馈、拖动预览和窗口缩宽后的布局。弹层只改独立包装处的视觉配置。 |
+| 网页下拉刷新 | `Vela/Services/Web/WebViewHost.swift:606` | 用已有距离和触发状态绘制反馈，减弱动态效果下静态表达。保持 `topLayout`、安全区、底部铺满和刷新判定。 |
+
+## 验证矩阵
+
+- [x] iPhone 与 iPad 基线测试、IPA 构建、截图下载及目检。
+- [ ] 改动后的浅色和深色分别覆盖默认、slate、iris，每类覆盖 iPhone 与 iPad，另有 AX3 附件。
+- [ ] 10 套配色、13 种背景及照片的可读性检查。关键控件从 xSmall 到 AX5 检查。
+- [ ] 降低透明度和减弱动态效果。VoiceOver 标签、状态和实际 44×44pt 触控面积。
+- [ ] 紧凑和常规窗口、横屏、分屏与台前调度。真机测试未完成时单独列出。
+
+## 基线截图与目检
+
+已下载基线 47044373716 的 `ui-previews-iPhone` 和 `ui-previews-iPad`，每组各 55 张 PNG，并与同源码树的 [运行 47037363025](https://github.com/Jaky-Xue/Vela/actions/runs/47037363025) 交叉核对。下表使用两组 `manifest.json` 中可检索的附件名称。导出的 PNG 文件名为 UUID，例如 iPhone 的 `theme-settings-large` 是 `BF51C171-B528-4F40-A799-0B15DF335E1C.png`，iPad 的 `tabs-overview-pad` 是 `FFCA6ED3-ECF8-401B-8F64-8C18EE767B6A.png`。
+
+| 界面 | 之前的截图 | 目检结论 | 之后 |
+| --- | --- | --- | --- |
+| 共享材质 | `theme-default-dark-glass`、`theme-amber-light-glass`、`theme-jade-dark-glass` | 三套颜色已经可辨。默认深色背景接近纯黑，卡片与工具栏之间的层次不一致。 | 待补 |
+| 地址栏和底部工具栏 | `browser-page`、`browser-page-dark` | 在彩色页尾的静止态可见。附件未覆盖输入建议、加载进度或拖动过程。 | 待补 |
+| 主页 | `private-home` | 无痕标识清楚，空态与周围表面分隔较弱。照片背景、收藏与普通空主页需补图。 | 待补 |
+| 标签页 | `tabs-overview-light`、`tabs-overview-dark`、`tabs-overview-pad` | 当前项已有强调色描边。iPad 卡片比例随窗口明显变化，现有布局中的大片空白需要结合分屏看。 | 待补 |
+| 菜单 | `menu-phone-light`、`menu-phone-dark`、`menu-pad`、`theme-menu-large` | 大字号已切为两列，应保留。常规宽屏下页头与居中网格分离，深色默认底较黑。 | 待补 |
+| 设置 | `settings-root`、`settings-root-dark`、`theme-settings-large`、`settings-filters`、`settings-input`、`update-review` | 大字号已有纵向状态文字。常规字号的图标轮廓相似，栏目主要靠文字识别。过滤表单是可复用的持久标签参考。 | 待补 |
+| 手势指南 | `welcome-phone-step-6` 至 `welcome-phone-step-8`、`welcome-landscape-step-8`、`welcome-pad-dark-step-8` | 已有横屏与 iPad 对照附件。截图不能反映动画顺序或手势手感。 | 待补 |
+| 其他列表、阅读、提示及 iPad 侧栏 | 现有 artifact 未提供独立截图 | 以代码检查点先定位。相关阶段补截图，避免用相似界面替代。 | 待补 |
+
+## 需真机确认
+
+- 浏览器工具栏、标签卡片与菜单拖动的阻尼和触感强度。
+- Liquid Glass 在真实网页、自定义照片和高亮背景上的折射、对比度及滑动表现。
+- VoiceOver 实际朗读顺序、硬件键盘焦点和 iPad 指针手感。
