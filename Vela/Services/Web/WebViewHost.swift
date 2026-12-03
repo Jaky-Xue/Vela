@@ -3,6 +3,7 @@
 //  Vela
 //
 //  Hosts a tab's pooled `WKWebView` inside SwiftUI.
+//  Refresh styling stays on the host's indicator, outside the page's insets.
 //
 //  The web surface belongs to the tab, not to the view tree, so the
 //  representable here is an attachment point rather than an owner — and an
@@ -41,6 +42,8 @@ import UIKit
 import WebKit
 
 struct WebViewHost: UIViewRepresentable {
+    @Environment(\.browserReduceTransparency) private var reduceTransparency
+    @Environment(\.browserPalette) private var palette
     /// The web view to display. May change between updates when a tab is
     /// discarded and rebuilt.
     let webView: WKWebView
@@ -123,6 +126,9 @@ struct WebViewHost: UIViewRepresentable {
         container.topContentOffset = topContentOffset
         container.protectsStatusBar = protectsStatusBar
         container.statusBarStrip = statusBarStrip
+        container.pullReducesTransparency = reduceTransparency
+        container.pullSurface = UIColor(palette.card)
+        container.pullAccent = UIColor(palette.accent)
         context.coordinator.configurePullToRefresh(
             webView: webView,
             container: container,
@@ -575,14 +581,19 @@ final class WebViewContainerView: UIView {
     }
 
     // MARK: 下拉刷新 indicator
+    // Only the rendered indicator consumes theme values. The scroll
+    // recognizer and inset calculations have no dependency on its styling.
 
     private var pullIndicator: UIVisualEffectView?
     private var pullIcon: UIImageView?
+    var pullReducesTransparency = false
+    var pullSurface: UIColor = .secondarySystemBackground
+    var pullAccent: UIColor?
 
     private func makePullIndicator() -> UIVisualEffectView {
         if let pullIndicator { return pullIndicator }
         let indicator = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
-        indicator.layer.cornerRadius = 19
+        indicator.layer.cornerRadius = BrowserPullIndicatorStyle.diameter / 2
         indicator.layer.cornerCurve = .continuous
         indicator.clipsToBounds = true
         indicator.isUserInteractionEnabled = false
@@ -590,11 +601,12 @@ final class WebViewContainerView: UIView {
         indicator.alpha = 0
         let icon = UIImageView(image: UIImage(
             systemName: "arrow.clockwise",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: BrowserControlSize.tileSymbol, weight: .semibold)
         ))
         icon.tintColor = .secondaryLabel
         icon.contentMode = .center
-        icon.frame = CGRect(x: 0, y: 0, width: 38, height: 38)
+        icon.frame = CGRect(x: 0, y: 0, width: BrowserPullIndicatorStyle.diameter,
+                            height: BrowserPullIndicatorStyle.diameter)
         indicator.contentView.addSubview(icon)
         addSubview(indicator)
         pullIndicator = indicator
@@ -607,7 +619,7 @@ final class WebViewContainerView: UIView {
         let indicator = makePullIndicator()
         bringSubviewToFront(indicator)
         let progress = max(0, min(1, distance / trigger))
-        let size: CGFloat = 38
+        let size = BrowserPullIndicatorStyle.diameter
         let inset = attachedWebView?.scrollView.contentInset.top ?? 0
         let travel = min(max(0, distance), trigger * 1.4)
         indicator.layer.removeAllAnimations()
@@ -618,12 +630,22 @@ final class WebViewContainerView: UIView {
             width: size,
             height: size
         )
-        indicator.alpha = progress
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        if pullReducesTransparency {
+            if indicator.effect != nil { indicator.effect = nil }
+            indicator.contentView.backgroundColor = pullSurface
+        } else {
+            if indicator.effect == nil { indicator.effect = UIBlurEffect(style: .systemThickMaterial) }
+            indicator.contentView.backgroundColor = .clear
+        }
+        indicator.alpha = pullReducesTransparency && progress > 0 ? 1 : progress
         let armed = distance >= trigger
         pullIcon?.layer.removeAllAnimations()
-        pullIcon?.transform = CGAffineTransform(rotationAngle: progress * .pi * 1.6)
-        pullIcon?.tintColor = armed ? tintColor : .secondaryLabel
-        indicator.transform = armed ? CGAffineTransform(scaleX: 1.1, y: 1.1) : .identity
+        pullIcon?.transform = reduceMotion ? .identity
+            : CGAffineTransform(rotationAngle: progress * 2 * .pi * BrowserPullIndicatorStyle.rotationTurns)
+        pullIcon?.tintColor = armed ? (pullAccent ?? tintColor) : .secondaryLabel
+        let scale = BrowserPullIndicatorStyle.armedScale
+        indicator.transform = armed && !reduceMotion ? CGAffineTransform(scaleX: scale, y: scale) : .identity
     }
 
     /// Takes the indicator away: a quick spin when the pull fired, a fade
@@ -632,17 +654,18 @@ final class WebViewContainerView: UIView {
         guard let indicator = pullIndicator, indicator.alpha > 0 else { return }
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
         if triggered, !reduceMotion {
-            UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseInOut]) {
-                self.pullIcon?.transform = CGAffineTransform(rotationAngle: .pi * 1.99)
+            UIView.animate(withDuration: BrowserMotion.pullSpin(reduceMotion), delay: 0, options: [.curveEaseInOut]) {
+                self.pullIcon?.transform = CGAffineTransform(rotationAngle: 2 * .pi * BrowserPullIndicatorStyle.finishTurns)
             }
         }
         UIView.animate(
-            withDuration: reduceMotion ? 0.1 : 0.25,
-            delay: triggered && !reduceMotion ? 0.3 : 0,
+            withDuration: BrowserMotion.pullFade(reduceMotion),
+            delay: triggered ? BrowserMotion.pullSpin(reduceMotion) : 0,
             options: [.beginFromCurrentState, .curveEaseOut]
         ) {
             indicator.alpha = 0
-            indicator.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+            let scale = BrowserPullIndicatorStyle.releasedScale
+            indicator.transform = reduceMotion ? .identity : CGAffineTransform(scaleX: scale, y: scale)
         }
     }
 

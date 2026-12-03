@@ -471,6 +471,16 @@ enum BrowserFeedbackStyle {
     static let menuTileOpacity = 0.025
 }
 
+/// The UIKit refresh indicator uses the same rounded, tokenized affordance
+/// as the SwiftUI chrome while staying outside the scroll view's inset.
+enum BrowserPullIndicatorStyle {
+    static let diameter: CGFloat = 38
+    static let armedScale: CGFloat = 1.10
+    static let releasedScale: CGFloat = 0.80
+    static let rotationTurns: CGFloat = 0.80
+    static let finishTurns: CGFloat = 0.995
+}
+
 /// Address chrome uses restrained ink for secondary URL parts and separate
 /// semantic ink for a cleartext connection.
 enum BrowserAddressStyle {

@@ -1,3 +1,4 @@
+// The guide previews gestures with the same reduced-motion policy as chrome.
 import SwiftUI
 import UIKit
 
@@ -188,7 +189,7 @@ struct BrowserWelcomeView: View {
     }
 
     private func changeStep(by delta: Int) {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+        withAnimation(BrowserMotion.backdrop(reduceMotion)) {
             step = min(titles.count - 1, max(0, step + delta))
         }
     }
@@ -200,7 +201,7 @@ struct BrowserWelcomeView: View {
                     .phaseAnimator([false, true]) { glyph, raised in
                         glyph.offset(y: raised ? -5 : 0)
                             .scaleEffect(raised ? 1.03 : 1)
-                    } animation: { _ in .easeInOut(duration: 2.4) }
+                    } animation: { _ in BrowserMotion.welcomeFloat(reduceMotion) }
             } else {
                 heroGlyph(compact: compact)
             }
@@ -277,7 +278,7 @@ struct BrowserWelcomeView: View {
                     .phaseAnimator([false, true]) { _, moved in
                         gesturePreview(progress: moved ? 1 : 0)
                     } animation: { moved in
-                        moved ? .easeInOut(duration: 0.7).delay(0.3) : .easeInOut(duration: 0.45).delay(0.85)
+                        BrowserMotion.welcomePreview(reduceMotion, moved: moved)
                     }
             } else {
                 gesturePreview(progress: 1)

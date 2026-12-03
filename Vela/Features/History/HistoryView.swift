@@ -20,6 +20,7 @@ import SwiftUI
 import UIKit
 
 struct HistoryView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
     @Environment(\.dismiss) private var dismiss
@@ -131,7 +132,7 @@ struct HistoryView: View {
     private func dayHeader(_ group: HistoryDayGroup, at index: Int) -> some View {
         let folded = isFolded(group, at: index)
         Button {
-            withAnimation(.snappy(duration: 0.22)) {
+            withAnimation(BrowserMotion.hint(reduceMotion)) {
                 dayFoldOverrides[group.id] = !folded
             }
         } label: {

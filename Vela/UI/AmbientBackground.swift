@@ -1150,5 +1150,6 @@ extension View {
     /// field to show; `browserSurfaceBackground` / `browserListSurface` do that.
     func browserAmbientSheet() -> some View {
         presentationBackground { AmbientBackgroundView() }
+            .presentationCornerRadius(BrowserRadius.sheet)
     }
 }

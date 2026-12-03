@@ -14,6 +14,7 @@ import SwiftUI
 import UIKit
 
 struct BookmarksView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
     var onClose: () -> Void
@@ -190,7 +191,7 @@ struct BookmarksView: View {
                 count: count,
                 isExpanded: contentsExpanded,
                 onToggle: {
-                    withAnimation(.snappy(duration: 0.22)) { contentsExpanded.toggle() }
+                    withAnimation(BrowserMotion.hint(reduceMotion)) { contentsExpanded.toggle() }
                 }
             )
             .textCase(nil)

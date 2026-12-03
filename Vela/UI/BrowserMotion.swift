@@ -144,6 +144,26 @@ enum BrowserMotion {
         reduced ? nil : .easeInOut(duration: 1.9).repeatForever(autoreverses: true)
     }
 
+    static func welcomePreview(_ reduced: Bool, moved: Bool) -> Animation? {
+        guard !reduced else { return nil }
+        return moved ? .easeInOut(duration: 0.7).delay(0.3) : .easeInOut(duration: 0.45).delay(0.85)
+    }
+
+    static func welcomeFloat(_ reduced: Bool) -> Animation? {
+        reduced ? nil : .easeInOut(duration: 2.4)
+    }
+
+    static func activityPulse(_ reduced: Bool, phase: Int) -> Animation? {
+        reduced ? nil : .easeInOut(duration: 4).repeatForever(autoreverses: true).delay(Double(phase) * 0.35)
+    }
+
+    static func activityRefresh(_ reduced: Bool) -> Animation? {
+        reduced ? nil : .easeInOut(duration: 0.9)
+    }
+
+    static func pullSpin(_ reduced: Bool) -> TimeInterval { reduced ? 0 : 0.30 }
+    static func pullFade(_ reduced: Bool) -> TimeInterval { reduced ? 0.10 : 0.25 }
+
     // MARK: - Companions
 
     /// Layout changes inside a surface (shelf reflow, list insertion). Kept

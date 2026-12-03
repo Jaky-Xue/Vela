@@ -281,6 +281,7 @@ extension View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
+        .presentationCornerRadius(BrowserRadius.sheet)
     }
 
     /// Wraps the receiver in the floating-chrome treatment.

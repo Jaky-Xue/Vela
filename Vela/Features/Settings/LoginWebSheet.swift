@@ -18,6 +18,7 @@ import UIKit
 import WebKit
 
 struct LoginWebSheet: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -67,7 +68,7 @@ struct LoginWebSheet: View {
                             .shadow(color: .black.opacity(0.4), radius: 34, y: 16)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .offset(y: -lift / 2)
-                            .animation(.easeOut(duration: 0.24), value: lift)
+                            .animation(BrowserMotion.hint(reduceMotion), value: lift)
                     }
                 }
                 .ignoresSafeArea(.keyboard, edges: .bottom)

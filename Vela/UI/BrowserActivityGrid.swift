@@ -106,7 +106,7 @@ struct BrowserActivityGrid: View {
                             .fill(color(level(count)))
                             .frame(width: cellSide, height: cellSide)
                             .opacity(count > 0 && glowing ? 0.82 : 1)
-                            .animation(animates ? .easeInOut(duration: 4).repeatForever(autoreverses: true).delay(Double((week + day) % 5) * 0.35) : nil, value: glowing)
+                            .animation(BrowserMotion.activityPulse(!animates, phase: (week + day) % 5), value: glowing)
                             .overlay {
                                 if week == columnCount - 1 && day == Self.rows - 1 {
                                     RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
@@ -132,7 +132,7 @@ struct BrowserActivityGrid: View {
         // happened rather than only after the next visit to this screen.
         .onReceive(NotificationCenter.default.publisher(for: BrowserActivity.recordedNotification)) { _ in
             let updated = UserDefaults.standard.dictionary(forKey: BrowserActivity.key) as? [String: Int] ?? [:]
-            withAnimation(.easeInOut(duration: 0.9)) {
+            withAnimation(BrowserMotion.activityRefresh(reduceMotion)) {
                 days = updated
             }
         }
@@ -142,7 +142,7 @@ struct BrowserActivityGrid: View {
                 // Back from a sign-in window: the day gained a level while
                 // this screen was behind it, and the cell should be seen
                 // arriving rather than appear already bright.
-                withAnimation(.easeInOut(duration: 0.9)) { days = loaded }
+                withAnimation(BrowserMotion.activityRefresh(reduceMotion)) { days = loaded }
             } else {
                 days = loaded
                 hasLoaded = true
