@@ -460,16 +460,15 @@ public final class UserScriptService {
             previousResources: previousResources
         )
 
-        guard let current = try? repository.script(id: script.id),
-              current.updatedAt == script.updatedAt else {
-            return ["下载期间脚本已变更，未保存本次下载结果。"]
-        }
-        var updated = current
-        updated.requireSources = dependencies.requireSources
-        updated.resources = dependencies.resources
-        if !UserScriptInjector.hasCompleteDependencies(updated) { updated.enabled = false }
-        updated.updatedAt = Date()
         do {
+            guard var updated = try repository.script(id: script.id),
+                  updated.updatedAt.milliseconds == script.updatedAt.milliseconds else {
+                return ["下载期间脚本已变更，未保存本次下载结果。"]
+            }
+            updated.requireSources = dependencies.requireSources
+            updated.resources = dependencies.resources
+            if !UserScriptInjector.hasCompleteDependencies(updated) { updated.enabled = false }
+            updated.updatedAt = Date()
             try repository.upsert(updated)
             reload()
             lastError = nil
