@@ -467,6 +467,8 @@ enum BrowserFeedbackStyle {
     static let pressedOpacity = 0.85
     static let disabledInk = 0.35
     static let privateBadge = Color(velaHex: 0xA78BFA)
+    static let draggedScale: CGFloat = 1.06
+    static let menuTileOpacity = 0.025
 }
 
 /// Address chrome uses restrained ink for secondary URL parts and separate

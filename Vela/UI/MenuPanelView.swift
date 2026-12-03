@@ -3,6 +3,8 @@
 //  Vela
 //
 //  The panel the menu button opens.
+//  A single accent state separates switches from momentary actions. The
+//  disabled state is announced without interfering with layout editing.
 //
 //  A grid of icon tiles rather than the system's stacked text buttons: a
 //  browser's menu holds twenty-odd destinations, and a sheet that lists them
@@ -233,7 +235,7 @@ struct MenuPanelView: View {
         if let id = draggingTileID, let tile = tiles.first(where: { $0.id == id }) {
             menuTileLabel(tile, enabled: canActOnPage || !tile.requiresPage)
                 .frame(width: dragStartSize.width, height: dragStartSize.height)
-                .scaleEffect(reduceMotion ? 1 : 1.06)
+                .scaleEffect(reduceMotion ? 1 : BrowserFeedbackStyle.draggedScale)
                 .shadow(color: Color.black.opacity(0.3), radius: 14, y: 7)
                 .opacity(0.94)
                 .allowsHitTesting(false)
@@ -247,21 +249,31 @@ struct MenuPanelView: View {
 
     private var headerRow: some View {
         HStack(spacing: BrowserSpacing.compact) {
-            Text("菜单")
-                .font(.headline)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: BrowserSpacing.inline) {
+                if canActOnPage {
+                    Image(systemName: "globe")
+                        .font(BrowserTypography.headline)
+                        .foregroundStyle(palette.accent)
+                        .accessibilityHidden(true)
+                }
+                Text(canActOnPage ? pageTitle : "菜单")
+                    .font(BrowserTypography.headline)
+                    .lineLimit(2)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Button {
-                withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { isEditing = true }
+                withAnimation(BrowserMotion.sheet(reduceMotion)) { isEditing = true }
             } label: {
                 Image(systemName: "pencil")
                     .font(.body.weight(.medium))
                     .foregroundStyle(palette.primaryText)
-                    .frame(width: 44, height: 44)
+                    .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
                     .background(palette.controlFill, in: Circle())
             }
             .buttonStyle(.plain)
+            .hoverEffect(.highlight)
             .accessibilityLabel("编辑菜单")
 
             Button {
@@ -270,10 +282,11 @@ struct MenuPanelView: View {
                 Image(systemName: "gearshape")
                     .font(.headline)
                     .foregroundStyle(palette.primaryText)
-                    .frame(width: 44, height: 44)
+                    .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
                     .background(palette.controlFill, in: Circle())
             }
             .buttonStyle(.plain)
+            .hoverEffect(.highlight)
             .accessibilityLabel("设置")
         }
         .padding(.horizontal, BrowserSpacing.regular)
@@ -325,7 +338,7 @@ struct MenuPanelView: View {
         }
         .accessibilityLabel(tile.title)
         .accessibilityValue(
-            (tile.action == .privateTab || tile.action == .desktopSite)
+            !enabled ? "不可用" : (tile.action == .privateTab || tile.action == .desktopSite)
                 ? (modeIsOn(tile) ? "已开启" : "已关闭")
                 : ""
         )
@@ -339,37 +352,37 @@ struct MenuPanelView: View {
         // The two switches draw their state on the tile: a filled accent
         // square and its inverted glyph, with no badge to read around.
         let isModeOn = modeIsOn(tile)
-        return VStack(spacing: 7) {
+        return VStack(spacing: BrowserSpacing.inline) {
             Image(systemName: tile.symbolName)
-                .font(.system(size: 21, weight: .semibold))
+                .font(.system(size: BrowserControlSize.toolbarSymbol, weight: .semibold))
                 .symbolRenderingMode(.monochrome)
-                .foregroundStyle(palette.primaryText)
+                .foregroundStyle(isModeOn ? palette.onAccent : palette.primaryText)
                 // Capped rather than fixed: a five-column grid on a
                 // 320-point phone gives a cell a little under 54 points,
                 // and a hard 54 would push neighbouring tiles apart.
                 .frame(maxWidth: 54, minHeight: 54, maxHeight: 54)
                 .background(
-                    palette.primaryText.opacity(isModeOn ? 0.10 : 0.025),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    isModeOn ? palette.accent : palette.primaryText.opacity(BrowserFeedbackStyle.menuTileOpacity),
+                    in: RoundedRectangle(cornerRadius: BrowserRadius.card, style: .continuous)
                 )
                 .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: BrowserRadius.card, style: .continuous)
                         .strokeBorder(
-                            palette.primaryText.opacity(isModeOn ? 0.65 : 0.12),
-                            lineWidth: isModeOn ? 2.5 : 0.5
+                            isModeOn ? palette.accent : palette.cardStroke,
+                            lineWidth: isModeOn ? BrowserControlSize.selectedStroke : BrowserControlSize.hairline
                         )
                         .allowsHitTesting(false)
                 }
 
             Text(tile.menuTitle)
-                .font(.caption.weight(.medium))
+                .font(BrowserTypography.caption.weight(.medium))
                 .lineLimit(1)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(palette.primaryText)
         }
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
-        .opacity(enabled ? 1 : 0.32)
+        .opacity(enabled ? 1 : BrowserFeedbackStyle.disabledInk)
     }
 
     /// Whether a switch tile is drawn as on. The panel does not own either
@@ -412,7 +425,7 @@ struct MenuPanelView: View {
         dragStartCenter = center
         dragStartSize = CGSize(width: metrics.cellWidth, height: metrics.cellHeight)
         suppressTileTap = true
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        BrowserHaptics.lightImpact()
         draggingTileID = tile.id
     }
 
@@ -432,6 +445,7 @@ struct MenuPanelView: View {
         let destination = source < slot ? slot + 1 : slot
         let moved = layout.movingVisible(from: IndexSet(integer: source), to: destination)
         guard moved != layout else { return }
+        BrowserHaptics.selection()
         withAnimation(BrowserMotion.tileDrag(reduceMotion)) {
             settings.menuLayout = moved
         }
@@ -439,7 +453,7 @@ struct MenuPanelView: View {
 
     private func endDragging() {
         guard draggingTileID != nil else { return }
-        withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.88)) {
+        withAnimation(BrowserMotion.tileDrag(reduceMotion)) {
             draggingTileID = nil
             dragTranslation = .zero
         }
@@ -460,7 +474,7 @@ struct MenuPanelView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             Button {
-                withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { isEditing = false }
+                withAnimation(BrowserMotion.sheet(reduceMotion)) { isEditing = false }
             } label: {
                 Text("完成")
                     .font(.subheadline.weight(.semibold))
