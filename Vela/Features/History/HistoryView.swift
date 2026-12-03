@@ -14,6 +14,8 @@
 //  It is the same shape the omnibox's suggestion card uses.
 //
 
+//  The host, visit count and time share a single secondary line beneath the title.
+
 import SwiftUI
 import UIKit
 
@@ -163,6 +165,13 @@ struct HistoryView: View {
         dayFoldOverrides[group.id] ?? (index >= Self.openDayCount)
     }
 
+    private func historySubtitle(_ entry: HistoryUrl) -> String {
+        let time = entry.lastVisitAt.formatted(.dateTime.hour().minute())
+        return entry.visitCount > 1
+            ? "\(entry.displayHost) · \(entry.visitCount) 次 · \(time)"
+            : "\(entry.displayHost) · \(time)"
+    }
+
     @ViewBuilder
     private func row(_ entry: HistoryUrl) -> some View {
         Button {
@@ -171,29 +180,10 @@ struct HistoryView: View {
             // away, not the primary answer.
             openEntry(entry)
         } label: {
-            HStack(spacing: 12) {
-                SiteIconView(host: entry.host, size: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.displayTitle)
-                        .font(.body)
-                        .lineLimit(1)
-                        .foregroundStyle(palette.primaryText)
-                    HStack(spacing: 6) {
-                        Text(entry.displayHost)
-                            .lineLimit(1)
-                        if entry.visitCount > 1 {
-                            Text("·")
-                            Text("\(entry.visitCount) 次")
-                                .monospacedDigit()
-                        }
-                        Text("·")
-                        Text(entry.lastVisitAt, format: .dateTime.hour().minute())
-                            .monospacedDigit()
-                    }
-                    .font(.caption)
-                    .foregroundStyle(palette.secondaryText)
-                }
-                Spacer(minLength: 0)
+            BrowserListRow(title: entry.displayTitle, subtitle: historySubtitle(entry)) {
+                SiteIconView(host: entry.host, size: BrowserControlSize.iconTile)
+            } trailing: {
+                EmptyView()
             }
         }
         .buttonStyle(.plain)

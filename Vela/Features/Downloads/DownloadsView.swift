@@ -10,6 +10,8 @@
 //  frees. Deletion is the only action that discards partial data.
 //
 
+//  Status, progress and available controls share one compact row.
+
 import SwiftUI
 import UIKit
 import QuickLook
@@ -105,45 +107,17 @@ struct DownloadsView: View {
 
     @ViewBuilder
     private func row(_ task: DownloadTask) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Image(systemName: iconName(for: task))
-                    .font(.system(size: 17))
-                    .foregroundStyle(statusColor(task.status))
-                    .frame(width: 28, height: 28)
-                    .background(statusColor(task.status).opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(task.displayName)
-                        .font(.subheadline)
-                        .foregroundStyle(palette.primaryText)
-                        .lineLimit(2)
-                    HStack(spacing: 5) {
-                        Text(task.status.displayName)
-                        if task.status.isTerminal || task.receivedBytes > 0 {
-                            Text("·")
-                            Text(task.displaySize)
-                                .monospacedDigit()
-                        }
-                    }
-                    .font(.caption)
-                    .foregroundStyle(palette.secondaryText)
+        VStack(alignment: .leading, spacing: BrowserSpacing.inline) {
+            HStack(spacing: BrowserSpacing.row) {
+                BrowserListRow(title: task.displayName, subtitle: downloadSubtitle(task)) {
+                    downloadStatus(task)
+                } trailing: {
+                    EmptyView()
                 }
-
-                Spacer(minLength: 0)
-
+                .accessibilityValue(task.status == .running
+                    ? task.progress.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? ""
+                    : "")
                 trailingAction(for: task)
-            }
-
-            if task.status == .running, let progress = task.progress {
-                ProgressView(value: progress)
-                    .progressViewStyle(.linear)
-                    .tint(.accentColor)
-            } else if task.status == .running {
-                // No `Content-Length`: a determinate bar would sit at zero, so
-                // the row shows an indeterminate one instead.
-                ProgressView()
-                    .progressViewStyle(.linear)
             }
 
             if let failure = task.failure, task.status == .failed {
@@ -194,6 +168,38 @@ struct DownloadsView: View {
         }
     }
 
+    private func downloadSubtitle(_ task: DownloadTask) -> String {
+        if task.status.isTerminal || task.receivedBytes > 0 {
+            return "\(task.status.displayName) · \(task.displaySize)"
+        }
+        return task.status.displayName
+    }
+
+    @ViewBuilder
+    private func downloadStatus(_ task: DownloadTask) -> some View {
+        if task.status == .running {
+            if let progress = task.progress {
+                ZStack {
+                    Circle().strokeBorder(palette.controlFill, lineWidth: BrowserControlSize.selectedStroke)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(min(max(progress, 0), 1)))
+                        .stroke(palette.accent, style: StrokeStyle(lineWidth: BrowserControlSize.selectedStroke, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                .padding(BrowserSpacing.hairline)
+                .frame(width: BrowserControlSize.iconTile, height: BrowserControlSize.iconTile)
+            } else {
+                ProgressView()
+                    .frame(width: BrowserControlSize.iconTile, height: BrowserControlSize.iconTile)
+            }
+        } else {
+            Image(systemName: iconName(for: task))
+                .font(.system(size: BrowserControlSize.inlineSymbol))
+                .foregroundStyle(statusColor(task.status))
+                .frame(width: BrowserControlSize.iconTile, height: BrowserControlSize.iconTile)
+        }
+    }
+
     @ViewBuilder
     private func trailingAction(for task: DownloadTask) -> some View {
         switch task.status {
@@ -202,10 +208,13 @@ struct DownloadsView: View {
                 downloads.pause(guid: task.guid, windowId: env.windowId)
             } label: {
                 Image(systemName: "pause.circle.fill")
-                    .font(.system(size: 20))
+                    .font(BrowserTypography.title)
                     .foregroundStyle(.secondary)
+                    .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(JellyPressButtonStyle())
+            .accessibilityLabel("暂停")
 
         case .paused, .failed:
             Button {
@@ -213,10 +222,13 @@ struct DownloadsView: View {
                 Task { await downloads.resume(guid: task.guid, in: webView, windowId: env.windowId) }
             } label: {
                 Image(systemName: "arrow.clockwise.circle.fill")
-                    .font(.system(size: 20))
+                    .font(BrowserTypography.title)
                     .foregroundStyle(.tint)
+                    .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(JellyPressButtonStyle())
+            .accessibilityLabel("继续下载")
 
         case .completed:
             if let url = task.destinationUrl {
@@ -224,10 +236,13 @@ struct DownloadsView: View {
                     previewUrl = url
                 } label: {
                     Image(systemName: "eye.circle.fill")
-                        .font(.system(size: 20))
+                        .font(BrowserTypography.title)
                         .foregroundStyle(.secondary)
+                        .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(JellyPressButtonStyle())
+                .accessibilityLabel("打开下载文件")
             }
 
         case .pending:
@@ -236,10 +251,13 @@ struct DownloadsView: View {
                 Task { await downloads.resume(guid: task.guid, in: webView, windowId: env.windowId) }
             } label: {
                 Image(systemName: "play.circle.fill")
-                    .font(.system(size: 20))
+                    .font(BrowserTypography.title)
                     .foregroundStyle(.tint)
+                    .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(JellyPressButtonStyle())
+            .accessibilityLabel("开始下载")
 
         case .cancelled:
             EmptyView()

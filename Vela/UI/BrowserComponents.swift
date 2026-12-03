@@ -27,6 +27,7 @@ struct BrowserListRow<Leading: View, Trailing: View>: View {
                     .foregroundStyle(palette.primaryText)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle).font(BrowserTypography.footnote)
+                        .monospacedDigit()
                         .foregroundStyle(palette.secondaryText)
                 }
             }

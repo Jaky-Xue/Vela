@@ -8,6 +8,8 @@
 //  which is what keeps the toolbar counts meaningful at every depth.
 //
 
+//  Folders and sites share one title hierarchy, with a separate mark for folders.
+
 import SwiftUI
 import UIKit
 
@@ -205,45 +207,26 @@ struct BookmarksView: View {
                 openInBrowser(url)
             }
         } label: {
-            HStack(spacing: 12) {
+            BrowserListRow(title: node.title,
+                           subtitle: node.isFolder ? "\(item.descendantCount) 项" : node.displayHost) {
                 if node.isFolder {
                     Image(systemName: "folder.fill")
-                        .font(.system(size: 16))
+                        .font(.system(size: BrowserControlSize.inlineSymbol))
                         .foregroundStyle(palette.accent)
-                        .frame(width: 28, height: 28)
+                        .frame(width: BrowserControlSize.iconTile, height: BrowserControlSize.iconTile)
                 } else {
-                    SiteIconView(host: node.displayHost, size: 28)
+                    SiteIconView(host: node.displayHost, size: BrowserControlSize.iconTile)
                 }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(node.title)
-                        .font(.body)
-                        .lineLimit(1)
-                        .foregroundStyle(palette.primaryText)
-                    if !node.isFolder {
-                        Text(node.displayHost)
-                            .font(.caption)
-                            .lineLimit(1)
-                            .foregroundStyle(palette.secondaryText)
-                    } else {
-                        Text("\(item.descendantCount) 项")
-                            .font(.caption)
-                            .foregroundStyle(palette.secondaryText)
-                    }
-                }
-
-                Spacer(minLength: 0)
-
+            } trailing: {
                 if node.isFolder {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(palette.secondaryText.opacity(0.6))
+                        .font(BrowserTypography.footnote.weight(.semibold))
+                        .foregroundStyle(palette.secondaryText)
+                        .accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .contentShape(Rectangle())
-            .background(palette.primaryText.opacity(0.05), in: .rect(cornerRadius: 14))
+            .padding(.horizontal, BrowserSpacing.compact)
+            .background(palette.controlFill, in: RoundedRectangle(cornerRadius: BrowserRadius.field, style: .continuous))
         }
         .buttonStyle(BookmarkGlassButtonStyle())
         .listRowBackground(Color.clear)

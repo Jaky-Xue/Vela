@@ -10,6 +10,8 @@
 //  as the live web, instead of becoming a second, smaller viewer.
 //
 
+//  Archive metadata sits below the page title, beside the saved thumbnail.
+
 import SwiftUI
 import UIKit
 
@@ -103,46 +105,18 @@ struct OfflinePagesView: View {
     // MARK: - Row
 
     private func row(_ page: OfflinePageRecord) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        let metadata = "\(page.displaySiteName) · \(page.savedAt.formatted(date: .abbreviated, time: .shortened))\n\(page.displaySize) · \(page.resourceCount) 个资源"
+        return BrowserListRow(title: page.displayTitle, subtitle: metadata) {
             OfflinePreview(path: page.previewImageUri)
-                .frame(width: 64, height: 84)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(palette.separator.opacity(0.5), lineWidth: 0.5)
-                }
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text(page.displayTitle)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(palette.primaryText)
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
-
-                HStack(spacing: 6) {
-                    Text(page.displaySiteName)
-                        .lineLimit(1)
-                    if page.openStatus == .unread {
-                        Text("未读")
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(palette.accent.opacity(0.16), in: Capsule())
-                            .foregroundStyle(palette.accent)
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(palette.secondaryText)
-
-                Text("\(page.savedAt.formatted(date: .abbreviated, time: .shortened)) · \(page.displaySize) · \(page.resourceCount) 个资源")
-                    .font(.caption2)
-                    .foregroundStyle(palette.secondaryText)
+                .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.listRow)
+                .clipShape(RoundedRectangle(cornerRadius: BrowserRadius.chip, style: .continuous))
+        } trailing: {
+            if page.openStatus == .unread {
+                Text("未读")
+                    .font(BrowserTypography.caption.weight(.semibold))
+                    .foregroundStyle(palette.accent)
             }
-
-            Spacer(minLength: 0)
         }
-        .padding(.vertical, 3)
-        .contentShape(Rectangle())
     }
 }
 
