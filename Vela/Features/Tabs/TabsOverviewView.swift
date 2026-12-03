@@ -412,12 +412,12 @@ struct TabsOverviewView: View {
                                 .font(.system(size: 9))
                                 .foregroundStyle(palette.secondaryText)
                         }
-                        .padding(.leading, 12)
-                        .padding(.trailing, 14)
-                        .padding(.vertical, 9)
+                        .padding(.horizontal, BrowserSpacing.row)
+                        .frame(minHeight: BrowserControlSize.touchTarget)
                         .overviewGlass(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(JellyPressButtonStyle())
+                    .hoverEffect(.highlight)
                     .contextMenu {
                         Button("取消固定", systemImage: "pin.slash") {
                             tabManager.setPinned(false, id: tab.id)
@@ -565,6 +565,7 @@ struct TabsOverviewView: View {
 /// One tab card: the page's own screenshot with its title printed underneath
 /// and the close button riding the card's top-right corner, half off the edge
 /// — the shape Safari's overview uses, which is what this one is modelled on.
+// Keep the close hit area inside the card so edge clipping cannot shrink it.
 private struct TabCard: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.colorScheme) private var colorScheme
@@ -609,19 +610,19 @@ private struct TabCard: View {
             // silhouette and its close button; the label stays on the
             // accessibility element for VoiceOver.
             if tab.privacyMode != .private {
-                HStack(spacing: 5) {
+                HStack(spacing: BrowserSpacing.tight) {
                     // The start page has no site to identify, so its title stands
                     // alone — a letter swatch in front of 主页 is noise.
                     if !tab.isHome {
                         SiteIconView(
                             host: tab.displayHost,
-                            size: 15,
+                            size: BrowserControlSize.tileSymbol,
                             faviconUrl: tab.faviconUrl.isEmpty ? nil : tab.faviconUrl,
                             allowsThirdPartyLookup: true
                         )
                     }
                     Text(tab.displayTitle)
-                        .font(.caption)
+                        .font(BrowserTypography.caption.weight(isActive ? .semibold : .regular))
                         .lineLimit(1)
                         .foregroundStyle(palette.primaryText)
                 }
@@ -649,6 +650,7 @@ private struct TabCard: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tab.displayTitle)
         .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
         .accessibilityAction { onSelect() }
         .accessibilityAction(named: Text("关闭标签页")) { onClose() }
     }
@@ -675,7 +677,7 @@ private struct TabCard: View {
                 RoundedRectangle(cornerRadius: palette.visualStyle.cardRadius, style: .continuous)
                     .strokeBorder(
                         isActive ? palette.accent : palette.cardStroke,
-                        lineWidth: isActive ? 2 : 0.5
+                        lineWidth: isActive ? BrowserControlSize.selectedStroke : BrowserControlSize.hairline
                     )
                     .allowsHitTesting(false)
             }
@@ -756,18 +758,19 @@ private struct TabCard: View {
     private var closeButton: some View {
         Button(action: onClose) {
             Image(systemName: "xmark")
-                .font(.system(size: 11, weight: .bold))
+                .font(BrowserTypography.caption.weight(.bold))
                 .foregroundStyle(palette.primaryText)
-                .frame(width: 30, height: 30)
+                .frame(width: BrowserControlSize.iconTile, height: BrowserControlSize.iconTile)
                 .background(palette.card, in: Circle())
                 .overlay {
-                    Circle().strokeBorder(palette.cardStroke, lineWidth: 0.5)
+                    Circle().strokeBorder(palette.cardStroke, lineWidth: BrowserControlSize.hairline)
+                        .allowsHitTesting(false)
                 }
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
+                .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .offset(x: 9, y: -9)
+        .buttonStyle(JellyPressButtonStyle())
+        .hoverEffect(.highlight)
         .accessibilityLabel("关闭标签页")
     }
 }
@@ -787,51 +790,46 @@ private struct PrivateUnlockSheet: View {
     @State private var isVerifying = false
 
     var body: some View {
-        VStack(spacing: 20) {
-            Image(systemName: "lock.shield")
-                .font(.system(size: 32))
-                .foregroundStyle(palette.accent)
-                .frame(width: 62, height: 62)
-                .background(palette.accent.opacity(0.12), in: Circle())
-                .padding(.top, 34)
-
-            Text("验证身份")
-                .font(.headline)
-                .foregroundStyle(palette.primaryText)
-
-            if let errorMessage {
-                Text(errorMessage)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
+        ScrollView {
+            VStack(spacing: BrowserSpacing.group) {
+                AccentGlyphBadge(systemImage: "lock.shield")
+                Text("验证身份")
+                    .font(BrowserTypography.title)
+                    .foregroundStyle(palette.primaryText)
+                    .accessibilityAddTraits(.isHeader)
+                Text(errorMessage ?? "验证后可查看无痕标签页。")
+                    .font(BrowserTypography.subheadline)
+                    .foregroundStyle(palette.secondaryText)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 30)
-            }
 
-            Spacer()
-
-            VStack(spacing: 10) {
                 Button {
                     Task { await authenticate() }
                 } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: BrowserSpacing.inline) {
                         if isVerifying {
-                            ProgressView().tint(.white)
+                            ProgressView().tint(palette.onAccent)
+                                .accessibilityHidden(true)
                         }
                         Text(isVerifying ? "验证中…" : "解锁")
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: BrowserControlSize.touchTarget)
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.accent)
                 .disabled(isVerifying)
 
-                Button("取消") { onCancel() }
-                    .frame(maxWidth: .infinity)
+                Button(action: onCancel) {
+                    Text("取消")
+                        .frame(maxWidth: .infinity, minHeight: BrowserControlSize.touchTarget)
+                }
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 28)
+            .padding(BrowserSpacing.loose)
+            .frame(maxWidth: BrowserMetrics.dialogMaxWidth)
+            .frame(maxWidth: .infinity)
         }
         .background(palette.surface)
-        .presentationDetents([.height(320)])
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
         .task { await authenticate() }
     }
 
