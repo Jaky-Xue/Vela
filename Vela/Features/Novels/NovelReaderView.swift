@@ -620,8 +620,7 @@ struct NovelReaderView: View {
         let bookId = currentBook.id
         let dataStore = loaderDataStore
         prefetchingUrl = target.url
-        Task { @MainActor [weak self] in
-            guard let self else { return }
+        Task { @MainActor in
             defer {
                 if self.prefetchingUrl == target.url { self.prefetchingUrl = nil }
             }
@@ -632,6 +631,16 @@ struct NovelReaderView: View {
             guard self.isSessionCurrent,
                   self.chapter?.url == expectedChapterURL,
                   self.currentBook.id == bookId else { return }
+            // Sites often redirect a chapter to its canonical address. The
+            // prefetched row is stored under the address that actually loaded,
+            // so the current chapter has to remember it too or the next tap
+            // would ask for the redirecting URL and miss the cache.
+            if extraction.chapterUrl != target.url,
+               var current = self.chapter,
+               current.url == expectedChapterURL {
+                current.nextUrl = extraction.chapterUrl
+                self.chapter = current
+            }
             library.store(extraction, bookId: bookId, index: target.index)
         }
     }

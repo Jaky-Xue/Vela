@@ -511,9 +511,9 @@ struct MarqueeTitleText: View {
     @State private var scrollAmount: CGFloat = 0
     @State private var marqueeToken = 0
 
-    /// 120 points leaves the leading 完成/back control and the two trailing
+    /// 104 points leaves the leading 完成/back control and the two trailing
     /// controls their own space on the 286-point sidebar.
-    private static let slot: CGFloat = 120
+    private static let slot: CGFloat = 104
 
     private var overflow: CGFloat { max(0, textWidth - slotWidth) }
 
