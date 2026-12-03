@@ -7,3 +7,7 @@
 - 权限提示、无痕解锁和查找栏改善了触控和状态反馈。相关动效会响应系统的减弱动态效果设置。
 
 界面验收记录与需要真机确认的项目见 [UI 审计](UI_AUDIT.md)。
+
+未签名 IPA 来自提交 `5312bd1`。iPhone、iPad 与 Release 构建均通过。[GitHub Actions 47107527526](https://github.com/Jaky-Xue/Vela/actions/runs/47107527526)
+
+SHA-256 `56af7425bf50ab5dd146929b0fc7cb1233c847cfcce510eeb255b066325dab9a`

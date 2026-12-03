@@ -100,6 +100,22 @@
 - 基线没有标签卡片侧滑关闭、书签栏拖动排序、正文实时进度。对应交互未增加。下载保留已有进度与大小，未新增速度估算或剩余量采集。
 - 部分菜单状态使用同一强调色并辅以朗读。菜单页头使用已有标题和通用站点图标，未新增站点图标请求。设置子页仍有未迁移的单选式控件，证书页、历史吸顶、小说正文排版与全局弹层宽度策略需要再迭代。
 
+## 4.2（110）交付构建
+
+[GitHub Actions 47107527526](https://github.com/Jaky-Xue/Vela/actions/runs/47107527526) 的 iPhone、iPad 和 Release 构建均通过。两份最终截图 artifact 各含 69 张 PNG。样本对应关系如下，完整列表见各 artifact 的 `manifest.json`。
+
+| 界面 | 基线附件名称 | 最终 iPhone 文件 | 最终 iPad 文件 |
+| --- | --- | --- | --- |
+| 地址栏与底栏 | `browser-page` | `10FC3209-0D31-4EA9-A4E5-A0C45E8D14B8.png` | `5EF60132-BD76-48F6-8D61-F088A0953DCD.png` |
+| 无痕主页 | `private-home` | `56B62B9A-CCAD-4B3F-84E5-A0C2460874CC.png` | `70FA8B1D-D749-4760-BADA-54C5A85BB3EF.png` |
+| 标签总览 | `tabs-overview-pad` | `786FC578-B3F8-4C24-910F-CF0C0D4BB027.png` | `E33BF0BE-A2BC-4AB0-AADD-984792341CDC.png` |
+| 深色菜单 | `menu-phone-dark` | `C44D1A42-DF65-4D1C-A840-CEBE656033C4.png` | `BB78A1B4-46E5-4061-AFF1-8229119D3802.png` |
+| AX3 设置 | `theme-settings-large` | `E4D37631-D455-47D6-B8CB-4A6167A43B51.png` | `D355EB06-2182-484A-A45E-440E987BC785.png` |
+| Iris 深色不透明表面 | 无同配色基线 | `05F73E23-0B33-4AF9-82E5-56BA6A3FAC29.png` | `9CDA27F5-E6EA-4915-832D-D1A838B709DC.png` |
+| WebDAV 表单 | 无独立基线 | `CF4FB0B0-B022-4E08-987A-1329CE0ACC3B.png` | `789C9F35-A8C5-42C5-AD8A-932CDC197868.png` |
+| 网页工具 | 无独立基线 | `0C5D2275-25BD-4D64-BE4E-234E609126DB.png` | `D2AFE0E8-C874-4E24-9618-03D0DEA75815.png` |
+| 权限弹窗 | 无独立基线 | `BD56F700-DC5A-4BFE-B5AB-9D3AB2868DD3.png` | `D034B51E-3040-41BA-8915-21DA00422FB9.png` |
+
 ## 需真机确认
 
 - 浏览器工具栏、标签卡片与菜单拖动的阻尼和触感强度。
