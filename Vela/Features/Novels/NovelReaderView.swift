@@ -59,6 +59,10 @@ struct NovelReaderView: View {
     @State private var pageMode: NovelPageMode = .scroll
     @State private var tocEntries: [NovelTOCEntry] = []
     @State private var isLoadingTOC = false
+    /// The chapter URL the adjacent-chapter prefetch is already fetching.
+    /// `prepare` and `load` can both ask for the same prefetch; restarting it
+    /// would throw away the page that is nearly ready.
+    @State private var prefetchingUrl: String?
     @State private var showTOC = false
     /// Whether the header and chapter controls are on screen. Reading starts
     /// with them hidden so the chapter is the only thing visible; a tap in the
@@ -438,8 +442,11 @@ struct NovelReaderView: View {
             )
         }
 
-        await loadTOCIfNeeded()
+        // Warm the next chapter before the catalog wait: opening the next
+        // chapter is the reader's most common move, and the catalog can take
+        // several seconds on a script-driven site.
         scheduleAdjacentPrefetch()
+        await loadTOCIfNeeded()
     }
 
     /// Loads the cached TOC, or fetches it from the book's TOC page once.
@@ -501,6 +508,7 @@ struct NovelReaderView: View {
             currentBook.currentChapterTitle = cached.title
             currentBook.chapterIndex = cached.index
             saveNow()
+            scheduleAdjacentPrefetch()
             return
         }
 
@@ -581,6 +589,7 @@ struct NovelReaderView: View {
         guard isSessionCurrent else { return }
         guard !isLoading, let target = neighborTarget(offset: 1) else { return }
         runtime.adjacentChapterLoader.cancel()
+        prefetchingUrl = nil
         saveNow()
         Task { @MainActor in
             await load(url: target.url, index: target.index)
@@ -591,6 +600,7 @@ struct NovelReaderView: View {
         guard isSessionCurrent else { return }
         guard !isLoading, let target = neighborTarget(offset: -1) else { return }
         runtime.adjacentChapterLoader.cancel()
+        prefetchingUrl = nil
         saveNow()
         Task { @MainActor in
             await load(url: target.url, index: target.index)
@@ -604,12 +614,17 @@ struct NovelReaderView: View {
         guard isSessionCurrent, let library,
               let current = chapter,
               let target = neighborTarget(offset: 1),
+              prefetchingUrl != target.url,
               library.chapter(bookId: currentBook.id, url: target.url) == nil else { return }
         let expectedChapterURL = current.url
         let bookId = currentBook.id
         let dataStore = loaderDataStore
+        prefetchingUrl = target.url
         Task { @MainActor [weak self] in
             guard let self else { return }
+            defer {
+                if self.prefetchingUrl == target.url { self.prefetchingUrl = nil }
+            }
             guard let extraction = await self.runtime.adjacentChapterLoader.load(
                 urlString: target.url,
                 dataStore: dataStore

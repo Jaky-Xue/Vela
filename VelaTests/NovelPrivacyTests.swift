@@ -66,7 +66,8 @@ final class NovelPrivacyTests: XCTestCase {
         let script = NovelModeService.tocExtractionScript
         XCTAssertTrue(script.contains("data-href"))
         XCTAssertTrue(script.contains("onclick"))
-        XCTAssertTrue(script.contains("mergeEntries"))
+        XCTAssertTrue(script.contains("looksLikeEntry"))
+        XCTAssertTrue(script.contains("markedAnchors"))
     }
 
     // MARK: - Fixtures

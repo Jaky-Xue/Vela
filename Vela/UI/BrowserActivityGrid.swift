@@ -38,6 +38,11 @@ struct BrowserActivityGrid: View {
     @State private var days: [String: Int] = [:]
     @State private var visible = false
     @State private var glowing = false
+    /// Whether the first appearance has played its starfield entrance. Kept
+    /// apart from `glowing`: the entrance is a one-time reveal with a stagger,
+    /// the glow is the quiet pulse that follows it.
+    @State private var revealed = false
+    @State private var hasRevealed = false
     @State private var measuredWidth: CGFloat = 0
     @State private var hasLoaded = false
     private var animates: Bool { visible && !reduceMotion && scenePhase == .active }
@@ -102,11 +107,18 @@ struct BrowserActivityGrid: View {
                         let offset = week * 7 + day - (columnCount * 7 - 1)
                         let date = calendar.date(byAdding: .day, value: offset, to: today)!
                         let count = days[String(Int(date.timeIntervalSince1970))] ?? 0
+                        let phase = (week * 7 + day) % 11
                         RoundedRectangle(cornerRadius: radius, style: .continuous)
                             .fill(color(level(count)))
                             .frame(width: cellSide, height: cellSide)
-                            .opacity(count > 0 && glowing ? 0.82 : 1)
-                            .animation(BrowserMotion.activityPulse(!animates, phase: (week + day) % 5), value: glowing)
+                            // Active days are the stars: they arrive one after
+                            // another out of the dark, then keep a slow
+                            // individual shimmer. Empty days are the field and
+                            // never move.
+                            .opacity(cellOpacity(count: count, phase: phase))
+                            .scaleEffect(count > 0 && !revealed && !reduceMotion ? 0.55 : 1)
+                            .animation(BrowserMotion.activityReveal(!animates, phase: phase), value: revealed)
+                            .animation(BrowserMotion.activityPulse(!animates, phase: phase), value: glowing)
                             .overlay {
                                 if week == columnCount - 1 && day == Self.rows - 1 {
                                     RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
@@ -148,15 +160,45 @@ struct BrowserActivityGrid: View {
                 hasLoaded = true
             }
             visible = true
+            if !hasRevealed {
+                hasRevealed = true
+                // One frame with the stars still dark, so their arrival is an
+                // entrance rather than the first thing SwiftUI happened to
+                // paint.
+                if reduceMotion {
+                    revealed = true
+                } else {
+                    Task { @MainActor in
+                        await Task.yield()
+                        guard !Task.isCancelled else { return }
+                        revealed = true
+                    }
+                }
+            }
         }
         .onDisappear { visible = false; glowing = false }
         .task(id: animates) {
             glowing = false
             guard animates else { return }
-            await Task.yield()
+            // Let the staggered reveal finish before the quiet shimmer takes
+            // over; otherwise the pulse would dim stars that are still
+            // arriving.
+            try? await Task.sleep(for: .milliseconds(900))
             guard !Task.isCancelled else { return }
             glowing = true
         }
+    }
+
+    /// The starfield's brightness for one day cell.
+    ///
+    /// Only days with activity move: they start dark, arrive at full ink, then
+    /// breathe between their own floor and 1. The floor varies by cell so the
+    /// grid shimmers as a field rather than in one synchronised blink.
+    private func cellOpacity(count: Int, phase: Int) -> Double {
+        guard count > 0 else { return 1 }
+        guard revealed else { return reduceMotion ? 1 : 0 }
+        guard glowing else { return 1 }
+        return 0.48 + Double(phase % 4) * 0.09
     }
 }
 

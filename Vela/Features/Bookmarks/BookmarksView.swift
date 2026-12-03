@@ -7,6 +7,10 @@
 //  Two roots, one list. A folder opens in place rather than pushing a screen,
 //  which is what keeps the toolbar counts meaningful at every depth.
 //
+//  Inside a folder a bookmark can be sorted with a long press and drag, the
+//  same gesture the home shelf and the menu grid use. The 排序 button remains
+//  for the system's own editing controls; the drag is the direct path.
+//
 
 //  Folders and sites share one title hierarchy, with a separate mark for folders.
 
@@ -17,6 +21,7 @@ struct BookmarksView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
+    @Environment(\.editMode) private var editMode
     var onClose: () -> Void
 
     @State private var path: [String] = []
@@ -29,6 +34,24 @@ struct BookmarksView: View {
     /// value rather than `@State`, so the choice survives leaving the screen,
     /// which is what makes it a preference rather than an accident.
     @AppStorage("org.vela.browser.bookmarks-contents-expanded") private var contentsExpanded = true
+
+    // MARK: - Dragging
+
+    private static let listSpace = "org.vela.browser.bookmarks-list"
+
+    /// The row under the finger, once a long press has lifted it.
+    @State private var draggingId: String?
+    /// The order the list is showing while a row is carried. Nil when the list
+    /// is drawn straight from the store.
+    @State private var dragOrder: [String]?
+    /// Every visible row's frame, in the list's own space. A reference box
+    /// rather than `@State`: rows measure themselves on every scroll frame, and
+    /// publishing that dictionary would rebuild the list at the scroll rate.
+    @State private var dragRects = BookmarkDragRectStore()
+    @State private var dragOffset: CGFloat = 0
+    /// A long press that moved is a drag, never a tap; the release that ended
+    /// it must not open the bookmark.
+    @State private var suppressTap = false
 
     private var bookmarks: BookmarkService { env.bookmarks }
 
@@ -53,13 +76,30 @@ struct BookmarksView: View {
         return bookmarks.children(of: folderId)
     }
 
+    /// The list as it is drawn. While a row is carried, the local order wins so
+    /// the list can reflow under the finger before the order is persisted.
+    private var displayItems: [BookmarkTreeItem] {
+        guard let order = dragOrder else { return currentItems }
+        let byId = Dictionary(uniqueKeysWithValues: currentItems.map { ($0.id, $0) })
+        let known = Set(order)
+        return order.compactMap { byId[$0] } + currentItems.filter { !known.contains($0.id) }
+    }
+
+    /// Sorting is a folder's job. At the two roots the rows are the roots
+    /// themselves, and in a search result the order is not the folder's.
+    private var canDrag: Bool {
+        !isSearching
+            && currentFolderId != nil
+            && editMode?.wrappedValue != .active
+    }
+
     private var currentTitle: String {
         guard let folderId = currentFolderId else { return "书签" }
         return bookmarks.allBookmarks.first { $0.id == folderId }?.title ?? "书签"
     }
 
     var body: some View {
-        let items = currentItems
+        let items = displayItems
         return List {
             if items.isEmpty {
                 EmptyState(
@@ -95,6 +135,9 @@ struct BookmarksView: View {
         .navigationTitle(isSearching ? "搜索结果" : currentTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                MarqueeTitleText(text: isSearching ? "搜索结果" : currentTitle)
+            }
             ToolbarItem(placement: .topBarLeading) {
                 if !path.isEmpty, !isSearching {
                     Button {
@@ -133,6 +176,12 @@ struct BookmarksView: View {
             }
         }
         .editModeSupport()
+        .coordinateSpace(name: Self.listSpace)
+        .scrollDisabled(draggingId != nil)
+        .onPreferenceChange(BookmarkRowRectsKey.self) { dragRects.values = $0 }
+        .overlay(alignment: .topLeading) {
+            floatingRow
+        }
         .alert("新建文件夹", isPresented: $showingNewFolder) {
             TextField("名称", text: $newFolderName)
             Button("取消", role: .cancel) {}
@@ -202,22 +251,23 @@ struct BookmarksView: View {
     private func row(for item: BookmarkTreeItem) -> some View {
         let node = item.node
         Button {
+            // The release that ended a drag is not a tap.
+            if suppressTap {
+                suppressTap = false
+                return
+            }
+            guard draggingId == nil else { return }
             if node.isFolder {
                 path.append(node.id)
             } else if let url = Self.resolvedUrl(node.url) {
                 openInBrowser(url)
             }
         } label: {
-            BrowserListRow(title: node.title,
-                           subtitle: node.isFolder ? "\(item.descendantCount) 项" : node.displayHost) {
-                if node.isFolder {
-                    Image(systemName: "folder.fill")
-                        .font(.system(size: BrowserControlSize.inlineSymbol))
-                        .foregroundStyle(palette.accent)
-                        .frame(width: BrowserControlSize.iconTile, height: BrowserControlSize.iconTile)
-                } else {
-                    SiteIconView(host: node.displayHost, size: BrowserControlSize.iconTile)
-                }
+            BrowserListRow(
+                title: node.title,
+                subtitle: node.isFolder ? "\(item.descendantCount) 项" : node.displayHost
+            ) {
+                nodeIcon(node)
             } trailing: {
                 if node.isFolder {
                     Image(systemName: "chevron.right")
@@ -232,6 +282,16 @@ struct BookmarksView: View {
         .buttonStyle(BookmarkGlassButtonStyle())
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
+        .opacity(draggingId == node.id ? 0 : 1)
+        .simultaneousGesture(dragGesture(for: item))
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: BookmarkRowRectsKey.self,
+                    value: [node.id: proxy.frame(in: .named(Self.listSpace))]
+                )
+            }
+        }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button(role: .destructive) {
                 nodeToDelete = node
@@ -265,7 +325,119 @@ struct BookmarksView: View {
             Button("编辑", systemImage: "pencil") { editingNode = node }
             Button("删除", systemImage: "trash", role: .destructive) { nodeToDelete = node }
         }
+        .accessibilityHint(canDrag && draggingId == nil ? "长按并拖动可排序" : "")
     }
+
+    private func nodeIcon(_ node: BookmarkNode) -> some View {
+        Group {
+            if node.isFolder {
+                Image(systemName: "folder.fill")
+                    .font(.system(size: BrowserControlSize.inlineSymbol))
+                    .foregroundStyle(palette.accent)
+                    .frame(width: BrowserControlSize.iconTile, height: BrowserControlSize.iconTile)
+            } else {
+                SiteIconView(host: node.displayHost, size: BrowserControlSize.iconTile)
+            }
+        }
+    }
+
+    /// The carried row, drawn at the finger while its slot stays open.
+    @ViewBuilder
+    private var floatingRow: some View {
+        if let id = draggingId,
+           let item = displayItems.first(where: { $0.id == id }),
+           let rect = dragRects.values[id] {
+            let node = item.node
+            BrowserListRow(
+                title: node.title,
+                subtitle: node.isFolder ? "\(item.descendantCount) 项" : node.displayHost
+            ) {
+                nodeIcon(node)
+            } trailing: {
+                EmptyView()
+            }
+            .padding(.horizontal, BrowserSpacing.compact)
+            .background(palette.controlFill, in: RoundedRectangle(cornerRadius: BrowserRadius.field, style: .continuous))
+            .frame(width: rect.width)
+            .scaleEffect(reduceMotion ? 1 : 1.03)
+            .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+            .position(x: rect.midX, y: rect.midY + dragOffset)
+            .allowsHitTesting(false)
+        }
+    }
+
+    // MARK: - Dragging a row
+
+    /// A long press lifts the row, then a drag carries it. A still long press
+    /// stays the row's context menu; only real movement takes the row.
+    private func dragGesture(for item: BookmarkTreeItem) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.32)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.listSpace)))
+            .onChanged { value in
+                guard case .second(true, let drag?) = value else { return }
+                let dx = drag.translation.width
+                let dy = drag.translation.height
+                guard dx * dx + dy * dy > 36 else { return }
+                beginDragging(item)
+                guard draggingId == item.node.id else { return }
+                dragOffset = drag.translation.height
+                moveDragged(item, fingerY: drag.location.y)
+            }
+            .onEnded { _ in
+                endDragging()
+            }
+    }
+
+    private func beginDragging(_ item: BookmarkTreeItem) {
+        guard canDrag, draggingId == nil else { return }
+        draggingId = item.node.id
+        dragOrder = currentItems.map(\.id)
+        dragOffset = 0
+        suppressTap = true
+        BrowserHaptics.lightImpact()
+    }
+
+    private func moveDragged(_ item: BookmarkTreeItem, fingerY: CGFloat) {
+        guard let order = dragOrder else { return }
+        let id = item.node.id
+        var next = order.filter { $0 != id }
+        // Only visible rows have a measured frame. Anchoring the move to one
+        // of them keeps the operation correct when the folder runs past the
+        // bottom of the screen and the list has nothing to compare against.
+        let measured = next.filter { dragRects.values[$0] != nil }
+        guard !measured.isEmpty else { return }
+        if let anchor = measured.first(where: { dragRects.values[$0]!.midY > fingerY }),
+           let index = next.firstIndex(of: anchor) {
+            next.insert(id, at: index)
+        } else if let anchor = measured.last,
+                  let index = next.firstIndex(of: anchor) {
+            next.insert(id, at: index + 1)
+        } else {
+            return
+        }
+        guard next != order else { return }
+        BrowserHaptics.selection()
+        withAnimation(BrowserMotion.tileDrag(reduceMotion)) {
+            dragOrder = next
+        }
+    }
+
+    private func endDragging() {
+        guard let id = draggingId else { return }
+        if let order = dragOrder, currentFolderId != nil {
+            bookmarks.reorder(parentNodeId: currentFolderId, orderedChildIds: order)
+        }
+        withAnimation(BrowserMotion.tileDrag(reduceMotion)) {
+            draggingId = nil
+            dragOrder = nil
+            dragOffset = 0
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            suppressTap = false
+        }
+    }
+
+    // MARK: - Actions
 
     private func openInBrowser(_ url: URL) {
         guard let tab = env.tabManager.activeTab else { return }
@@ -296,8 +468,8 @@ struct BookmarksView: View {
 
     /// Drag-reorder inside the current folder.
     ///
-    /// densely, because a partial rewrite is what leaves gaps that make a later
-    /// insert land in the wrong place.
+    /// SwiftUI's own edit-mode move writes the same order the long-press drag
+    /// does; both go through the repository so the database stays dense.
     private func moveItems(from source: IndexSet, to destination: Int) {
         guard !isSearching else { return }
         var items = currentItems
@@ -306,6 +478,113 @@ struct BookmarksView: View {
             parentNodeId: currentFolderId,
             orderedChildIds: items.map(\.node.id)
         )
+    }
+}
+
+/// Every visible row's frame in the manager's own coordinate space.
+private struct BookmarkRowRectsKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { $1 })
+    }
+}
+
+/// Holds the measured row frames without publishing them as view state.
+private final class BookmarkDragRectStore {
+    var values: [String: CGRect] = [:]
+}
+
+/// A navigation-bar title that keeps the room it is given.
+///
+/// The iPad bookmarks sidebar is narrower than a phone's sheet, and a title
+/// squeezed between the leading and trailing controls used to be clipped. A
+/// marquee holds exactly the same slot and moves the text through it instead
+/// of cutting it off; a title that fits stays centred and never moves.
+struct MarqueeTitleText: View {
+    var text: String
+    var font: Font = .headline
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var slotWidth: CGFloat = 0
+    @State private var textWidth: CGFloat = 0
+    @State private var scrollAmount: CGFloat = 0
+    @State private var marqueeToken = 0
+
+    /// 120 points leaves the leading 完成/back control and the two trailing
+    /// controls their own space on the 286-point sidebar.
+    private static let slot: CGFloat = 120
+
+    private var overflow: CGFloat { max(0, textWidth - slotWidth) }
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: overflow > 0.5 ? .leading : .center) {
+                Text(text)
+                    .font(font)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .hidden()
+                    .background {
+                        GeometryReader { textProxy in
+                            Color.clear.preference(
+                                key: MarqueeTextWidthKey.self,
+                                value: textProxy.size.width
+                            )
+                        }
+                    }
+
+                Text(text)
+                    .font(font)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .offset(x: scrollAmount)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
+            .clipped()
+            .onAppear {
+                slotWidth = proxy.size.width
+                restart()
+            }
+            .onChange(of: proxy.size.width) { _, width in
+                slotWidth = width
+                restart()
+            }
+        }
+        .frame(width: Self.slot, height: 20)
+        .onPreferenceChange(MarqueeTextWidthKey.self) { width in
+            textWidth = width
+            restart()
+        }
+        .onChange(of: text) { _, _ in
+            restart()
+        }
+        .accessibilityLabel(text)
+    }
+
+    /// Starts a back-and-forth marquee only when the title does not fit. The
+    /// token makes a later measurement or a new title cancel an older loop.
+    private func restart() {
+        marqueeToken += 1
+        let token = marqueeToken
+        let distance = overflow
+        withAnimation(.easeOut(duration: 0.16)) { scrollAmount = 0 }
+        guard !reduceMotion, distance > 0.5 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            guard token == marqueeToken else { return }
+            let duration = max(1.4, Double(distance) / 30)
+            withAnimation(.linear(duration: duration).repeatForever(autoreverses: true)) {
+                scrollAmount = -distance
+            }
+        }
+    }
+}
+
+private struct MarqueeTextWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }
 

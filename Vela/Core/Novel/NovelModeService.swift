@@ -376,7 +376,7 @@ enum NovelModeService {
         );
         if (href) { return href; }
         var onclick = anchor.getAttribute('onclick') || '';
-        var quoted = onclick.match(/['"]([^'"]*(?:#\\/|\\/book\\/|\\.html?)[^'"]*)['"]/);
+        var quoted = onclick.match(/['"]([^'"]*(?:#[/]|[/]book[/]|[/]chapter[/]|[.]html?)[^'"]*)['"]/);
         if (quoted) { return absolute(quoted[1]); }
         return '';
       }
@@ -503,7 +503,7 @@ enum NovelModeService {
                        anchor.getAttribute('data-target') || '');
         if (href) { return href; }
         var onclick = anchor.getAttribute('onclick') || '';
-        var quoted = onclick.match(/['"]([^'"]*(?:#\/|\/book\/|\/chapter\/|\.html?)[^'"]*)['"]/);
+        var quoted = onclick.match(/['"]([^'"]*(?:#[/]|[/]book[/]|[/]chapter[/]|[.]html?)[^'"]*)['"]/);
         return quoted ? absolute(quoted[1]) : '';
       }
 
@@ -521,39 +521,7 @@ enum NovelModeService {
       function looksLikeEntry(title, href) {
         if (looksLikeChapter(title)) { return true; }
         return /(?:chapter|read|book|content|catalog)(?:[^0-9]{0,12})[0-9]+/i.test(href) ||
-               /(?:[\/_-])[0-9]{1,7}(?:[_-][0-9]{1,3})?(?:\.html?)?(?:[?#]|$)/i.test(href);
-      }
-
-      function mergeEntries(target, seen, entries) {
-        for (var i = 0; i < entries.length; i++) {
-          var entry = entries[i];
-          if (!seen[entry.url]) {
-            seen[entry.url] = true;
-            target.push(entry);
-          }
-        }
-      }
-
-      function collect(container, requireChapterShape) {
-        var entries = [];
-        var seen = Object.create(null);
-        var anchors = container.querySelectorAll('a');
-        for (var i = 0; i < anchors.length; i++) {
-          var anchor = anchors[i];
-          var title = textOf(anchor) ||
-                      String(anchor.getAttribute('title') || anchor.getAttribute('aria-label') || '').trim() ||
-                      String((anchor.querySelector('img') || {}).alt || '').trim();
-          if (!title || title.length > 80) { continue; }
-          var label = title.replace(/\\s+/g, '');
-          if (isNavigation(label)) { continue; }
-          var href = routeOf(anchor);
-          if (!href || seen[href]) { continue; }
-          if (href === String(location.href)) { continue; }
-          if (requireChapterShape && !looksLikeEntry(title, href)) { continue; }
-          seen[href] = true;
-          entries.push({ title: title, url: href });
-        }
-        return entries;
+               /(?:[/_-])[0-9]{1,7}(?:[_-][0-9]{1,3})?(?:[.]html?)?(?:[?#]|$)/i.test(href);
       }
 
       var selectors = [
@@ -565,24 +533,39 @@ enum NovelModeService {
         '[class*="catalog"]', '[class*="chapter-list"]', '[class*="chapterlist"]'
       ];
 
-      var marked = [];
-      var seen = Object.create(null);
+      // Anchors inside a marked catalogue container are entries even when
+      // their title is a plain number; an anchor elsewhere has to look like a
+      // chapter to be kept. One document-order pass keeps a catalogue split
+      // across volume containers in reading order and cannot duplicate an
+      // entry the way a per-container merge could.
+      var markedAnchors = new Set();
       for (var s = 0; s < selectors.length; s++) {
         var containers = document.querySelectorAll(selectors[s]);
         for (var c = 0; c < containers.length; c++) {
-          var entries = collect(containers[c], false);
-          mergeEntries(marked, seen, entries);
+          var marked = containers[c].querySelectorAll('a');
+          for (var m = 0; m < marked.length; m++) { markedAnchors.add(marked[m]); }
         }
       }
 
-      // The whole-document pass catches catalogues split into several sibling
-      // lists that do not sit inside one marked parent. Marked entries follow
-      // so non-standard chapter titles from a known catalog are retained.
-      var fallback = collect(document.body || document.documentElement, true);
-      var best = fallback.slice();
-      mergeEntries(best, seen, marked);
+      var entries = [];
+      var seen = Object.create(null);
+      var anchors = document.body ? document.body.querySelectorAll('a') : [];
+      for (var i = 0; i < anchors.length; i++) {
+        var anchor = anchors[i];
+        var title = textOf(anchor) ||
+                    String(anchor.getAttribute('title') || anchor.getAttribute('aria-label') || '').trim() ||
+                    String((anchor.querySelector('img') || {}).alt || '').trim();
+        if (!title || title.length > 80) { continue; }
+        var label = title.replace(/\\s+/g, '');
+        if (isNavigation(label)) { continue; }
+        var href = routeOf(anchor);
+        if (!href || seen[href] || href === String(location.href)) { continue; }
+        if (!markedAnchors.has(anchor) && !looksLikeEntry(title, href)) { continue; }
+        seen[href] = true;
+        entries.push({ title: title, url: href });
+      }
 
-      return JSON.stringify({ entries: best.slice(0, 5000) });
+      return JSON.stringify({ entries: entries.slice(0, 5000) });
     })();
     """
 
