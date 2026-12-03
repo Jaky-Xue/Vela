@@ -181,6 +181,10 @@ final class UIAndFilterRegressionTests: XCTestCase {
             ("settings-webdav", AnyView(NavigationStack { WebDAVBackupView() })),
             ("page-tools", AnyView(PageToolsView(webView: WKWebView(), pageTitle: "示例网页",
                 pageURL: URL(string: "https://example.test"), isPrivate: false, onOpenURL: { _ in }))),
+            ("site-permission", AnyView(PermissionPromptView(request: SitePermissionRequest(
+                tabId: "fixture", host: "example.test", kind: .camera,
+                coveredKinds: [.camera], isPrivate: false, respond: { _ in }
+            ), onDecision: { _, _ in }))),
             ("settings-input", AnyView(NavigationStack { List {
                 Section { SettingsInputRow(title: "订阅名称", prompt: "常用过滤", text: .constant(""))
                           SettingsInputRow(title: "订阅地址", prompt: "https://example.com/filter.txt", text: .constant(""), keyboard: .URL) }

@@ -2,7 +2,8 @@
 //  Permissionprompt.swift
 //  Vela
 //
-//  The sheet WebKit raises when a site asks for a device capability.
+//  The origin and requested capability occupy separate readable lines.
+//  Decisions stay reachable at large text sizes.
 //
 
 import SwiftUI
@@ -19,52 +20,46 @@ struct PermissionPromptView: View {
     @State private var remember = false
 
     var body: some View {
-        VStack(spacing: 18) {
-            Image(systemName: iconName)
-                .font(.system(size: 30))
-                .foregroundStyle(palette.accent)
-                .frame(width: 62, height: 62)
-                .background(palette.accent.opacity(0.12), in: Circle())
-                .padding(.top, 28)
-
-            VStack(spacing: 6) {
-                Text("允许「\(request.host)」使用\(request.coveredDisplayName)？")
-                    .font(.headline)
-                    .foregroundStyle(palette.primaryText)
-                    .multilineTextAlignment(.center)
-                Text("该网站请求访问你的\(request.coveredDisplayName)。")
-                    .font(.subheadline)
-                    .foregroundStyle(palette.secondaryText)
-                    .multilineTextAlignment(.center)
-            }
-            .padding(.horizontal, 24)
-
-            Toggle("以后对这个网站都这样", isOn: $remember)
-                .tint(palette.accent)
-                .padding(.horizontal, 24)
-
-            Spacer()
-
-            VStack(spacing: 10) {
-                Button {
-                    onDecision(true, remember)
-                } label: {
-                    Text("允许").frame(maxWidth: .infinity)
+        ScrollView {
+            VStack(spacing: BrowserSpacing.group) {
+                AccentGlyphBadge(systemImage: iconName)
+                VStack(spacing: BrowserSpacing.tight) {
+                    Text("允许使用\(request.coveredDisplayName)？")
+                        .font(BrowserTypography.title)
+                        .foregroundStyle(palette.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(request.host)
+                        .font(BrowserTypography.subheadline)
+                        .foregroundStyle(palette.secondaryText)
                 }
-                .buttonStyle(.borderedProminent)
+                .multilineTextAlignment(.center)
 
-                Button {
-                    onDecision(false, remember)
-                } label: {
-                    Text("不允许").frame(maxWidth: .infinity)
+                Toggle("记住此网站的选择", isOn: $remember)
+                    .tint(palette.accent)
+
+                VStack(spacing: BrowserSpacing.inline) {
+                    Button {
+                        onDecision(true, remember)
+                    } label: {
+                        Text("允许").frame(maxWidth: .infinity, minHeight: BrowserControlSize.touchTarget)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(palette.accent)
+
+                    Button {
+                        onDecision(false, remember)
+                    } label: {
+                        Text("不允许").frame(maxWidth: .infinity, minHeight: BrowserControlSize.touchTarget)
+                    }
+                    .buttonStyle(.bordered)
                 }
-                .buttonStyle(.bordered)
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 28)
+            .padding(BrowserSpacing.loose)
+            .frame(maxWidth: BrowserMetrics.dialogMaxWidth)
+            .frame(maxWidth: .infinity)
         }
-        .browserSurfaceBackground(opacity: 0.72)
-        .presentationDetents([.height(380)])
+        .browserAmbientSheet()
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
 

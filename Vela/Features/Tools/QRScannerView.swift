@@ -4,6 +4,7 @@
 //
 //  The 扫一扫 surface: the camera live, a frame to aim at, and the first QR
 //  payload it reads handed to the shell.
+//  A static beam keeps the aiming guide usable with Reduce Motion.
 //
 //  Built on AVCaptureSession directly rather than VisionKit's data scanner:
 //  the scanner's delivery proved unreliable on device, and the capture
@@ -252,6 +253,7 @@ struct QRScannerView: View {
 /// back on a loop, clipped to the frame so neither end pokes past it.
 private struct ScannerViewfinder: View {
     @State private var beamIsDown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let side: CGFloat = 250
     private let corner: CGFloat = 18
@@ -280,9 +282,9 @@ private struct ScannerViewfinder: View {
                     .shadow(color: .green.opacity(0.85), radius: 7)
                     // Centred in the frame, so the rest positions are half
                     // the side less half the beam at either end.
-                    .offset(y: beamIsDown ? side / 2 - beamHeight : beamHeight - side / 2)
+                    .offset(y: reduceMotion ? 0 : (beamIsDown ? side / 2 - beamHeight : beamHeight - side / 2))
                     .animation(
-                        .easeInOut(duration: 1.9).repeatForever(autoreverses: true),
+                        BrowserMotion.scannerSweep(reduceMotion),
                         value: beamIsDown
                     )
             }

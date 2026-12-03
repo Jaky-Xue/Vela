@@ -139,6 +139,11 @@ enum BrowserMotion {
         reduced ? quiet : .easeOut(duration: 0.25)
     }
 
+    /// Scanning keeps a static guide when motion reduction is active.
+    static func scannerSweep(_ reduced: Bool) -> Animation? {
+        reduced ? nil : .easeInOut(duration: 1.9).repeatForever(autoreverses: true)
+    }
+
     // MARK: - Companions
 
     /// Layout changes inside a surface (shelf reflow, list insertion). Kept

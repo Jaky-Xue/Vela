@@ -5,6 +5,7 @@
 //  The sheet a `*.user.js` link opens.
 //
 //  Download and parse first, then install the exact previewed text after confirmation.
+//  The preview keeps source, grants and confirmation visually separate.
 
 import Foundation
 import SwiftUI
@@ -71,18 +72,14 @@ struct UserScriptInstallPromptView: View {
         VStack(spacing: BrowserSpacing.regular) {
             Spacer()
 
-            Image(systemName: "curlybraces")
-                .font(.system(size: 34, weight: .light))
-                .foregroundStyle(palette.accent)
-                .frame(width: 70, height: 70)
-                .background(palette.accent.opacity(0.12), in: Circle())
+            AccentGlyphBadge(systemImage: "curlybraces")
 
             VStack(spacing: 6) {
                 Text("从链接安装用户脚本")
-                    .font(.headline)
+                    .font(BrowserTypography.headline)
                     .foregroundStyle(palette.primaryText)
                 Text("确认脚本的运行网站和权限后安装。脚本目前在独立运行域中仅运行于主页面；不支持访问网页全局变量、iframe 和 GM_download。")
-                    .font(.footnote)
+                    .font(BrowserTypography.footnote)
                     .foregroundStyle(palette.secondaryText)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 28)
@@ -90,7 +87,7 @@ struct UserScriptInstallPromptView: View {
 
             VStack(spacing: 4) {
                 Text(request.url.absoluteString)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(BrowserTypography.caption.monospaced())
                     .foregroundStyle(palette.primaryText)
                     .lineLimit(3)
                     .multilineTextAlignment(.center)
@@ -117,14 +114,14 @@ struct UserScriptInstallPromptView: View {
                     }.font(.footnote).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
                 }
             } else {
-                ProgressView("正在下载并解析预览…")
+                LoadingState(label: "正在下载并解析预览…")
             }
             Button {
                 Task { await install() }
             } label: {
                 Label("确认安装", systemImage: "arrow.down.circle.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(maxWidth: 260, minHeight: 46)
+                    .font(BrowserTypography.callout.weight(.semibold))
+                    .frame(maxWidth: BrowserMetrics.dialogMaxWidth, minHeight: BrowserControlSize.touchTarget)
             }
             .buttonStyle(.borderedProminent)
             .disabled(candidate == nil)

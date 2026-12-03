@@ -2,7 +2,8 @@
 //  WebPageErrorView.swift
 //  Vela
 //
-//  What a tab shows when a navigation failed.
+//  The error category and recovery controls stay prominent, with connection
+//  details available on demand.
 //
 //  Before this existed the failure was recorded on the tab and rendered
 //  nowhere: a site that could not be reached produced a blank white rectangle
@@ -44,11 +45,12 @@ struct WebPageErrorView: View {
         VStack(spacing: BrowserSpacing.regular) {
             Spacer(minLength: 0)
 
-            AccentGlyphBadge(systemImage: symbolName, size: 64, iconSize: 28)
+            AccentGlyphBadge(systemImage: symbolName)
 
             VStack(spacing: BrowserSpacing.tight) {
                 Text(failure.title)
-                    .font(.headline)
+                    .font(BrowserTypography.title)
+                    .accessibilityAddTraits(.isHeader)
                     .foregroundStyle(palette.primaryText)
                     .multilineTextAlignment(.center)
 
@@ -60,28 +62,24 @@ struct WebPageErrorView: View {
                         .multilineTextAlignment(.center)
                 }
 
-                if !failure.detail.isEmpty {
-                    Text(failure.detail)
-                        .font(.footnote)
-                        .foregroundStyle(palette.secondaryText)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, BrowserSpacing.hairline)
-                }
             }
             .padding(.horizontal, BrowserSpacing.loose)
 
             // The full address, so the user can see what was actually asked for
             // — including the parts the headline's host does not show, which is
             // usually what is wrong with it.
-            if !failure.url.isEmpty {
-                Text(failure.url)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(palette.secondaryText.opacity(0.85))
-                    .lineLimit(2)
-                    .truncationMode(.middle)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, BrowserSpacing.loose)
-                    .textSelection(.enabled)
+            if !failure.url.isEmpty || !failure.detail.isEmpty {
+                DisclosureGroup("连接详情") {
+                    if !failure.detail.isEmpty {
+                        Text(failure.detail)
+                    }
+                    if !failure.url.isEmpty {
+                        Text(failure.url).textSelection(.enabled)
+                    }
+                }
+                .font(BrowserTypography.footnote)
+                .foregroundStyle(palette.secondaryText)
+                .padding(.horizontal, BrowserSpacing.loose)
             }
 
             Spacer(minLength: 0)
@@ -89,8 +87,8 @@ struct WebPageErrorView: View {
             VStack(spacing: BrowserSpacing.compact) {
                 if failure.isRetryable {
                     Button(action: onReload) {
-                        Label("重新载入", systemImage: "arrow.clockwise")
-                            .frame(maxWidth: .infinity)
+                        Label("重试", systemImage: "arrow.clockwise")
+                            .frame(maxWidth: .infinity, minHeight: BrowserControlSize.touchTarget)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(palette.accent)
