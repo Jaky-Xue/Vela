@@ -123,7 +123,7 @@ struct BrowserActivityGrid: View {
                             // individual shimmer. Empty days are the field and
                             // never move.
                             .opacity(cellOpacity(count: count, phase: phase))
-                            .scaleEffect(count > 0 && !revealed && !reduceMotion ? 0.55 : 1)
+                            .scaleEffect(count > 0 && hasRevealed && !revealed && !reduceMotion ? 0.55 : 1)
                             .animation(BrowserMotion.activityReveal(!animates, phase: phase), value: revealed)
                             .animation(BrowserMotion.activityPulse(!animates, phase: phase), value: glowing)
                             .accessibilityLabel("\(date.formatted(date: .abbreviated, time: .omitted))，活跃 \(count) 次")
@@ -196,6 +196,10 @@ struct BrowserActivityGrid: View {
     /// grid shimmers as a field rather than in one synchronised blink.
     private func cellOpacity(count: Int, phase: Int) -> Double {
         guard count > 0 else { return 1 }
+        // Before the view has been presented (a still render, for example)
+        // the grid is drawn at rest rather than waiting for an entrance that
+        // will never be asked for.
+        guard hasRevealed else { return 1 }
         guard revealed else { return reduceMotion ? 1 : 0 }
         guard glowing else { return 1 }
         return 0.48 + Double(phase % 4) * 0.09
