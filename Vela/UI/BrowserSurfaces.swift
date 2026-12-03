@@ -2,7 +2,8 @@
 //  BrowserSurfaces.swift
 //  Vela
 //
-//  The card, list and floating-glass treatments shared by the chrome.
+//  Card, list and floating surfaces share sizing and readable edges, while
+//  retaining each palette's material character.
 //
 
 import SwiftUI
@@ -51,7 +52,7 @@ struct BrowserCardStyle: ViewModifier {
             .overlay {
                 shape.strokeBorder(
                     contrast == .increased ? palette.secondaryText.opacity(0.65) : palette.cardStroke,
-                    lineWidth: 1
+                    lineWidth: BrowserControlSize.stroke
                 )
                 .allowsHitTesting(false)
             }
@@ -142,10 +143,11 @@ struct SettingsListStyle: ViewModifier {
             .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
             .foregroundStyle(palette.primaryText)
             .tint(palette.accent)
-            .listSectionSpacing(20)
-            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+            .listSectionSpacing(BrowserSpacing.group)
+            .listRowInsets(EdgeInsets(top: BrowserSpacing.compact, leading: BrowserSpacing.regular,
+                                      bottom: BrowserSpacing.compact, trailing: BrowserSpacing.regular))
             .listRowSeparatorTint(palette.separator)
-            .environment(\.defaultMinListRowHeight, 50)
+            .environment(\.defaultMinListRowHeight, BrowserControlSize.listRow)
             .textFieldStyle(.roundedBorder)
     }
 }

@@ -2,7 +2,8 @@
 //  Theme.swift
 //  Vela
 //
-//  Shared visual tokens.
+//  Shared visual tokens. Typography follows system text styles, while sizes
+//  distinguish the visible symbol from its touch target.
 //
 //  A palette is a value, not a set of asset-catalogue colours. That is what lets
 //  a palette be swapped at runtime without a relaunch, which is a promise the
@@ -412,9 +413,52 @@ enum BrowserRadius {
 enum BrowserSpacing {
     static let hairline: CGFloat = 2
     static let tight: CGFloat = 6
+    static let inline: CGFloat = 8
     static let compact: CGFloat = 10
+    static let row: CGFloat = 12
     static let regular: CGFloat = 16
+    static let group: CGFloat = 20
     static let loose: CGFloat = 24
+    static let page: CGFloat = 32
+}
+
+/// Roles use system text styles so the hierarchy scales with Dynamic Type.
+enum BrowserTypography {
+    static let largeTitle = Font.largeTitle.weight(.bold)
+    static let title = Font.title.weight(.semibold)
+    static let headline = Font.headline
+    static let body = Font.body
+    static let callout = Font.callout
+    static let subheadline = Font.subheadline
+    static let footnote = Font.footnote
+    static let caption = Font.caption
+    static let readingLineSpacing = BrowserSpacing.hairline
+}
+
+/// Touch bounds and symbol ink are independent. A small glyph can still be a
+/// full-size control, and typography can grow without changing its meaning.
+enum BrowserControlSize {
+    static let touchTarget: CGFloat = 44
+    static let listRow: CGFloat = 50
+    static let iconTile: CGFloat = 32
+    static let toolbarSymbol: CGFloat = 19
+    static let inlineSymbol: CGFloat = 17
+    static let tileSymbol: CGFloat = 15
+    static let emptyBadge: CGFloat = 68
+    static let emptySymbol: CGFloat = 30
+    static let selectedStroke: CGFloat = 2
+    static let stroke: CGFloat = 1
+    static let hairline: CGFloat = 0.5
+}
+
+/// Subtle emphasis uses the same values on every shared component.
+enum BrowserFeedbackStyle {
+    static let badgeStart = 0.20
+    static let badgeEnd = 0.04
+    static let badgeStroke = 0.18
+    static let placeholderRest = 0.55
+    static let placeholderPulse = 0.90
+    static let toastDuration: Duration = .seconds(2)
 }
 
 /// The insets the floating chrome uses.
@@ -461,9 +505,8 @@ struct BrowserElevation {
     static let floating = BrowserElevation(radius: 24, y: 12, opacity: 0.16)
 
     func shadowColor(for scheme: ColorScheme) -> Color {
-        // A dark surface needs a heavier shadow to separate at all, not a
-        // lighter one.
-        .black.opacity(scheme == .dark ? opacity * 1.8 : opacity)
+        // Dark surfaces use their edge stroke to separate from the backdrop.
+        .black.opacity(scheme == .dark ? opacity * 0.55 : opacity)
     }
 }
 
@@ -479,5 +522,58 @@ extension EnvironmentValues {
     var browserPalette: BrowserPalette {
         get { self[BrowserPaletteKey.self] }
         set { self[BrowserPaletteKey.self] = newValue }
+    }
+}
+
+// Destination colors give settings icons a consistent identity across app themes.
+extension SettingsDestination {
+    var iconTopHex: UInt32 {
+        switch self {
+        case .login: return 0x5B8DEF
+        case .general: return 0x8E8E93
+        case .appearance: return 0xC936F0
+        case .toolbar: return 0x21C7E8
+        case .menuPanel: return 0x6C5CE7
+        case .downloads: return 0x0A7BF5
+        case .searchEngine: return 0x18A0F8
+        case .userAgent: return 0xF5A000
+        case .userScripts: return 0x2BC35B
+        case .contentBlocker: return 0x12B98A
+        case .elementHide: return 0xF0509A
+        case .passwords: return 0xF5B301
+        case .privateBrowsing: return 0x9B5DE5
+        case .safeBrowsing: return 0x34A853
+        case .sitePermissions: return 0x2F7BF6
+        case .externalNavigation: return 0xF5413A
+        case .webrtc: return 0x0FA3B1
+        case .clearData: return 0xE5342C
+        case .dataTransfer: return 0x2BB673
+        case .about: return 0x5A7FD0
+        }
+    }
+
+    var iconBottomHex: UInt32 {
+        switch self {
+        case .login: return 0x2F5FD0
+        case .general: return 0x6C6C72
+        case .appearance: return 0xA21CD6
+        case .toolbar: return 0x0FA8CC
+        case .menuPanel: return 0x4F41C8
+        case .downloads: return 0x0060D2
+        case .searchEngine: return 0x0B7FD1
+        case .userAgent: return 0xD07E00
+        case .userScripts: return 0x1AA046
+        case .contentBlocker: return 0x0A946C
+        case .elementHide: return 0xD12C78
+        case .passwords: return 0xD29400
+        case .privateBrowsing: return 0x7D3FC8
+        case .safeBrowsing: return 0x1E7E34
+        case .sitePermissions: return 0x1B5FD0
+        case .externalNavigation: return 0xD32720
+        case .webrtc: return 0x0A8290
+        case .clearData: return 0xC4241D
+        case .dataTransfer: return 0x1A935A
+        case .about: return 0x3F62AC
+        }
     }
 }

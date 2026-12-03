@@ -124,6 +124,11 @@ enum BrowserMotion {
     /// A notice, a banner, or any one-line answer the shell shows the user.
     static func notice(_ reduced: Bool) -> Animation { reduced ? quiet : noticeCurve }
 
+    /// Subtle placeholder pulse. It stays static with Reduce Motion.
+    static func loading(_ reduced: Bool) -> Animation? {
+        reduced ? nil : .easeInOut(duration: 1.15)
+    }
+
     // MARK: - Companions
 
     /// Layout changes inside a surface (shelf reflow, list insertion). Kept

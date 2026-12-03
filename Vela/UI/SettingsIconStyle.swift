@@ -2,28 +2,40 @@
 //  SettingsIconStyle.swift
 //  Vela
 //
-//
+//  Destination tiles retain recognizable colors across palettes while their
+//  symbols use the active text color for legibility.
 import SwiftUI
 
 struct SettingsRowIcon: View {
-    let symbolName: String
-    let tint: Color
+    let destination: SettingsDestination
     let filled: Bool
-    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 32
+    @Environment(\.browserPalette) private var palette
+    @ScaledMetric(relativeTo: .body) private var size = BrowserControlSize.iconTile
 
-    init(symbolName: String, tint: Color, filled: Bool) {
-        self.symbolName = symbolName
-        self.tint = tint
+    init(destination: SettingsDestination, filled: Bool) {
+        self.destination = destination
         self.filled = filled
     }
 
     var body: some View {
-        Image(systemName: symbolName)
+        Image(systemName: destination.symbolName)
             .symbolVariant(filled ? .fill : .none)
-            .font(.system(size: size * 0.48, weight: .medium))
-            .foregroundStyle(tint)
+            .symbolRenderingMode(.monochrome)
+            .font(.system(size: BrowserControlSize.tileSymbol, weight: .semibold))
+            .foregroundStyle(palette.primaryText)
             .frame(width: size, height: size)
-            .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+            .background {
+                RoundedRectangle(cornerRadius: BrowserRadius.chip, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(velaHex: destination.iconTopHex).opacity(BrowserFeedbackStyle.badgeStart),
+                                Color(velaHex: destination.iconBottomHex).opacity(BrowserFeedbackStyle.badgeEnd)
+                            ],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        )
+                    )
+            }
             .accessibilityHidden(true)
     }
 }

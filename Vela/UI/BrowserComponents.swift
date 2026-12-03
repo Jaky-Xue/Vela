@@ -2,10 +2,70 @@
 //  BrowserComponents.swift
 //  Vela
 //
-//  The empty states and collapsible sections used by every list screen.
+//  Shared list rows, empty states and collapsible sections keep repeated
+//  controls aligned as text grows.
 //
 
 import SwiftUI
+import UIKit
+
+/// Keeps metadata below the title and lets the caller supply the existing
+/// navigation or selection control. Decorative leading ink stays silent.
+struct BrowserListRow<Leading: View, Trailing: View>: View {
+    let title: String
+    let subtitle: String?
+    @ViewBuilder let leading: () -> Leading
+    @ViewBuilder let trailing: () -> Trailing
+    @Environment(\.browserPalette) private var palette
+
+    var body: some View {
+        HStack(spacing: BrowserSpacing.row) {
+            leading().accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: BrowserSpacing.hairline) {
+                Text(title).font(BrowserTypography.body)
+                    .foregroundStyle(palette.primaryText)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle).font(BrowserTypography.footnote)
+                        .foregroundStyle(palette.secondaryText)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            trailing()
+        }
+        .frame(minHeight: BrowserControlSize.touchTarget)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The selection mark is visible independently of accent color. The caller
+/// owns the option's action and its availability.
+struct OptionCardRow: View {
+    let title: String
+    let subtitle: String?
+    let symbol: String
+    let isSelected: Bool
+    @Environment(\.browserPalette) private var palette
+
+    var body: some View {
+        BrowserListRow(title: title, subtitle: subtitle) {
+            Image(systemName: symbol)
+                .symbolRenderingMode(.monochrome)
+                .font(.system(size: BrowserControlSize.tileSymbol, weight: .semibold))
+                .foregroundStyle(isSelected ? palette.onAccent : palette.accent)
+                .frame(width: BrowserControlSize.iconTile, height: BrowserControlSize.iconTile)
+                .background(isSelected ? palette.accent : palette.controlFill,
+                            in: RoundedRectangle(cornerRadius: BrowserRadius.chip, style: .continuous))
+        } trailing: {
+            Image(systemName: "checkmark")
+                .font(BrowserTypography.footnote.weight(.semibold))
+                .foregroundStyle(palette.accent)
+                .opacity(isSelected ? 1 : 0)
+                .accessibilityHidden(true)
+        }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
 
 // MARK: - Empty states
 /// The one empty-state component. Every list that can be empty uses this, so
@@ -45,23 +105,28 @@ struct EmptyState: View {
 
     var body: some View {
         ContentUnavailableView {
-            VStack(spacing: BrowserSpacing.compact + 2) {
+            VStack(spacing: BrowserSpacing.row) {
                 AccentGlyphBadge(systemImage: systemImage)
 
                 Text(title)
-                    .font(.headline)
+                    .font(BrowserTypography.headline)
                     .foregroundStyle(palette.primaryText)
             }
         } description: {
             if !message.isEmpty {
                 Text(message)
+                    .font(BrowserTypography.subheadline)
+                    .lineSpacing(BrowserTypography.readingLineSpacing)
                     .foregroundStyle(palette.secondaryText)
             }
         } actions: {
             if let actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .buttonStyle(.borderedProminent)
-                    .tint(palette.accent)
+                Button(action: action) {
+                    Text(actionTitle)
+                        .frame(minHeight: BrowserControlSize.touchTarget)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(palette.accent)
             }
         }
     }
@@ -75,8 +140,8 @@ struct EmptyState: View {
 /// reading as one family rather than three unrelated illustrations.
 struct AccentGlyphBadge: View {
     var systemImage: String
-    var size: CGFloat = 68
-    var iconSize: CGFloat = 30
+    var size: CGFloat = BrowserControlSize.emptyBadge
+    var iconSize: CGFloat = BrowserControlSize.emptySymbol
 
     @Environment(\.browserPalette) private var palette
 
@@ -90,8 +155,8 @@ struct AccentGlyphBadge: View {
                     .fill(
                         LinearGradient(
                             colors: [
-                                palette.accent.opacity(0.20),
-                                palette.accent.opacity(0.04)
+                                palette.accent.opacity(BrowserFeedbackStyle.badgeStart),
+                                palette.accent.opacity(BrowserFeedbackStyle.badgeEnd)
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
@@ -100,10 +165,99 @@ struct AccentGlyphBadge: View {
             }
             .overlay {
                 Circle()
-                    .strokeBorder(palette.accent.opacity(0.18), lineWidth: 0.5)
+                    .strokeBorder(palette.accent.opacity(BrowserFeedbackStyle.badgeStroke),
+                                  lineWidth: BrowserControlSize.hairline)
             }
             .accessibilityHidden(true)
     }
+}
+
+/// A placeholder for an existing first-load state, with a silent visual
+/// placeholder and one accessibility label for the entire region.
+struct LoadingState: View {
+    let label: String
+    @Environment(\.browserPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        let animates = !reduceMotion && scenePhase == .active
+        HStack(spacing: BrowserSpacing.row) {
+            RoundedRectangle(cornerRadius: BrowserRadius.chip, style: .continuous)
+                .frame(width: BrowserControlSize.iconTile, height: BrowserControlSize.iconTile)
+            VStack(alignment: .leading, spacing: BrowserSpacing.inline) {
+                Capsule().frame(height: BrowserSpacing.inline)
+                Capsule().frame(width: BrowserSpacing.page, height: BrowserSpacing.tight)
+            }
+        }
+        .foregroundStyle(palette.controlFill)
+        .padding(BrowserSpacing.row)
+        .phaseAnimator(animates ? [false, true] : [false]) { content, phase in
+            content.opacity(phase ? BrowserFeedbackStyle.placeholderPulse : BrowserFeedbackStyle.placeholderRest)
+        } animation: { _ in BrowserMotion.loading(reduceMotion) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+}
+
+/// A success acknowledgement has no action. Keep the presentation in its
+/// originating screen so it cannot cover a different sheet after dismissal.
+struct BrowserToast: View {
+    let message: String
+    @Environment(\.browserPalette) private var palette
+
+    var body: some View {
+        Label(message, systemImage: "checkmark.circle.fill")
+            .font(BrowserTypography.callout.weight(.medium))
+            .foregroundStyle(palette.primaryText)
+            .padding(.horizontal, BrowserSpacing.regular)
+            .padding(.vertical, BrowserSpacing.row)
+            .browserFloatingChrome(radius: BrowserRadius.floating, interactive: false)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+    }
+}
+
+extension View {
+    func browserToast(_ message: Binding<String?>) -> some View {
+        modifier(BrowserToastPresentation(message: message))
+    }
+}
+
+private struct BrowserToastPresentation: ViewModifier {
+    @Binding var message: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .bottom) {
+                if let message {
+                    BrowserToast(message: message)
+                        .padding(BrowserSpacing.regular)
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(BrowserMotion.notice(reduceMotion), value: message)
+            .task(id: message) {
+                guard let current = message else { return }
+                AccessibilityNotification.Announcement(current).post()
+                do {
+                    try await Task.sleep(for: BrowserFeedbackStyle.toastDuration)
+                } catch {
+                    return
+                }
+                if message == current { message = nil }
+            }
+    }
+}
+
+/// Feedback belongs to a committed action or a newly reached threshold.
+@MainActor
+enum BrowserHaptics {
+    static func selection() { UISelectionFeedbackGenerator().selectionChanged() }
+    static func lightImpact() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+    static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+    static func warning() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
 }
 
 // MARK: - Collapsible sections
@@ -146,29 +300,29 @@ struct CollapsibleSectionHeader: View {
             HStack(spacing: BrowserSpacing.tight) {
                 if let systemImage {
                     Image(systemName: systemImage)
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 14)
+                        .font(BrowserTypography.caption.weight(.semibold))
                 }
 
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(BrowserTypography.footnote.weight(.semibold))
 
                 if let count {
                     Text("\(count)")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(BrowserTypography.caption.weight(.medium))
                         .monospacedDigit()
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1)
+                        .padding(.horizontal, BrowserSpacing.tight)
+                        .padding(.vertical, BrowserSpacing.hairline)
                         .background(palette.controlFill, in: Capsule())
                 }
 
                 Spacer(minLength: 0)
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(BrowserTypography.caption.weight(.bold))
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
             }
             .foregroundStyle(tint ?? palette.secondaryText)
+            .frame(minHeight: BrowserControlSize.touchTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

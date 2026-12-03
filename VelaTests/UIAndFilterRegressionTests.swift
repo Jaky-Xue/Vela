@@ -1,3 +1,5 @@
+// Visual regressions preserve the distinguishable settings icon tokens and
+// exercise representative browser surfaces in rendered fixtures.
 import XCTest
 import SwiftUI
 import WebKit
@@ -59,6 +61,14 @@ final class UIAndFilterRegressionTests: XCTestCase {
         for destination in SettingsDestination.allCases {
             XCTAssertFalse(destination.searchKeywords.isEmpty, destination.rawValue)
             XCTAssertFalse(destination.symbolName.isEmpty, destination.rawValue)
+        }
+    }
+
+    func testSettingsRowIconsAreDistinctGradients() {
+        let tops = SettingsDestination.allCases.map(\.iconTopHex)
+        XCTAssertEqual(Set(tops).count, tops.count)
+        for destination in SettingsDestination.allCases {
+            XCTAssertNotEqual(destination.iconTopHex, destination.iconBottomHex, destination.rawValue)
         }
     }
 

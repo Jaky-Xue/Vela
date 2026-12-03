@@ -2,6 +2,9 @@
 //  SettingsView.swift
 //  Vela
 //
+//  The settings index uses the shared row hierarchy so titles and current
+//  values stay readable together at larger text sizes.
+
 import SwiftUI
 import UIKit
 
@@ -188,26 +191,14 @@ struct SettingsView: View {
     }
 
     private func settingsRow(_ row: SettingsRowSpec) -> some View {
-        HStack(spacing: 12) {
+        BrowserListRow(title: row.title, subtitle: row.detail) {
             SettingsRowIcon(
-                symbolName: row.destination.symbolName,
-                tint: row.destination == .clearData ? .red : palette.accent,
+                destination: row.destination,
                 filled: palette.visualStyle.icons == .filled
             )
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(row.title)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(palette.primaryText)
-                if !row.detail.isEmpty {
-                    Text(row.detail)
-                        .font(.footnote)
-                        .foregroundStyle(palette.secondaryText)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        } trailing: {
+            EmptyView()
         }
-        .accessibilityElement(children: .combine)
     }
 }
 

@@ -1,3 +1,5 @@
+// Render the shared components alongside live chrome so palette, contrast and
+// accessibility variants can be reviewed together.
 import XCTest
 import SwiftUI
 @testable import Vela
@@ -83,10 +85,12 @@ final class ThemeMaterialRegressionTests: XCTestCase {
                                     tabManager: env.tabManager)
         model.currentPageUrl = "https://vela.example"
         model.text = "vela.example"
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 640))
+        let size = UIDevice.current.userInterfaceIdiom == .pad
+            ? CGSize(width: 768, height: 1024) : CGSize(width: 375, height: 640)
+        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
         window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         defer { window.isHidden = true }
-        for id in ["default", "jade", "amber"] {
+        for id in ["default", "jade", "amber", "slate", "iris"] {
             let palette = try XCTUnwrap(BrowserPalette.all.first { $0.id == id })
             for scheme in [ColorScheme.light, .dark] {
                 for reduced in [false, true] {
@@ -95,11 +99,12 @@ final class ThemeMaterialRegressionTests: XCTestCase {
                         .environment(\.browserBackgroundStyle, palette.visualStyle.recommendedBackground)
                         .environment(\.colorScheme, scheme)
                         .environment(\.browserOpaqueSurfaces, reduced)
+                        .environment(\.accessibilityReduceMotion, reduced)
                     let controller = UIHostingController(rootView: content)
                     window.overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
                     window.rootViewController = controller
                     window.makeKeyAndVisible()
-                    window.frame = CGRect(x: 0, y: 0, width: 375, height: 640)
+                    window.frame = CGRect(origin: .zero, size: size)
                     controller.view.frame = window.bounds
                     controller.view.layoutIfNeeded()
                     try await Task.sleep(nanoseconds: 350_000_000)
@@ -154,11 +159,8 @@ private struct ThemeCharacterFixture: View {
                 Text(palette.displayName).font(.largeTitle.bold())
                 Text("发现新意").font(.title2.weight(.semibold))
                 VStack(alignment: .leading, spacing: 12) {
-                    Label("阅读清单", systemImage: "bookmark")
-                        .symbolVariant(palette.visualStyle.icons == .filled ? .fill : .none)
-                        .font(.headline)
-                    Text("留一点空间，继续探索。")
-                        .font(.body).foregroundStyle(palette.secondaryText)
+                    OptionCardRow(title: "阅读清单", subtitle: "书签", symbol: "bookmark", isSelected: true)
+                    LoadingState(label: "正在载入")
                 }
                 .padding(24).frame(maxWidth: .infinity, alignment: .leading)
                 .browserCard()
