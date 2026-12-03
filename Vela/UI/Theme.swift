@@ -504,6 +504,18 @@ enum BrowserSiteIconStyle {
     }
 }
 
+/// Reading controls preview the same four surface choices as the article.
+enum BrowserReaderStyle {
+    static func background(for theme: ReaderStyle.Theme) -> Color {
+        switch theme {
+        case .auto: return Color(uiColor: .systemBackground)
+        case .light: return .white
+        case .sepia: return Color(red: 0.965, green: 0.937, blue: 0.878)
+        case .dark: return Color(red: 0.11, green: 0.11, blue: 0.118)
+        }
+    }
+}
+
 /// The insets the floating chrome uses.
 ///
 /// Deliberately not part of the spacing scale: these are the gap between the

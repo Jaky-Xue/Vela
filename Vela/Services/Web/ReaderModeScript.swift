@@ -19,6 +19,8 @@
 //  value so an odd page cannot hand back something the bridge cannot carry.
 //
 
+//  The document stylesheet sets a readable measure and uses the theme ink for details.
+
 import Foundation
 
 struct ReaderArticle: Decodable, Equatable {
@@ -283,18 +285,19 @@ enum ReaderDocument {
 
     private static let css = """
     html{-webkit-text-size-adjust:100%;}
-    body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--family);font-size:var(--size);line-height:1.75;word-wrap:break-word;overflow-wrap:anywhere;}
-    article{max-width:42em;margin:0 auto;padding:28px 20px 80px;}
-    .vela-title{font-size:1.55em;line-height:1.3;margin:0 0 .4em;font-weight:700;}
+    body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--family);font-size:var(--size);line-height:1.8;word-wrap:break-word;overflow-wrap:anywhere;}
+    article{max-width:min(42em, 68ch);margin:0 auto;padding:28px 20px 80px;}
+    .vela-title{font-size:1.55em;line-height:1.28;margin:0 0 .5em;font-weight:700;letter-spacing:-.015em;}
     .vela-meta{color:var(--muted);font-size:.8em;margin:0 0 1.6em;padding-bottom:1.2em;border-bottom:1px solid var(--rule);}
     h2{font-size:1.25em;line-height:1.4;margin:1.6em 0 .6em;}
     h3,h4,h5,h6{font-size:1.08em;margin:1.4em 0 .5em;}
     p{margin:0 0 1em;}
     a{color:var(--link);text-decoration:none;}
-    img{display:block;max-width:100%;height:auto;margin:1.2em auto;border-radius:8px;}
+    img{display:block;max-width:100%;height:auto;margin:1.4em auto;border-radius:12px;box-shadow:0 3px 12px rgb(0 0 0 / .12);}
     figure{margin:1.2em 0;}
     figcaption{color:var(--muted);font-size:.8em;text-align:center;}
-    blockquote{margin:1.2em 0;padding:.2em 1em;border-left:3px solid var(--rule);color:var(--muted);}
+    blockquote{margin:1.3em 0;padding:.6em 1em;border-inline-start:3px solid var(--rule);
+        color:var(--muted);background:var(--code);border-radius:8px;}
     pre,code{font-family:ui-monospace,Menlo,monospace;font-size:.85em;background:var(--code);border-radius:6px;}
     pre{padding:12px;overflow-x:auto;white-space:pre-wrap;}
     code{padding:.1em .3em;}

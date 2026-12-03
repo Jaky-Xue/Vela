@@ -179,6 +179,8 @@ final class UIAndFilterRegressionTests: XCTestCase {
             ("settings-security", AnyView(NavigationStack { SafeBrowsingSettingsView() })),
             ("settings-webrtc", AnyView(NavigationStack { WebRTCProtectionSettingsView() })),
             ("settings-webdav", AnyView(NavigationStack { WebDAVBackupView() })),
+            ("page-tools", AnyView(PageToolsView(webView: WKWebView(), pageTitle: "示例网页",
+                pageURL: URL(string: "https://example.test"), isPrivate: false, onOpenURL: { _ in }))),
             ("settings-input", AnyView(NavigationStack { List {
                 Section { SettingsInputRow(title: "订阅名称", prompt: "常用过滤", text: .constant(""))
                           SettingsInputRow(title: "订阅地址", prompt: "https://example.com/filter.txt", text: .constant(""), keyboard: .URL) }

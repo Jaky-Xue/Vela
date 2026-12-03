@@ -10,6 +10,8 @@
 //  because the reader is a way of looking at one page, not a second browser.
 //
 
+//  The appearance panel edits the live article with the same saved controls.
+
 import SwiftUI
 import UIKit
 import WebKit
@@ -27,6 +29,8 @@ struct ReaderModeView: View {
 
     @State private var article: ReaderArticle?
     @State private var failure: String?
+    @State private var showsAppearance = false
+    @Environment(\.browserPalette) private var palette
 
     private var style: ReaderStyle {
         ReaderStyle(
@@ -37,12 +41,7 @@ struct ReaderModeView: View {
     }
 
     private var backgroundColor: Color {
-        switch style.theme {
-        case .auto: return Color(uiColor: .systemBackground)
-        case .light: return .white
-        case .sepia: return Color(red: 0.965, green: 0.937, blue: 0.878)
-        case .dark: return Color(red: 0.11, green: 0.11, blue: 0.118)
-        }
+        BrowserReaderStyle.background(for: style.theme)
     }
 
     var body: some View {
@@ -64,7 +63,8 @@ struct ReaderModeView: View {
                         description: Text(failure)
                     )
                 } else {
-                    ProgressView("正在提取正文…")
+                    LoadingState(label: "正在提取正文…")
+                        .padding(BrowserSpacing.loose)
                 }
             }
             .navigationTitle("阅读模式")
@@ -90,35 +90,95 @@ struct ReaderModeView: View {
     }
 
     private var appearanceMenu: some View {
-        Menu {
-            Section("字号") {
-                Button {
-                    fontSize = max(ReaderStyle.fontSizeRange.lowerBound, fontSize - 1)
-                } label: {
-                    Label("缩小", systemImage: "textformat.size.smaller")
-                }
-                .disabled(fontSize <= ReaderStyle.fontSizeRange.lowerBound)
-                Button {
-                    fontSize = min(ReaderStyle.fontSizeRange.upperBound, fontSize + 1)
-                } label: {
-                    Label("放大", systemImage: "textformat.size.larger")
-                }
-                .disabled(fontSize >= ReaderStyle.fontSizeRange.upperBound)
-            }
-            Section("底色") {
-                Picker("底色", selection: $themeRaw) {
-                    ForEach(ReaderStyle.Theme.allCases) { theme in
-                        Text(theme.title).tag(theme.rawValue)
+        Button("阅读外观", systemImage: "textformat.size") { showsAppearance.toggle() }
+            .labelStyle(.iconOnly)
+            .popover(isPresented: $showsAppearance, arrowEdge: .top) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: BrowserSpacing.group) {
+                        Text("阅读外观")
+                            .font(BrowserTypography.headline)
+                            .accessibilityAddTraits(.isHeader)
+                        fontControls
+                        VStack(alignment: .leading, spacing: BrowserSpacing.inline) {
+                            Text("底色").font(BrowserTypography.footnote.weight(.semibold))
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: BrowserControlSize.touchTarget))],
+                                      spacing: BrowserSpacing.inline) {
+                                ForEach(ReaderStyle.Theme.allCases) { theme in
+                                    themeButton(theme)
+                                }
+                            }
+                        }
+                        Toggle("衬线字体", isOn: $serif)
                     }
+                    .padding(BrowserSpacing.loose)
+                    .frame(maxWidth: BrowserMetrics.dialogMaxWidth)
+                    .frame(maxWidth: .infinity)
                 }
+                .frame(idealWidth: BrowserMetrics.dialogMaxWidth)
+                .browserAmbientSheet()
+                .presentationCompactAdaptation(.sheet)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
             }
-            Section {
-                Toggle("衬线字体", isOn: $serif)
+    }
+
+    private var fontControls: some View {
+        VStack(alignment: .leading, spacing: BrowserSpacing.inline) {
+            Text("字号").font(BrowserTypography.footnote.weight(.semibold))
+            HStack(spacing: BrowserSpacing.inline) {
+                fontSizeButton(delta: -1, symbol: "textformat.size.smaller", label: "缩小字号")
+                Slider(value: $fontSize, in: ReaderStyle.fontSizeRange, step: 1) { Text("字号") }
+                    .tint(palette.accent)
+                    .accessibilityValue("\(Int(fontSize))")
+                fontSizeButton(delta: 1, symbol: "textformat.size.larger", label: "放大字号")
             }
-        } label: {
-            Image(systemName: "textformat.size")
         }
-        .accessibilityLabel("阅读外观")
+    }
+
+    private func fontSizeButton(delta: Double, symbol: String, label: String) -> some View {
+        let target = fontSize + delta
+        return Button {
+            fontSize = target
+        } label: {
+            Image(systemName: symbol)
+                .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
+                .background(palette.controlFill, in: Circle())
+        }
+        .buttonStyle(JellyPressButtonStyle())
+        .accessibilityLabel(label)
+        .disabled(!ReaderStyle.fontSizeRange.contains(target))
+    }
+
+    private func themeButton(_ theme: ReaderStyle.Theme) -> some View {
+        let selected = theme == style.theme
+        return Button {
+            themeRaw = theme.rawValue
+        } label: {
+            VStack(spacing: BrowserSpacing.tight) {
+                Circle()
+                    .fill(BrowserReaderStyle.background(for: theme))
+                    .overlay {
+                        Circle().strokeBorder(selected ? palette.accent : palette.cardStroke,
+                            lineWidth: selected ? BrowserControlSize.selectedStroke : BrowserControlSize.stroke)
+                    }
+                    .overlay {
+                        if selected {
+                            Image(systemName: "checkmark")
+                                .font(BrowserTypography.caption.weight(.semibold))
+                                .foregroundStyle(palette.accent)
+                        }
+                    }
+                    .frame(width: BrowserControlSize.iconTile, height: BrowserControlSize.iconTile)
+                Text(theme.title)
+                    .font(BrowserTypography.caption)
+                    .foregroundStyle(palette.primaryText)
+            }
+            .frame(minWidth: BrowserControlSize.touchTarget, minHeight: BrowserControlSize.touchTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(JellyPressButtonStyle())
+        .accessibilityLabel(theme.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     @MainActor

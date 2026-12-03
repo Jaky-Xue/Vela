@@ -12,6 +12,8 @@
 //  into the system share sheet.
 //
 
+//  Export actions take priority while feedback leaves the action list in place.
+
 import SwiftUI
 import UIKit
 import WebKit
@@ -29,6 +31,8 @@ struct PageToolsView: View {
     @State private var shareItem: PageToolShareItem?
     @State private var busyLabel: String?
     @State private var notice: String?
+    @State private var toast: String?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showsReader = false
 
     private var displayTitle: String {
@@ -41,23 +45,19 @@ struct PageToolsView: View {
         NavigationStack {
             List {
                 Section {
-                    toolButton("阅读模式", symbol: "doc.plaintext") {
-                        showsReader = true
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: BrowserSpacing.row),
+                                              count: dynamicTypeSize.isAccessibilitySize ? 1 : 2),
+                              spacing: BrowserSpacing.row) {
+                        toolCard("阅读模式", symbol: "doc.plaintext") { showsReader = true }
+                        toolCard("整页导出为 PDF", symbol: "doc.richtext", action: exportPDF)
+                        toolCard("打印", symbol: "printer", action: printPage)
+                        toolCard("截取可见区域", symbol: "camera.viewfinder", action: captureScreenshot)
                     }
-                } header: {
-                    Text("阅读")
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                 }
 
                 Section {
-                    toolButton("打印", symbol: "printer") {
-                        printPage()
-                    }
-                    toolButton("整页导出为 PDF", symbol: "doc.richtext") {
-                        exportPDF()
-                    }
-                    toolButton("截取可见区域", symbol: "camera.viewfinder") {
-                        captureScreenshot()
-                    }
                     toolButton("复制链接", symbol: "link") {
                         copyLink()
                     }
@@ -92,13 +92,15 @@ struct PageToolsView: View {
                 }
             }
             .disabled(busyLabel != nil)
-            .overlay {
+            .overlay(alignment: .bottom) {
                 if let busyLabel {
                     ProgressView(busyLabel)
-                        .padding(20)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .padding(BrowserSpacing.regular)
+                        .browserFloatingChrome(radius: BrowserRadius.floating, interactive: false)
+                        .padding(BrowserSpacing.regular)
                 }
             }
+            .browserToast($toast)
         }
         .sheet(item: $shareItem) { item in
             ShareSheet(items: item.items)
@@ -126,6 +128,26 @@ struct PageToolsView: View {
     }
 
     // MARK: - Rows
+
+    private func toolCard(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: BrowserSpacing.inline) {
+                Image(systemName: symbol)
+                    .font(BrowserTypography.title)
+                    .foregroundStyle(palette.accent)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(BrowserTypography.callout.weight(.medium))
+                    .foregroundStyle(palette.primaryText)
+            }
+            .frame(maxWidth: .infinity, minHeight: BrowserControlSize.touchTarget, alignment: .leading)
+            .padding(BrowserSpacing.row)
+            .browserCard()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(JellyPressButtonStyle())
+        .hoverEffect(.highlight)
+    }
 
     private func toolButton(
         _ title: String,
@@ -250,7 +272,7 @@ struct PageToolsView: View {
     private func copyLink() {
         guard let pageURL else { return }
         UIPasteboard.general.url = pageURL
-        notice = "链接已复制。"
+        toast = "链接已复制"
     }
 }
 
