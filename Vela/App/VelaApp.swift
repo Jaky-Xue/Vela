@@ -221,7 +221,7 @@ private struct BrowserWindowRoot: View {
             if welcomeCompleted {
                 BrowserShellView(environment: environment)
             } else {
-                BrowserWelcomeView { welcomeCompleted = true }
+                BrowserWelcomeView(layout: environment.settings.interfaceLayout) { welcomeCompleted = true }
             }
         }
             .environment(environment)

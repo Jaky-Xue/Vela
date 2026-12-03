@@ -2,27 +2,6 @@
 //  SettingsView.swift
 //  Vela
 //
-//  The settings centre and the sub-pages that hang off it.
-//
-//  The root is grouped by *what the setting acts on*, not by where the feature
-//  was implemented: 浏览器 is the browser itself (startup, tabs, its own chrome
-//  and look), 网页与内容 is what happens inside a page, 隐私与安全 is what the
-//  app keeps or shows about its owner, and 关于 stays out of the way at
-//  the end. The rows are deliberately wordless beyond their names and current
-//  values — the section already says the context, and the screen behind the
-//  row is where the detail belongs.
-//
-//  Two things make the map navigable: every destination owns a coloured icon,
-//  so a row is recognised before it is read, and the search field above the
-//  list filters by the row's name and by what the feature is called elsewhere
-//  ("UA", "广告", "无痕"), rather than by the screen's title alone.
-//
-//  Only destinations with a backing implementation are listed, and the About
-//  page records which of the remaining ones are absent rather than shipping
-//  rows that lead nowhere. A settings row that opens an empty screen is worse
-//  than an absent row.
-//
-
 import SwiftUI
 import UIKit
 
@@ -30,7 +9,6 @@ struct SettingsView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// A page to open above the root. Any context that names a specific
     /// screen pushes it directly instead of landing the user on a list of
@@ -55,24 +33,20 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    Text(section.title)
+                    if !section.title.isEmpty {
+                        Text(section.title)
+                            .font(.subheadline.weight(.semibold))
+                            .textCase(nil)
+                            .foregroundStyle(palette.secondaryText)
+                    }
                 }
             }
 
             if visibleSections.isEmpty {
                 Section {
-                    VStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.title3)
-                            .foregroundStyle(palette.secondaryText)
-                        Text("没有找到匹配的设置项")
-                            .font(.footnote)
-                            .foregroundStyle(palette.secondaryText)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, BrowserSpacing.loose)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                    ContentUnavailableView.search(text: searchText)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
             }
         }
@@ -118,7 +92,7 @@ struct SettingsView: View {
                 .foregroundStyle(palette.secondaryText)
                 .accessibilityHidden(true)
 
-            TextField("搜索设置项", text: $searchText)
+            TextField("搜索设置", text: $searchText)
                 .textFieldStyle(.plain)
                 .font(.body)
                 .foregroundStyle(palette.primaryText)
@@ -133,13 +107,15 @@ struct SettingsView: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(palette.secondaryText)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("清除搜索")
             }
         }
         .padding(.horizontal, 14)
-        .frame(height: 46)
+        .frame(minHeight: 44)
         .background(palette.controlFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -154,69 +130,35 @@ struct SettingsView: View {
     /// in force and are read from the environment at body time.
     private var allSections: [SettingsSectionSpec] {
         [
-            SettingsSectionSpec(title: "账号", rows: [
-                SettingsRowSpec(destination: .login, detail: loginDetail)
-            ]),
             SettingsSectionSpec(title: "浏览器", rows: [
                 SettingsRowSpec(destination: .general),
                 SettingsRowSpec(destination: .appearance, detail: appearanceDetail),
                 SettingsRowSpec(destination: .toolbar),
-                SettingsRowSpec(destination: .menuPanel),
-                SettingsRowSpec(
-                    destination: .downloads,
-                    detail: env.downloads.activeCount > 0
-                        ? "\(env.downloads.activeCount) 个进行中"
-                        : ""
-                )
+                SettingsRowSpec(destination: .menuPanel)
             ]),
             SettingsSectionSpec(title: "网页与内容", rows: [
-                SettingsRowSpec(
-                    destination: .searchEngine,
-                    detail: env.settings.preferences.searchEngine.activeEngine.name
-                ),
-                SettingsRowSpec(destination: .userAgent, detail: userAgentDetail),
-                SettingsRowSpec(
-                    destination: .userScripts,
-                    detail: env.settings.preferences.userScriptsEnabled ? "" : "已关闭"
-                ),
-                SettingsRowSpec(destination: .contentBlocker, detail: contentBlockerDetail),
-                SettingsRowSpec(
-                    destination: .elementHide,
-                    detail: env.settings.manualElementHide.sites.isEmpty
-                        ? ""
-                        : "\(env.settings.manualElementHide.sites.count) 个网站"
-                )
+                SettingsRowSpec(destination: .searchEngine, detail: env.settings.preferences.searchEngine.activeEngine.name),
+                SettingsRowSpec(destination: .userAgent),
+                SettingsRowSpec(destination: .contentBlocker, detail: env.settings.contentBlocker.enabled ? "" : "已关闭"),
+                SettingsRowSpec(destination: .elementHide),
+                SettingsRowSpec(destination: .userScripts, detail: env.settings.preferences.userScriptsEnabled ? "" : "已关闭")
             ]),
             SettingsSectionSpec(title: "隐私与安全", rows: [
-                SettingsRowSpec(
-                    destination: .passwords,
-                    detail: env.passwords.credentials.isEmpty ? "" : "\(env.passwords.credentials.count) 条"
-                ),
-                SettingsRowSpec(
-                    destination: .privateBrowsing,
-                    detail: env.settings.preferences.lockPrivateTabs ? "需验证" : "无需验证"
-                ),
-                SettingsRowSpec(
-                    destination: .safeBrowsing,
-                    detail: env.settings.preferences.webSecurity.trackingProtection.displayName
-                ),
+                SettingsRowSpec(destination: .privateBrowsing),
+                SettingsRowSpec(destination: .safeBrowsing),
                 SettingsRowSpec(destination: .sitePermissions),
-                SettingsRowSpec(
-                    destination: .externalNavigation,
-                    detail: env.settings.preferences.externalNavigationDefault.displayName
-                ),
-                SettingsRowSpec(
-                    destination: .webrtc,
-                    detail: env.settings.webRTCProtectionEnabled
-                        ? env.settings.webRTCProtectionSelection.displayName
-                        : "已关闭"
-                ),
+                SettingsRowSpec(destination: .externalNavigation),
+                SettingsRowSpec(destination: .webrtc)
+            ]),
+            SettingsSectionSpec(title: "账户与数据", rows: [
+                SettingsRowSpec(destination: .login, detail: loginDetail),
+                SettingsRowSpec(destination: .passwords),
+                SettingsRowSpec(destination: .downloads, detail: env.downloads.activeCount > 0
+                    ? "\(env.downloads.activeCount) 项正在下载" : ""),
+                SettingsRowSpec(destination: .dataTransfer),
                 SettingsRowSpec(destination: .clearData)
             ]),
-            SettingsSectionSpec(title: "数据", rows: [
-                SettingsRowSpec(destination: .dataTransfer)
-            ]),
-            SettingsSectionSpec(title: "关于", rows: [
+            SettingsSectionSpec(title: "", rows: [
                 SettingsRowSpec(destination: .about)
             ])
         ]
@@ -229,117 +171,43 @@ struct SettingsView: View {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return allSections }
         return allSections.compactMap { section in
-            let rows = section.rows.filter { $0.matches(query) }
+            let rows = section.title.localizedCaseInsensitiveContains(query)
+                ? section.rows : section.rows.filter { $0.matches(query) }
             return rows.isEmpty ? nil : SettingsSectionSpec(title: section.title, rows: rows)
         }
     }
 
-    /// What the 外观 row says is in force: the palette by name and the
-    /// appearance the app is actually using. The mode reads 跟随系统 in that
-    /// case rather than naming a colour, because the row's job is to say what
-    /// the user chose, not what the system decided for them.
     private var appearanceDetail: String {
-        let paletteName = BrowserPalette.all
-            .first { $0.id == env.settings.preferences.themePaletteId }?
-            .displayName ?? BrowserPalette.default.displayName
-        return "\(paletteName) · \(env.settings.appearanceMode.displayName)"
+        BrowserPalette.all.first { $0.id == env.settings.preferences.themePaletteId }?.displayName
+            ?? BrowserPalette.default.displayName
     }
 
-    /// The account row's avatar: a person on the sign-in blue when something
-    /// is signed in, quiet graphite when nothing is.
-    private var loginAvatar: some View {
-        let signedIn = WebAccountProvider.allCases.contains {
-            env.services.webAccounts.session(for: $0) == .signedIn
-        }
-        let colors: [Color] = signedIn
-            ? [Color(red: 0.36, green: 0.58, blue: 0.98), Color(red: 0.20, green: 0.40, blue: 0.94)]
-            : [Color(white: 0.42), Color(white: 0.28)]
-        return ZStack {
-            Circle()
-                .fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
-                .frame(width: 36, height: 36)
-            Image(systemName: "person.fill")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.94))
-        }
-        .accessibilityHidden(true)
-    }
-
-    /// What the 登录 row says: how many addresses are listed and which
-    /// providers the browser is actually signed in to.
     private var loginDetail: String {
-        let accounts = env.services.webAccounts.accounts
-        let count = accounts.count
-        let providers = WebAccountProvider.allCases
-            .filter { env.services.webAccounts.session(for: $0) == .signedIn }
-            .map(\.displayName)
-        let listed = count == 0 ? "" : "\(count) 个账号"
-        guard !providers.isEmpty else { return listed }
-        let signedIn = "已登录 " + providers.joined(separator: " / ")
-        return listed.isEmpty ? signedIn : "\(listed) · \(signedIn)"
+        WebAccountProvider.allCases.contains { env.services.webAccounts.session(for: $0) == .signedIn }
+            ? "已登录" : ""
     }
 
-    /// What the 广告拦截 row says is in force.
-    private var contentBlockerDetail: String {
-        guard env.settings.contentBlocker.enabled else { return "已关闭" }
-        let blocker = env.services.contentBlocker
-        if blocker.isReady { return "\(blocker.ruleCount) 条规则" }
-        return blocker.isCompiling ? "编译中" : "未就绪"
-    }
-
-    /// What the 网页标识 row says is in force: a chosen preset by its name, a
-    /// hand-typed string as 自定义, or 自动. The page layout follows the
-    /// identifier, so this one row answers both questions.
-    private var userAgentDetail: String {
-        let stored = env.settings.preferences.customUserAgent
-        if !stored.isEmpty {
-            return BrowserUserAgentPreset.matching(stored)?.title ?? "自定义"
-        }
-        return "自动"
-    }
-
-    // MARK: - Rows
-
-    /// One settings row: the destination's coloured tile, the name, and the
-    /// value in force.
-    ///
-    /// The value is the only secondary line. It answers "what is set" — a
-    /// palette name, a count, a mode — without the row restating what its
-    /// screen contains; the root is a map, and opening a row is how a screen's
-    /// scope becomes known.
     private func settingsRow(_ row: SettingsRowSpec) -> some View {
         HStack(spacing: 12) {
-            if row.destination == .login {
-                // The account row leads with who is signed in, the way the
-                // sign-in page does, instead of a tinted icon tile.
-                loginAvatar
-            } else {
-                SettingsRowIcon(
-                    symbolName: row.destination.symbolName,
-                    topHex: row.destination.iconTopHex,
-                    bottomHex: row.destination.iconBottomHex,
-                    filled: palette.visualStyle.icons == .filled
-                )
-            }
+            SettingsRowIcon(
+                symbolName: row.destination.symbolName,
+                tint: row.destination == .clearData ? .red : palette.accent,
+                filled: palette.visualStyle.icons == .filled
+            )
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(row.title)
+                    .font(.body.weight(.medium))
                     .foregroundStyle(palette.primaryText)
-                if dynamicTypeSize.isAccessibilitySize && !row.detail.isEmpty {
+                if !row.detail.isEmpty {
                     Text(row.detail)
-                        .font(.caption)
+                        .font(.footnote)
                         .foregroundStyle(palette.secondaryText)
                 }
             }
-            Spacer(minLength: 8)
-            if !dynamicTypeSize.isAccessibilitySize && !row.detail.isEmpty {
-                Text(row.detail)
-                    .font(.caption)
-                    .foregroundStyle(palette.secondaryText)
-                    .lineLimit(1)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
     }
 }
 

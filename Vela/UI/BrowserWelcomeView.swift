@@ -1,29 +1,46 @@
 import SwiftUI
+import UIKit
 
 /// A self-contained tour: demonstrations never navigate or change preferences.
 struct BrowserWelcomeView: View {
     static let completionKey = "org.vela.browser.welcome-completed"
+    static let firstGestureStep = 5
+    static let stepCount = 8
 
     var onFinish: () -> Void
     @Environment(\.browserPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var step = 0
+    private let layout: InterfaceLayoutMode
 
-    init(initialStep: Int = 0, onFinish: @escaping () -> Void) {
+    init(initialStep: Int = 0, layout: InterfaceLayoutMode = .automatic, onFinish: @escaping () -> Void) {
         self.onFinish = onFinish
-        _step = State(initialValue: min(4, max(0, initialStep)))
+        self.layout = layout
+        _step = State(initialValue: min(Self.stepCount - 1, max(0, initialStep)))
     }
 
-    private let titles = ["从一次搜索开始", "让标签页井井有条", "把喜欢的网站留下", "按你的习惯浏览", "把 Vela 调成你的样子"]
-    private let descriptions = [
+    private let titles = ["从一次搜索开始", "让标签页井井有条", "把喜欢的网站留下", "按你的习惯浏览", "把 Vela 调成你的样子", "收起和唤回工具栏", "从工具栏返回主页", "从左边缘侧滑返回"]
+    private var descriptions: [String] { [
         "轻点地址栏，输入关键词或网址。点搜索引擎图标，可以切换本次搜索使用的引擎。",
         "点工具栏的标签页按钮查看、切换或关闭页面，也可以新建一个标签页继续探索。",
         "在菜单里选择添加书签或收藏，把网站存进书签，或添加到主页，方便下次打开。",
         "在菜单中使用无痕模式；在设置中管理网站权限、广告拦截和用户脚本。",
-        "从菜单进入设置，选择主题、背景与工具栏。历史与书签建议、已打开标签页建议默认关闭，需要时可在搜索引擎设置中开启。"
-    ]
-    private let symbols = ["magnifyingglass", "square.on.square", "bookmark", "hand.raised", "slider.horizontal.3"]
+        "从菜单进入设置，选择主题、背景与工具栏。历史与书签建议、已打开标签页建议默认关闭，需要时可在搜索引擎设置中开启。",
+        "在\(usesTopToolbar ? "顶部工具栏向上拖" : "底部工具栏向下拖")，松手收起工具栏。浏览网页时，向页面顶部滚动即可重新显示。",
+        "在\(usesTopToolbar ? "顶部工具栏向下拖" : "底部工具栏向上拖")，看到返回首页的提示后松手，即可打开主页标签页。",
+        "手指从屏幕左边缘向右滑，返回上一网页。在没有网页历史时，还可以返回来源标签页或主页。"
+    ] }
+    private let symbols = ["magnifyingglass", "square.on.square", "bookmark", "hand.raised", "slider.horizontal.3", "rectangle.compress.vertical", "house", "chevron.backward"]
+
+    private var usesTopToolbar: Bool {
+        switch layout {
+        case .phone: return false
+        case .pad: return true
+        case .automatic: return UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular
+        }
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -244,7 +261,7 @@ struct BrowserWelcomeView: View {
                         .frame(width: 44, height: 44)
                 }
             }
-        default:
+        case 4:
             VStack(spacing: 14) {
                 Label("外观与工具栏", systemImage: "paintpalette")
                 HStack(spacing: 12) {
@@ -254,6 +271,49 @@ struct BrowserWelcomeView: View {
                 }
             }
             .font(.subheadline.weight(.medium))
+        default:
+            if !reduceMotion && scenePhase == .active {
+                gesturePreview(progress: 0)
+                    .phaseAnimator([false, true]) { _, moved in
+                        gesturePreview(progress: moved ? 1 : 0)
+                    } animation: { moved in
+                        moved ? .easeInOut(duration: 0.7).delay(0.3) : .easeInOut(duration: 0.45).delay(0.85)
+                    }
+            } else {
+                gesturePreview(progress: 1)
+            }
         }
+    }
+
+    private func gesturePreview(progress: CGFloat) -> some View {
+        let edgeSwipe = step == 7
+        let hiding = step == 5
+        let direction: CGFloat = (hiding == usesTopToolbar) ? -1 : 1
+        let arrow = edgeSwipe ? "arrow.right" : (direction < 0 ? "arrow.up" : "arrow.down")
+        return ZStack(alignment: usesTopToolbar ? .top : .bottom) {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(palette.accent.opacity(0.09))
+                .overlay {
+                    Image(systemName: step == 6 && progress == 1 ? "house.fill" : "doc.text")
+                        .font(.title3)
+                        .foregroundStyle(palette.secondaryText)
+                        .offset(x: edgeSwipe ? progress * 18 : 0)
+                }
+            if edgeSwipe {
+                Image(systemName: arrow)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .padding(.leading, 12 + progress * 36)
+            } else {
+                Capsule()
+                    .fill(palette.controlFill)
+                    .overlay { Image(systemName: arrow) }
+                    .frame(width: 100, height: 26)
+                    .offset(y: direction * progress * 14)
+                    .opacity(hiding ? 1 - progress * 0.48 : 1)
+                    .padding(.vertical, 8)
+            }
+        }
+        .foregroundStyle(palette.accent)
+        .frame(height: 82)
     }
 }

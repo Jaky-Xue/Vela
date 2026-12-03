@@ -18,6 +18,7 @@ extension BrowserWebCoordinator {
             let settings = notification.object as? SettingsService
             Task { @MainActor [weak self] in
                 guard let self, repository === self.userScripts || settings === self.settings else { return }
+                self.preparedUserScriptSources.removeAllObjects()
                 for (key, world) in self.userScriptWorlds {
                     let parts = key.split(separator: "|").map(String.init)
                     guard parts.count == 2 else { continue }
@@ -58,11 +59,18 @@ extension BrowserWebCoordinator {
                 webView.evaluateJavaScript(UserScriptInjector.pageWorldSource(for: script), in: frame, in: .page) { _ in }
                 return
             }
-            guard let snapshot = try? userScripts.storageSnapshot(scriptId: scriptId),
-                  let source = UserScriptInjector.makeUserScripts(for: [script], url: frameURL,
-                      valuesByScriptId: [scriptId: snapshot.values], tabId: tab.id,
-                      worldsByScriptId: [scriptId: world], revisionsByScriptId: [scriptId: snapshot.revision]).scripts.first?.source else { return }
-            let start = "if(window.__velaDocument === \(jsonLiteral(token)) && !window.__velaStarted) { window.__velaStarted = true; \(source) }"
+            guard UserScriptInjector.hasCompleteDependencies(script),
+                  let snapshot = try? userScripts.storageSnapshot(scriptId: scriptId) else { return }
+            let cacheKey = "\(scriptId)|\(script.updatedAt.timeIntervalSinceReferenceDate)" as NSString
+            let source: String
+            if let cached = preparedUserScriptSources.object(forKey: cacheKey) {
+                source = cached as String
+            } else {
+                source = UserScriptInjector.preparedSource(for: script)
+                preparedUserScriptSources.setObject(source as NSString, forKey: cacheKey, cost: source.utf8.count)
+            }
+            let start = UserScriptInjector.authorizedSource(source, token: token, tabId: tab.id,
+                                                            world: world, values: snapshot.values, revision: snapshot.revision)
             webView.evaluateJavaScript(start, in: frame, in: .world(name: world)) { _ in }
             return
         }

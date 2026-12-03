@@ -73,7 +73,7 @@ struct UserAgentSettingsView: View {
             } header: {
                 Text("自动")
             } footer: {
-                Text("自动模式由 WebKit 根据设备和窗口选择标识及网页布局，并附带最新的系统浏览器版本，会检查版本的网站不会再提示版本过低。兼容预设使用指定的 User-Agent。")
+                Text("自动模式会根据设备和窗口调整网页布局。")
             }
 
             Section("移动端网页") {
@@ -128,8 +128,6 @@ struct UserAgentSettingsView: View {
                 .tint(palette.accent)
             } header: {
                 Text("桌面排版")
-            } footer: {
-                Text("兼容选项。开启后，明确选择桌面版时可将网页视口扩到 1200 CSS 像素。")
             }
 
             Section {
@@ -169,7 +167,7 @@ struct UserAgentSettingsView: View {
             } header: {
                 Text("按站点")
             } footer: {
-                Text("在菜单的「桌面网站」里切换当前网站；长按该图标可恢复自动。")
+                Text("长按菜单中的「桌面网站」可恢复自动。")
             }
 
             Section {

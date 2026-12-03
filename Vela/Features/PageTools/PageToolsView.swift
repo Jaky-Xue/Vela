@@ -41,11 +41,7 @@ struct PageToolsView: View {
         NavigationStack {
             List {
                 Section {
-                    toolButton(
-                        "阅读模式",
-                        symbol: "doc.plaintext",
-                        detail: "只留下正文和图片，可调字号和底色"
-                    ) {
+                    toolButton("阅读模式", symbol: "doc.plaintext") {
                         showsReader = true
                     }
                 } header: {
@@ -53,20 +49,16 @@ struct PageToolsView: View {
                 }
 
                 Section {
-                    toolButton("打印", symbol: "printer", detail: "通过隔空打印输出到打印机") {
+                    toolButton("打印", symbol: "printer") {
                         printPage()
                     }
-                    toolButton("导出 PDF", symbol: "doc.richtext", detail: "把整个网页保存为一份 PDF") {
+                    toolButton("整页导出为 PDF", symbol: "doc.richtext") {
                         exportPDF()
                     }
-                    toolButton("网页截图", symbol: "camera.viewfinder", detail: "截取屏幕上可见的部分") {
+                    toolButton("截取可见区域", symbol: "camera.viewfinder") {
                         captureScreenshot()
                     }
-                    toolButton(
-                        "复制链接",
-                        symbol: "link",
-                        detail: pageURL?.absoluteString ?? ""
-                    ) {
+                    toolButton("复制链接", symbol: "link") {
                         copyLink()
                     }
                 } header: {
@@ -84,8 +76,7 @@ struct PageToolsView: View {
                     } label: {
                         toolLabel(
                             "查看源代码",
-                            symbol: "chevron.left.forwardslash.chevron.right",
-                            detail: "当前页面的 HTML"
+                            symbol: "chevron.left.forwardslash.chevron.right"
                         )
                     }
                 } header: {
@@ -139,16 +130,15 @@ struct PageToolsView: View {
     private func toolButton(
         _ title: String,
         symbol: String,
-        detail: String,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            toolLabel(title, symbol: symbol, detail: detail)
+            toolLabel(title, symbol: symbol)
         }
         .buttonStyle(.plain)
     }
 
-    private func toolLabel(_ title: String, symbol: String, detail: String) -> some View {
+    private func toolLabel(_ title: String, symbol: String, detail: String = "") -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))

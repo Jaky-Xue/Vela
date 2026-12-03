@@ -41,16 +41,16 @@ struct GeneralSettingsView: View {
                     set: { value in env.settings.update { $0.openNewTabsInBackground = value } }
                 ))
             } header: {
-                Text("启动")
+                Text("标签页")
             }
 
             Section {
-                Toggle("阅后即焚", isOn: Binding(
+                Toggle("切到后台时关闭所有标签页", isOn: Binding(
                     get: { env.settings.preferences.burnTabsOnBackground ?? false },
                     set: { value in env.settings.update { $0.burnTabsOnBackground = value } }
                 ))
             } footer: {
-                Text("退到后台时自动关闭普通和无痕标签页，并清除该次无痕会话的网页数据。")
+                Text("同时清除本次无痕浏览数据。")
             }
 
             Section {
@@ -70,7 +70,7 @@ struct GeneralSettingsView: View {
                     set: { value in env.settings.update { $0.historyNotRetained = value } }
                 ))
 
-                Picker("保留时长", selection: Binding(
+                Picker("历史记录保留时长", selection: Binding(
                     get: { env.settings.preferences.historyRetentionDays },
                     set: { value in env.settings.update { $0.historyRetentionDays = value } }
                 )) {
@@ -80,7 +80,7 @@ struct GeneralSettingsView: View {
                 }
                 .disabled(env.settings.preferences.historyNotRetained ?? false)
             } header: {
-                Text("保留")
+                Text("浏览记录")
             }
 
             Section {
@@ -113,7 +113,11 @@ struct GeneralSettingsView: View {
                     }
                     .buttonStyle(.plain)
                 }
+            } header: {
+                Text("界面布局")
+            }
 
+            Section {
                 Toggle(isOn: Binding(
                     get: { env.settings.preferences.allowsPinchZoom },
                     set: { value in
@@ -124,7 +128,7 @@ struct GeneralSettingsView: View {
                     Text("允许双指缩放")
                 }
 
-                Toggle("全局顶部保护", isOn: Binding(
+                Toggle("网页避开状态栏", isOn: Binding(
                     get: { env.settings.preferences.topProtectionEnabled },
                     set: { value in env.settings.update { $0.topProtection = value } }
                 ))
@@ -134,7 +138,7 @@ struct GeneralSettingsView: View {
                     set: { value in env.settings.update { $0.pullToRefreshEnabled = value } }
                 ))
             } header: {
-                Text("界面与显示")
+                Text("网页与手势")
             }
         }
         .navigationTitle("通用")

@@ -48,7 +48,7 @@ struct SafeBrowsingSettingsView: View {
             } header: {
                 Text("安全连接")
             } footer: {
-                Text("打开 http:// 开头的公共网址时，先尝试加密的 https:// 版本；对方不支持时自动回到原地址，本次启动内不再尝试该网站。localhost、局域网地址和 IP 地址不受影响。")
+                Text("优先以 HTTPS 打开公共网站。局域网、localhost 和 IP 地址不受影响。")
             }
 
             Section {

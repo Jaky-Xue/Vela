@@ -18,6 +18,7 @@ import UIKit
 /// for a browser, is the normal case rather than the exception.
 struct BrowserCardStyle: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.browserPalette) private var palette
     /// When the system's reduced-transparency setting is on, a material loses
     /// its body and the card turns into a washed-out version of the page behind
@@ -40,14 +41,20 @@ struct BrowserCardStyle: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: resolvedRadius, style: .continuous)
         content
             .background {
-                if colorScheme == .light || reduceTransparency || style.surface == .paper {
+                if colorScheme == .light || reduceTransparency || contrast == .increased || style.surface == .paper {
                     shape.fill(palette.card)
                 } else {
                     shape.fill(tint ?? palette.card.opacity(style.cardOpacity(reduceTransparency: false)))
                     shape.fill(material ?? style.cardMaterial)
                 }
             }
-            .overlay(shape.strokeBorder(palette.cardStroke, lineWidth: 1))
+            .overlay {
+                shape.strokeBorder(
+                    contrast == .increased ? palette.secondaryText.opacity(0.65) : palette.cardStroke,
+                    lineWidth: 1
+                )
+                .allowsHitTesting(false)
+            }
             .clipShape(shape)
             .shadow(
                 color: resolvedElevation.shadowColor(for: colorScheme),
@@ -135,10 +142,10 @@ struct SettingsListStyle: ViewModifier {
             .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
             .foregroundStyle(palette.primaryText)
             .tint(palette.accent)
-            .listSectionSpacing(24)
-            .listRowInsets(EdgeInsets(top: 12, leading: 18, bottom: 12, trailing: 18))
+            .listSectionSpacing(20)
+            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
             .listRowSeparatorTint(palette.separator)
-            .environment(\.defaultMinListRowHeight, 54)
+            .environment(\.defaultMinListRowHeight, 50)
             .textFieldStyle(.roundedBorder)
     }
 }
@@ -156,13 +163,13 @@ struct SettingsActionLabel: View {
         HStack(spacing: 12) {
             Image(systemName: systemImage)
                 .font(.subheadline.weight(.semibold))
-                .frame(minWidth: 30, minHeight: 30)
-                .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                .foregroundStyle(color)
+                .frame(minWidth: 24)
                 .accessibilityHidden(true)
             Text(title)
-                .font(.body.weight(.medium))
+                .font(.body)
+                .foregroundStyle(isDestructive ? color : palette.primaryText)
         }
-        .foregroundStyle(color)
     }
 }
 

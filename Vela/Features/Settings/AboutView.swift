@@ -13,6 +13,7 @@ import UIKit
 /// The licence line below is the one legal fact this screen carries;
 /// everything else stays out of the way of the icon, the name and the version.
 struct AboutView: View {
+    @Environment(AppEnvironment.self) private var env
     @State private var showsWelcome = false
     /// Read from the bundle rather than written down: a version typed into a
     /// string is the one fact in this screen guaranteed to drift from the
@@ -74,7 +75,7 @@ struct AboutView: View {
         .navigationBarTitleDisplayMode(.inline)
         .settingsList()
         .sheet(isPresented: $showsWelcome) {
-            BrowserWelcomeView { showsWelcome = false }
+            BrowserWelcomeView(layout: env.settings.interfaceLayout) { showsWelcome = false }
                 .interactiveDismissDisabled()
         }
     }

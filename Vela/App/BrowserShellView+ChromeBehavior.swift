@@ -84,9 +84,7 @@ extension BrowserShellView {
             chromeLiftOffset = 0
             chromeHomeArmed = false
             chromeDragIsVertical = false
-            padChromeDragTranslation = 0
-            padChromeHomeArmed = false
-            padChromeHideArmed = false
+            resetPadChromeDrag()
         }
         withAnimation(BrowserMotion.chrome(reduceMotion)) {
             chromeHidden = hidden

@@ -40,10 +40,8 @@ struct ContentBlockerSettingsView: View {
                     }
                 ))
                 .tint(palette.accent)
-            } header: {
-                Text("拦截")
             } footer: {
-                Text("过滤广告与跟踪请求。规则变更后刷新网页。")
+                Text("更改后刷新网页。")
             }
 
             Section {
@@ -78,8 +76,6 @@ struct ContentBlockerSettingsView: View {
                 .disabled(blocker.isCompiling)
             } header: {
                 Text("规则")
-            } footer: {
-                Text("显示已加载规则数。")
             }
 
             Section {
@@ -119,7 +115,7 @@ struct ContentBlockerSettingsView: View {
             } header: {
                 Text("不拦截的网站")
             } footer: {
-                Text("包含子域名；手动隐藏单独管理。")
+                Text("例外包含子域名，手动隐藏规则仍会生效。")
             }
         }
         .navigationTitle("广告拦截")

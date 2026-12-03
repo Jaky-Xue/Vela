@@ -89,21 +89,14 @@ struct UserScriptsView: View {
 
             if scripts.isEmpty {
                 Section {
-                    EmptyState(
-                        systemImage: "curlybraces",
-                        title: "还没有用户脚本",
-                        message: "从代码、文件或网址安装，给网页加上你自己的功能。"
-                    )
-                    .listRowBackground(Color.clear)
+                    Button(action: openInstallForm) {
+                        SettingsActionLabel(title: "安装脚本", systemImage: "plus")
+                    }
                 }
             } else if filteredScripts.isEmpty {
                 Section {
-                    EmptyState(
-                        systemImage: "magnifyingglass",
-                        title: "没有匹配的脚本",
-                        message: "可以搜索脚本名称、说明或它运行的网站。"
-                    )
-                    .listRowBackground(Color.clear)
+                    ContentUnavailableView.search(text: searchQuery)
+                        .listRowBackground(Color.clear)
                 }
             } else {
                 Section {
@@ -143,15 +136,6 @@ struct UserScriptsView: View {
                 }
             }
 
-            Section {
-                Button {
-                    resetInstallForm()
-                    showingInstall = true
-                } label: {
-                    SettingsActionLabel(title: "安装新脚本", systemImage: "plus")
-                }
-            }
-
             if let checkAllMessage {
                 Section("更新检查") {
                     Text(checkAllMessage)
@@ -169,6 +153,12 @@ struct UserScriptsView: View {
             prompt: "搜索脚本或运行网站"
         )
         .toolbar {
+            if !scripts.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("安装脚本", systemImage: "plus", action: openInstallForm)
+                        .labelStyle(.iconOnly)
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("全部启用", systemImage: "checkmark.circle") {
@@ -373,6 +363,11 @@ struct UserScriptsView: View {
                 }
             }
         }
+    }
+
+    private func openInstallForm() {
+        resetInstallForm()
+        showingInstall = true
     }
 
     private func resetInstallForm() {
@@ -649,11 +644,11 @@ struct UserScriptDetailView: View {
             }
 
             Section {
-                LabeledContent("@require 依赖", value: "\(current.requireUrls.count) 个")
-                LabeledContent("@resource 资源", value: "\(current.resourceDeclarations.count) 个")
-                if current.requireUrls.count != current.requireSources.count
-                    || current.resourceDeclarations.count != current.resources.count {
-                    Text("部分依赖没有下载成功，脚本可能缺少函数或资源。")
+                let readyRequirements = current.requireSources.filter { !$0.isEmpty }.count
+                LabeledContent("@require 依赖", value: "已保存 \(readyRequirements)/\(current.requireUrls.count)")
+                LabeledContent("@resource 资源", value: "已保存 \(current.resources.count)/\(current.resourceDeclarations.count)")
+                if !UserScriptInjector.hasCompleteDependencies(current) {
+                    Text("依赖未齐全。重新下载后，可在脚本设置中启用。")
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }

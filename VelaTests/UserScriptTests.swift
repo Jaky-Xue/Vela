@@ -6,6 +6,7 @@
 //  and the bootstrap the web view receives.
 //
 
+import JavaScriptCore
 import XCTest
 @testable import Vela
 
@@ -210,6 +211,35 @@ final class UserScriptTests: XCTestCase {
         XCTAssertTrue(source.contains("tab-1"))
         XCTAssertTrue(source.contains("bridge.resolve = function"))
         XCTAssertTrue(source.contains("reportProgress"))
+    }
+
+    func testAuthorizedBootstrapSharesDependencyScopeAndRunsOnce() throws {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript("""
+            var window = this;
+            var document = {};
+            var location = { href: "https://example.com/" };
+            window.__velaDocument = "current";
+            window.result = 0;
+            """)
+        let script = InstalledUserScriptState(
+            name: "Lexical Dependencies",
+            source: "window.result += answer;",
+            matches: ["https://example.com/*"],
+            requireUrls: ["https://example.com/a.js", "https://example.com/b.js"],
+            requireSources: ["const base = 42;", "let answer = base + 1;"],
+            runAt: .documentStart
+        )
+        let prepared = UserScriptInjector.preparedSource(for: script)
+        let stale = UserScriptInjector.authorizedSource(prepared, token: "stale", tabId: "tab",
+                                                        world: "world", values: [:], revision: 0)
+        let current = UserScriptInjector.authorizedSource(prepared, token: "current", tabId: "tab",
+                                                          world: "world", values: [:], revision: 0)
+        context.evaluateScript(stale)
+        XCTAssertEqual(context.objectForKeyedSubscript("result")?.toInt32(), 0)
+        context.evaluateScript(current)
+        context.evaluateScript(current)
+        XCTAssertEqual(context.objectForKeyedSubscript("result")?.toInt32(), 43)
     }
 
     func testMetadataKeepsTheScriptIcon() throws {

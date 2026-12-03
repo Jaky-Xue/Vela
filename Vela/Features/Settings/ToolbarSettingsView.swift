@@ -27,6 +27,7 @@ struct ToolbarSettingsView: View {
     @Environment(\.browserPalette) private var palette
 
     @State private var placement: ToolbarPlacement = .bottom
+    @State private var showsGestureGuide = false
 
     private var layout: ToolbarLayout {
         placement == .bottom ? env.settings.toolbarLayout : env.settings.padToolbarLayout
@@ -63,6 +64,12 @@ struct ToolbarSettingsView: View {
 
             Section {
                 Button {
+                    showsGestureGuide = true
+                } label: {
+                    SettingsActionLabel(title: "查看手势演示", systemImage: "hand.draw")
+                }
+
+                Button {
                     if placement == .bottom {
                         env.settings.toolbarLayout = ToolbarLayout()
                     } else {
@@ -80,6 +87,11 @@ struct ToolbarSettingsView: View {
         .navigationTitle("工具栏")
         .navigationBarTitleDisplayMode(.inline)
         .settingsList()
+        .sheet(isPresented: $showsGestureGuide) {
+            BrowserWelcomeView(initialStep: BrowserWelcomeView.firstGestureStep, layout: placement == .pad ? .pad : .phone) {
+                showsGestureGuide = false
+            }
+        }
         .toolbar {
             EditButton()
         }

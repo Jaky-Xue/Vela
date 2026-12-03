@@ -78,6 +78,12 @@ public final class BrowserWebCoordinator: NSObject {
     var userScriptFrames: [String: WKFrameInfo] = [:]
     var manualHideFrames: [String: WKFrameInfo] = [:]
     var userScriptVersions: [String: Date] = [:]
+    let preparedUserScriptSources: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.totalCostLimit = 32_000_000
+        cache.countLimit = 32
+        return cache
+    }()
     var userScriptCommandFrames: [String: WKFrameInfo] = [:]
     @ObservationIgnored private let userScriptValueObserver = UserScriptValueObserver()
     @ObservationIgnored let userScriptPolicyObserver = UserScriptValueObserver()

@@ -122,6 +122,9 @@ extension BrowserShellView {
         // the bar, and the swipe stopped arriving.
         .simultaneousGesture(
             DragGesture(minimumDistance: 16)
+                .updating($chromeDragInFlight) { _, inFlight, _ in
+                    inFlight = true
+                }
                 .onChanged { value in
                     guard !omnibox.isEditing, !chromeHidden else { return }
                     let vertical = value.translation.height
@@ -139,9 +142,7 @@ extension BrowserShellView {
                 }
                 .onEnded { value in
                     let vertical = value.translation.height
-                    padChromeDragTranslation = 0
-                    padChromeHomeArmed = false
-                    padChromeHideArmed = false
+                    resetPadChromeDrag()
                     guard !omnibox.isEditing, !chromeHidden else { return }
                     guard abs(vertical) > abs(value.translation.width) else { return }
                     // The throw counts as well as the distance, so a short
@@ -154,6 +155,19 @@ extension BrowserShellView {
                     }
                 }
         )
+        .onChange(of: chromeDragInFlight) { _, inFlight in
+            if !inFlight {
+                withAnimation(BrowserMotion.hint(reduceMotion)) {
+                    resetPadChromeDrag()
+                }
+            }
+        }
+    }
+
+    func resetPadChromeDrag() {
+        padChromeDragTranslation = 0
+        padChromeHomeArmed = false
+        padChromeHideArmed = false
     }
 
     /// The iPad bar's drag readout: the release the finger is heading for.

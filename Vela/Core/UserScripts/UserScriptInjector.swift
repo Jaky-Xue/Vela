@@ -63,10 +63,10 @@ public enum UserScriptInjector {
             let source = requiresNativeAuthorization ? "" : bootstrapSource(
                 for: script,
                 valuesJSON: encodeValues(values),
-                tabId: tabId,
-                worldName: worldsByScriptId[script.id] ?? "org.vela.script.\(script.id)",
-                valueRevision: revisionsByScriptId[script.id] ?? 0
-            )
+                tabExpression: jsonString(tabId),
+                worldExpression: jsonString(worldsByScriptId[script.id] ?? "org.vela.script.\(script.id)"),
+                revisionExpression: String(revisionsByScriptId[script.id] ?? 0)
+            ) + "();"
 
             let injectionTime: WKUserScriptInjectionTime =
                 script.runAt == .documentStart ? .atDocumentStart : .atDocumentEnd
@@ -126,13 +126,29 @@ public enum UserScriptInjector {
         return json
     }
 
-    /// Wraps a script body in the GM bridge.
+    static func preparedSource(for script: InstalledUserScriptState) -> String {
+        bootstrapSource(for: script, valuesJSON: "velaInitialValues",
+                        tabExpression: "velaTab", worldExpression: "velaWorld",
+                        revisionExpression: "velaRevision")
+    }
+
+    static func authorizedSource(_ source: String, token: String, tabId: String, world: String,
+                                 values: [String: String], revision: Int) -> String {
+        """
+        if (window.__velaDocument === \(jsonString(token)) && !window.__velaStarted) {
+          window.__velaStarted = true;
+          \(source)(\(encodeValues(values)), \(revision), \(jsonString(tabId)), \(jsonString(world)));
+        }
+        """
+    }
+
+    /// Builds the GM bridge function, optionally with a snapshot supplied by the caller.
     private static func bootstrapSource(
         for script: InstalledUserScriptState,
         valuesJSON: String,
-        tabId: String,
-        worldName: String,
-        valueRevision: Int
+        tabExpression: String,
+        worldExpression: String,
+        revisionExpression: String
     ) -> String {
         let supportedGrants = script.grants
             .filter { $0.isSupportedByVela && $0 != .none }
@@ -158,20 +174,17 @@ public enum UserScriptInjector {
         let requireURLsJSON = jsonObject(script.requireUrls)
         let requiresBlock = script.requireSources.enumerated().map { index, source in
             """
-            try {
+            velaExecutionPhase = '依赖 \(index + 1)';
             \(source)
-            } catch (requireError) {
-              console.error('@require \(index + 1) 执行出错：' + requireError);
-              post({type:'executionError',scriptId:SCRIPT_ID,phase:'依赖 \(index + 1)',message:String(requireError),stack:String(requireError.stack||'')});
-            }
+            ;
             """
         }.joined(separator: "\n")
 
         return """
-        (function () {
+        (function (velaInitialValues, velaRevision, velaTab, velaWorld) {
           var SCRIPT_ID = \(jsonString(script.id));
-          var WORLD_NAME = \(jsonString(worldName));
-          var TAB_ID = \(jsonString(tabId));
+          var WORLD_NAME = \(worldExpression);
+          var TAB_ID = \(tabExpression);
           var SCRIPT_NAME = \(jsonString(script.displayName));
           var SCRIPT_VERSION = \(jsonString(script.version));
           var SCRIPT_NAMESPACE = \(jsonString(script.namespace));
@@ -191,7 +204,7 @@ public enum UserScriptInjector {
           var WATCH_URL_CHANGE = \(script.grants.contains(.windowOnUrlChange) ? "true" : "false");
 
           var valueStore = \(valuesJSON);
-          var snapshotRevision = \(valueRevision);
+          var snapshotRevision = \(revisionExpression);
           var keyRevisions = {};
           var valueListeners = {};
 
@@ -1129,9 +1142,10 @@ public enum UserScriptInjector {
             // translation that walks the body) ran against a half-built page
             // and left it looking wrong. Idle means idle: wait for `load`.
             var runScript = function () {
-        \(requiresBlock)
-
+              var velaExecutionPhase = '脚本';
               try {
+        \(requiresBlock)
+                velaExecutionPhase = '脚本';
                 (function () {
         \(script.source)
                 }).call(window);
@@ -1139,7 +1153,7 @@ public enum UserScriptInjector {
                 console.error('脚本执行出错：' + (error && error.message ? error.message : String(error)));
                 post({
                   type: 'executionError',
-                  phase: '脚本', stack: String(error && error.stack || ''),
+                  phase: velaExecutionPhase, stack: String(error && error.stack || ''),
                   scriptId: SCRIPT_ID,
                   message: String(error && error.message ? error.message : error)
                 });
@@ -1163,7 +1177,7 @@ public enum UserScriptInjector {
               runScript();
             }
           }
-        })();
+        })
         """
     }
 

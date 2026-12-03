@@ -68,7 +68,7 @@ struct LoginSettingsView: View {
             } header: {
                 Text("服务商")
             } footer: {
-                Text("登录在服务商自己的页面完成，Vela 不保存密码，也不上传下面的账号。")
+                Text("在服务商网页登录。")
             }
 
             Section {
@@ -81,14 +81,10 @@ struct LoginSettingsView: View {
                     addLabel = ""
                     showingAddAccount = true
                 } label: {
-                    SettingsActionLabel(title: "添加账号", systemImage: "plus.circle")
+                    SettingsActionLabel(title: "保存邮箱地址", systemImage: "plus.circle")
                 }
             } header: {
-                Text("账号")
-            } footer: {
-                if accounts.isEmpty {
-                    Text("添加只是在本机记下一个地址和备注，方便以后一键打开，不是登录。")
-                }
+                Text("本机账号")
             }
 
             Section {
@@ -104,8 +100,6 @@ struct LoginSettingsView: View {
                     }
                 }
                 .disabled(service.signingOutProvider != nil)
-            } footer: {
-                Text("清除浏览器里所有 Google 与 Apple 站点的登录状态，并清空本机账号列表。不能撤销。")
             }
         }
         .settingsList()
@@ -402,8 +396,6 @@ struct LoginSettingsView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     TextField("备注（可选）", text: $addLabel)
-                } footer: {
-                    Text("只保存在这台设备上，用于这里的显示。")
                 }
             }
             .navigationTitle("添加账号")

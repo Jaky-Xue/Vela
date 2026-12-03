@@ -14,8 +14,8 @@ final class ThemeMaterialRegressionTests: XCTestCase {
             ("pad-dark", CGSize(width: 768, height: 1024), .dark)
         ]
         for (name, size, scheme) in layouts {
-            for step in 0..<5 {
-                let content = BrowserWelcomeView(initialStep: step, onFinish: {})
+            for step in 0..<BrowserWelcomeView.stepCount {
+                let content = BrowserWelcomeView(initialStep: step, layout: name == "pad-dark" ? .pad : .phone, onFinish: {})
                     .environment(\.browserPalette, BrowserPalette.default)
                     .transaction { $0.disablesAnimations = true }
                     .environment(\.colorScheme, scheme)

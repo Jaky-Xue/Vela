@@ -152,7 +152,6 @@ struct MenuPanelView: View {
             } else {
                 headerRow
                 tileGrid
-
             }
         }
         .frame(maxWidth: .infinity)
@@ -256,12 +255,11 @@ struct MenuPanelView: View {
             Button {
                 withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { isEditing = true }
             } label: {
-                Text("编辑")
-                    .font(.subheadline.weight(.semibold))
+                Image(systemName: "pencil")
+                    .font(.body.weight(.medium))
                     .foregroundStyle(palette.primaryText)
-                    .padding(.horizontal, 14)
-                    .frame(height: 44)
-                    .background(palette.controlFill, in: Capsule())
+                    .frame(width: 44, height: 44)
+                    .background(palette.controlFill, in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("编辑菜单")
@@ -272,7 +270,7 @@ struct MenuPanelView: View {
                 Image(systemName: "gearshape")
                     .font(.headline)
                     .foregroundStyle(palette.primaryText)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: 44)
                     .background(palette.controlFill, in: Circle())
             }
             .buttonStyle(.plain)
@@ -493,10 +491,6 @@ struct MenuPanelView: View {
                             Image(systemName: "link")
                                 .font(.caption2)
                                 .foregroundStyle(palette.secondaryText)
-                        } else if tile.requiresPage {
-                            Text("需要网页")
-                                .font(.caption2)
-                                .foregroundStyle(palette.secondaryText)
                         }
                     }
                 }
@@ -507,7 +501,7 @@ struct MenuPanelView: View {
                     settings.menuLayout = removing(at: offsets)
                 }
             } header: {
-                Text("显示的菜单项")
+                Text("已显示")
             }
 
             if !layout.hiddenTiles.isEmpty {

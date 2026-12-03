@@ -26,10 +26,9 @@ struct AppearanceSettingsView: View {
     /// One folded section's row: its name and the choice in force, so the
     /// current setting is readable without opening the list.
     private func foldingLabel(_ title: String, value: String) -> some View {
-        HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .foregroundStyle(palette.primaryText)
-            Spacer(minLength: 8)
             Text(value)
                 .font(.footnote)
                 .foregroundStyle(palette.secondaryText)
@@ -217,7 +216,7 @@ struct AppearanceSettingsView: View {
             } header: {
                 Text("主页图标")
             } footer: {
-                Text("显示图标名称是未单独设置的收藏的默认值。长按主页上的收藏可以编辑名称和网址，也可以只隐藏那一个图标的名称。")
+                Text("长按主页收藏，可单独设置名称是否显示。")
             }
         }
         .navigationTitle("外观")

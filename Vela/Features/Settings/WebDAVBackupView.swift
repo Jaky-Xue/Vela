@@ -62,10 +62,18 @@ struct WebDAVBackupView: View {
                     .autocorrectionDisabled()
                 SecureField("密码或应用密码", text: $password)
                     .textContentType(.password)
+                DisclosureGroup("坚果云设置") {
+                    Text("https://dav.jianguoyun.com/dav/")
+                        .font(.footnote)
+                        .textSelection(.enabled)
+                    Text("在坚果云「安全选项」生成应用密码。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             } header: {
                 Text("服务器")
             } footer: {
-                Text("只支持 https 地址。坚果云的地址是 https://dav.jianguoyun.com/dav/，密码要用在网页端「安全选项」里生成的应用密码。密码只保存在这台设备的钥匙串里。")
+                Text("使用 HTTPS 地址。")
             }
 
             Section {
@@ -146,9 +154,9 @@ struct WebDAVBackupView: View {
     }
 
     private var footerText: String {
-        let base = "备份书签和历史记录到服务器的 Vela 文件夹（vela-backup.json），每次备份覆盖上一份。"
+        let base = "每次备份覆盖服务器上的上一份。"
         guard let lastBackup else { return base }
-        return base + "上次备份：" + lastBackup.formatted(date: .abbreviated, time: .shortened) + "。"
+        return base + "\n上次备份 " + lastBackup.formatted(date: .abbreviated, time: .shortened)
     }
 
     // MARK: - Storage

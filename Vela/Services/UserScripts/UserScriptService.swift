@@ -460,11 +460,14 @@ public final class UserScriptService {
             previousResources: previousResources
         )
 
-        var updated = script
+        guard let current = try? repository.script(id: script.id),
+              current.updatedAt == script.updatedAt else {
+            return ["下载期间脚本已变更，未保存本次下载结果。"]
+        }
+        var updated = current
         updated.requireSources = dependencies.requireSources
         updated.resources = dependencies.resources
-        if updated.requireSources.count != updated.requireUrls.count || updated.requireSources.contains("")
-            || updated.resources.count != updated.resourceDeclarations.count { updated.enabled = false }
+        if !UserScriptInjector.hasCompleteDependencies(updated) { updated.enabled = false }
         updated.updatedAt = Date()
         do {
             try repository.upsert(updated)
@@ -483,7 +486,8 @@ public final class UserScriptService {
     ) async -> (requireSources: [String], resources: [UserScriptResourceRecord], warnings: [String]) {
         let base = URL(string: candidate.sourceUrl)
 
-        let declarationsChanged = (existing?.requireUrls ?? []) != candidate.requireUrls
+        let sameBase = existing?.sourceUrl == candidate.sourceUrl
+        let declarationsChanged = !sameBase || (existing?.requireUrls ?? []) != candidate.requireUrls
             || (existing?.resourceDeclarations ?? []) != candidate.resourceDeclarations
         if let existing, !declarationsChanged,
            existing.requireSources.count == existing.requireUrls.count,
@@ -496,12 +500,12 @@ public final class UserScriptService {
         }
 
         let previousSources = dictionary(
-            keys: existing?.requireUrls ?? [],
-            values: existing?.requireSources ?? []
+            keys: sameBase ? (existing?.requireUrls ?? []) : [],
+            values: sameBase ? (existing?.requireSources ?? []) : []
         )
         let previousResources = dictionary(
-            keys: (existing?.resources ?? []).map { Self.resourceKey($0) },
-            values: existing?.resources ?? []
+            keys: (sameBase ? (existing?.resources ?? []) : []).map { Self.resourceKey($0) },
+            values: sameBase ? (existing?.resources ?? []) : []
         )
         return await downloadDependencies(
             requireUrls: candidate.requireUrls,
@@ -532,10 +536,11 @@ public final class UserScriptService {
                 break
             }
             if let fetched = await fetch(rawURL, base: base, limit: min(perItemLimit, totalLimit - totalBytes)),
-               let text = Self.decodeText(fetched.data) {
+               let text = Self.decodeText(fetched.data), !text.isEmpty {
                 sources.append(text)
                 totalBytes += fetched.data.count
-            } else if let previous = previousSources[rawURL], !previous.isEmpty, previous.utf8.count <= totalLimit - totalBytes {
+            } else if let previous = previousSources[rawURL], !previous.isEmpty,
+                      previous.utf8.count <= min(perItemLimit, totalLimit - totalBytes) {
                 totalBytes += previous.utf8.count
                 sources.append(previous)
                 warnings.append("无法重新下载 @require，沿用上次保存的副本：\(rawURL)")

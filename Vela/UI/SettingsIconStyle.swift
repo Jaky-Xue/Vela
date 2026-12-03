@@ -2,51 +2,28 @@
 //  SettingsIconStyle.swift
 //  Vela
 //
-//  The colour, symbol and search words each settings destination owns.
 //
-//  The root list is a map of destinations, and colour is what makes one of
-//  them findable at a glance. The rows used to wear a monochrome tint of the
-//  palette's accent, which made every screen look alike; a vivid tile with a
-//  white glyph is the same language the system's own settings screens use.
-//  The hues are deliberately bright rather than darkened for contrast: the
-//  row's name carries the meaning and the tile is the landmark, so the tile
-//  may sit at the 2–4:1 Apple's own Settings icons do.
-//
-
 import SwiftUI
 
-/// A settings row's icon: a white glyph on a saturated gradient tile.
 struct SettingsRowIcon: View {
-    var symbolName: String
-    var topHex: UInt32
-    var bottomHex: UInt32
-    /// Follow the palette's icon character: filled for the solid palettes,
-    /// outlined for the ones that ask for line symbols.
-    var filled: Bool = true
-    var size: CGFloat = 36
+    let symbolName: String
+    let tint: Color
+    let filled: Bool
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 32
 
-    private var cornerRadius: CGFloat { (size * 0.25).rounded() }
+    init(symbolName: String, tint: Color, filled: Bool) {
+        self.symbolName = symbolName
+        self.tint = tint
+        self.filled = filled
+    }
 
     var body: some View {
         Image(systemName: symbolName)
             .symbolVariant(filled ? .fill : .none)
-            .font(.system(size: size * 0.46, weight: .medium))
-            .symbolRenderingMode(.monochrome)
-            .foregroundStyle(.white)
+            .font(.system(size: size * 0.48, weight: .medium))
+            .foregroundStyle(tint)
             .frame(width: size, height: size)
-            .background(
-                LinearGradient(
-                    colors: [Color(velaHex: topHex), Color(velaHex: bottomHex)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                ),
-                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5)
-                    .allowsHitTesting(false)
-            }
+            .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
             .accessibilityHidden(true)
     }
 }
@@ -101,57 +78,6 @@ extension SettingsDestination {
         case .clearData: return "trash"
         case .dataTransfer: return "arrow.up.arrow.down.circle"
         case .about: return "info.circle"
-        }
-    }
-
-    /// The lighter and darker ends of the icon's gradient.
-    var iconTopHex: UInt32 {
-        switch self {
-        case .login: return 0x5B8DEF
-        case .general: return 0x8E8E93
-        case .appearance: return 0xC936F0
-        case .toolbar: return 0x21C7E8
-        case .menuPanel: return 0x6C5CE7
-        case .downloads: return 0x0A7BF5
-        case .searchEngine: return 0x18A0F8
-        case .userAgent: return 0xF5A000
-        case .userScripts: return 0x2BC35B
-        case .contentBlocker: return 0x12B98A
-        case .elementHide: return 0xF0509A
-        case .passwords: return 0xF5B301
-        case .privateBrowsing: return 0x9B5DE5
-        case .safeBrowsing: return 0x34A853
-        case .sitePermissions: return 0x2F7BF6
-        case .externalNavigation: return 0xF5413A
-        case .webrtc: return 0x0FA3B1
-        case .clearData: return 0xE5342C
-        case .dataTransfer: return 0x2BB673
-        case .about: return 0x5A7FD0
-        }
-    }
-
-    var iconBottomHex: UInt32 {
-        switch self {
-        case .login: return 0x2F5FD0
-        case .general: return 0x6C6C72
-        case .appearance: return 0xA21CD6
-        case .toolbar: return 0x0FA8CC
-        case .menuPanel: return 0x4F41C8
-        case .downloads: return 0x0060D2
-        case .searchEngine: return 0x0B7FD1
-        case .userAgent: return 0xD07E00
-        case .userScripts: return 0x1AA046
-        case .contentBlocker: return 0x0A946C
-        case .elementHide: return 0xD12C78
-        case .passwords: return 0xD29400
-        case .privateBrowsing: return 0x7D3FC8
-        case .safeBrowsing: return 0x1E7E34
-        case .sitePermissions: return 0x1B5FD0
-        case .externalNavigation: return 0xD32720
-        case .webrtc: return 0x0A8290
-        case .clearData: return 0xC4241D
-        case .dataTransfer: return 0x1A935A
-        case .about: return 0x3F62AC
         }
     }
 
