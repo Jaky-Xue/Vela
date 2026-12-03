@@ -51,26 +51,11 @@ final class UIAndFilterRegressionTests: XCTestCase {
         XCTAssertEqual(moved.movingTile("foreign", before: shortcut.id), moved)
     }
 
-    /// The tiles are landmarks, not text: the row's name carries the meaning,
-    /// so the hues stay the vivid ones the system's own Settings use rather
-    /// than being darkened to reach 4.5:1. What must hold is that no two
-    /// destinations wear the same tile and that every tile actually has a
-    /// gradient to draw.
-    func testSettingsRowIconsAreDistinctGradients() {
-        let tops = SettingsDestination.allCases.map(\.iconTopHex)
-        XCTAssertEqual(Set(tops).count, tops.count)
-        for destination in SettingsDestination.allCases {
-            XCTAssertNotEqual(
-                destination.iconTopHex,
-                destination.iconBottomHex,
-                destination.rawValue
-            )
-        }
-    }
-
     func testSettingsDestinationsAreDistinct() {
         let titles = SettingsDestination.allCases.map(\.title)
         XCTAssertEqual(Set(titles).count, titles.count)
+        let symbols = SettingsDestination.allCases.map(\.symbolName)
+        XCTAssertEqual(Set(symbols).count, symbols.count)
         for destination in SettingsDestination.allCases {
             XCTAssertFalse(destination.searchKeywords.isEmpty, destination.rawValue)
             XCTAssertFalse(destination.symbolName.isEmpty, destination.rawValue)
