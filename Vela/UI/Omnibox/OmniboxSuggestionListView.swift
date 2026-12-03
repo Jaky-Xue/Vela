@@ -2,7 +2,8 @@
 //  OmniboxSuggestionListView.swift
 //  Vela
 //
-//  The omnibox suggestion card.
+//  The omnibox suggestion card keeps keyboard and touch highlight in the same
+//  visual channel and budgets height from the current Dynamic Type metrics.
 //
 //  The list floats over the page rather than pushing the document down, which is
 //  what the iOS omnibox is expected to look like. That is why this file owns its
@@ -28,6 +29,7 @@ struct OmniboxSuggestionListView: View {
 
     @Environment(\.browserPalette) private var palette
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Scaled metrics rather than constants, because the card's height budget is
     /// derived from the row count: if the rows grow with Dynamic Type and the
@@ -83,7 +85,6 @@ struct OmniboxSuggestionListView: View {
                             ForEach(group.suggestions) { suggestion in
                                 row(suggestion)
                                     .id(suggestion.id)
-                                    .background(rowBackground(for: suggestion))
 
                                 if !(group.id == viewModel.groups.last?.id
                                         && suggestion.id == group.suggestions.last?.id) {
@@ -107,7 +108,7 @@ struct OmniboxSuggestionListView: View {
                 // Keyboard navigation can walk past the card's edge, so the
                 // highlighted row is always pulled into view.
                 guard let id else { return }
-                withAnimation(.easeOut(duration: 0.18)) {
+                withAnimation(BrowserMotion.hint(reduceMotion)) {
                     proxy.scrollTo(id, anchor: .center)
                 }
             }
@@ -146,8 +147,9 @@ struct OmniboxSuggestionListView: View {
                 allowsThirdPartyLookup: allowsThirdPartyLookup
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(OmniboxSuggestionPressStyle(isHighlighted: viewModel.highlightedId == suggestion.id))
         .contentShape(Rectangle())
+        .accessibilityAddTraits(viewModel.highlightedId == suggestion.id ? .isSelected : [])
 
         // Long-press menus: re-run the query elsewhere on a search row, delete
         // on a row that came from stored history. (The List this card grew out
@@ -172,7 +174,7 @@ struct OmniboxSuggestionListView: View {
 
     private func deleteButton(for suggestion: OmniboxSuggestion) -> some View {
         Button(role: .destructive) {
-            withAnimation(.easeOut(duration: 0.2)) {
+            withAnimation(BrowserMotion.layout(reduceMotion)) {
                 viewModel.delete(suggestion)
             }
         } label: {
@@ -195,22 +197,12 @@ struct OmniboxSuggestionListView: View {
         }
     }
 
-    private func rowBackground(for suggestion: OmniboxSuggestion) -> some View {
-        Group {
-            if viewModel.highlightedId == suggestion.id {
-                palette.rowHighlight
-            } else {
-                Color.clear
-            }
-        }
-    }
-
     // MARK: - Header
 
     private func sectionHeader(_ group: OmniboxSuggestionGroup) -> some View {
         let collapsed = viewModel.isCollapsed(group.section)
         return Button {
-            withAnimation(.snappy(duration: 0.22)) {
+            withAnimation(BrowserMotion.hint(reduceMotion)) {
                 viewModel.toggle(group.section)
             }
         } label: {
@@ -304,6 +296,18 @@ struct OmniboxSuggestionListView: View {
 ///
 /// Split out of the list so it can be rendered on its own in a preview and so
 /// the highlight pass runs once per row rather than once per list update.
+private struct OmniboxSuggestionPressStyle: ButtonStyle {
+    let isHighlighted: Bool
+    @Environment(\.browserPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(isHighlighted || configuration.isPressed ? palette.rowHighlight : Color.clear)
+            .animation(BrowserMotion.hint(reduceMotion), value: configuration.isPressed)
+    }
+}
+
 struct OmniboxSuggestionRow: View {
     var suggestion: OmniboxSuggestion
     var query: String
@@ -385,7 +389,8 @@ struct OmniboxSuggestionRow: View {
             query: query,
             accent: palette.accent,
             base: palette.primaryText,
-            font: .subheadline
+            font: BrowserTypography.subheadline,
+            highlight: palette.matchHighlight
         )
     }
 
@@ -395,7 +400,8 @@ struct OmniboxSuggestionRow: View {
             query: query,
             accent: palette.accent,
             base: palette.secondaryText,
-            font: .caption
+            font: BrowserTypography.caption,
+            highlight: palette.matchHighlight
         )
     }
 }

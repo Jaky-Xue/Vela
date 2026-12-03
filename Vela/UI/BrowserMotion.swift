@@ -129,6 +129,16 @@ enum BrowserMotion {
         reduced ? nil : .easeInOut(duration: 1.15)
     }
 
+    /// Repeats only while WebKit has not reported determinate progress.
+    static func addressSweep(_ reduced: Bool) -> Animation? {
+        reduced ? nil : .easeInOut(duration: 1.1).repeatForever(autoreverses: false)
+    }
+
+    /// Resolving an address leaves a short fade at the edge of the field.
+    static func addressProgressFade(_ reduced: Bool) -> Animation {
+        reduced ? quiet : .easeOut(duration: 0.25)
+    }
+
     // MARK: - Companions
 
     /// Layout changes inside a surface (shelf reflow, list insertion). Kept

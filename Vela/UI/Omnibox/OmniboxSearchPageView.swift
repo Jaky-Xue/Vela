@@ -2,7 +2,8 @@
 //  OmniboxSearchPageView.swift
 //  Vela
 //
-//  The full-screen search surface the omnibox session opens.
+//  The full-screen search surface preserves the pinned keyboard geometry
+//  while leaving full touch targets around the editable address.
 //
 //  A dedicated page rather than a card over the current one: the page the user
 //  was reading has nothing to do with the query they are about to type, and
@@ -32,6 +33,7 @@ struct OmniboxSearchPageView: View {
 
     @Environment(\.browserPalette) private var palette
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         // The field is an overlay pinned to the top gap, and the list begins
@@ -53,6 +55,7 @@ struct OmniboxSearchPageView: View {
                     )
                     .padding(.horizontal, BrowserChrome.sideInset)
                     .opacity(viewModel.text.isEmpty && viewModel.groups.isEmpty ? 0 : 1)
+                    .transition(reduceMotion ? .opacity : .offset(y: BrowserSpacing.tight).combined(with: .opacity))
                 }
 
                 Spacer(minLength: 0)
@@ -103,27 +106,42 @@ struct OmniboxSearchPageView: View {
                 palette: palette,
                 colorScheme: colorScheme
             )
-            .padding(.leading, 44)
-            .padding(.trailing, 58)
+            .padding(.leading, BrowserControlSize.touchTarget + BrowserSpacing.inline)
+            .padding(.trailing, BrowserControlSize.touchTarget + BrowserSpacing.inline
+                + (viewModel.text.isEmpty ? 0 : BrowserControlSize.touchTarget))
 
-            HStack(spacing: 10) {
+            HStack(spacing: 0) {
                 engineSwitcher
-                    .frame(width: 30)
 
                 Spacer(minLength: 0)
 
+                if !viewModel.text.isEmpty {
+                    Button {
+                        viewModel.setText("")
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: BrowserControlSize.inlineSymbol))
+                            .foregroundStyle(palette.secondaryText)
+                            .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("清除")
+                    .transition(.opacity)
+                }
+
                 Button("取消") { viewModel.cancel() }
-                    .font(.system(size: 15, weight: .medium))
+                    .font(BrowserTypography.subheadline.weight(.medium))
                     .foregroundStyle(palette.accent)
-                    .frame(width: 44)
+                    .frame(minWidth: BrowserControlSize.touchTarget, minHeight: BrowserControlSize.touchTarget)
+                    .contentShape(Rectangle())
             }
-            .padding(.leading, 14)
-            .padding(.trailing, 14)
+            .padding(.horizontal, BrowserSpacing.inline)
         }
         .frame(height: BrowserChrome.barHeight)
         .browserSearchField()
         .padding(.horizontal, BrowserChrome.sideInset)
-        .animation(.easeOut(duration: 0.15), value: viewModel.text.isEmpty)
+        .animation(BrowserMotion.hint(reduceMotion), value: viewModel.text.isEmpty)
     }
 
     /// The active engine's initial on a disc; tapping it opens the engine menu.
@@ -145,13 +163,14 @@ struct OmniboxSearchPageView: View {
         } label: {
             ZStack {
                 Circle()
-                    .fill(palette.accent.opacity(0.14))
+                    .fill(palette.matchHighlight)
                 Text(String(viewModel.activeEngineName.prefix(1)))
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .font(BrowserTypography.subheadline.weight(.bold))
                     .foregroundStyle(palette.accent)
             }
-            .frame(width: 30, height: 30)
-            .contentShape(Circle())
+            .frame(width: BrowserControlSize.iconTile, height: BrowserControlSize.iconTile)
+            .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
+            .contentShape(Rectangle())
         }
         .accessibilityLabel("搜索引擎，当前 \(viewModel.activeEngineName)")
     }

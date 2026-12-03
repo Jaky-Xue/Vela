@@ -164,7 +164,14 @@ private struct ThemeCharacterFixture: View {
                 Text("发现新意").font(.title2.weight(.semibold))
                 VStack(alignment: .leading, spacing: 12) {
                     OptionCardRow(title: "阅读清单", subtitle: "书签", symbol: "bookmark", isSelected: true)
-                    LoadingState(label: "正在载入")
+                    OmniboxSuggestionRow(
+                        suggestion: .init(id: "tab", kind: .openTab(tabId: "preview"),
+                            title: "Vela 文档", subtitle: "vela.example/reference", host: "vela.example",
+                            completion: "https://vela.example/reference", accessoryText: "切换标签页"),
+                        query: "vela", isHighlighted: true, rowHeight: BrowserMetrics.omniboxRowHeight,
+                        allowsThirdPartyLookup: false
+                    )
+                    .background(palette.rowHighlight)
                 }
                 .padding(24).frame(maxWidth: .infinity, alignment: .leading)
                 .browserCard()

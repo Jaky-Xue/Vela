@@ -186,7 +186,7 @@ public struct OmniboxSuggestionGroup: Identifiable, Equatable, Sendable {
 /// Builds the attributed strings the suggestion rows draw.
 ///
 /// Splits a title on the query and renders the matching run in the accent
-/// colour. Matching is *per token* rather than on the whole query, because the
+/// colour and an optional palette highlight. Matching is *per token* because the
 /// query in the field is usually still being typed: with "git hu" the user wants
 /// both runs marked, not neither.
 enum OmniboxTextHighlighter {
@@ -202,7 +202,8 @@ enum OmniboxTextHighlighter {
         query: String,
         accent: Color,
         base: Color,
-        font: Font
+        font: Font,
+        highlight: Color? = nil
     ) -> AttributedString {
         let tokens = query
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -225,6 +226,7 @@ enum OmniboxTextHighlighter {
             var run = AttributedString(String(text[range]))
             run.foregroundColor = accent
             run.font = font.weight(.medium)
+            run.backgroundColor = highlight
             result.append(run)
             cursor = range.upperBound
         }

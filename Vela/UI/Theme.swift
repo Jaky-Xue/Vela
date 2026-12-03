@@ -461,6 +461,20 @@ enum BrowserFeedbackStyle {
     static let toastDuration: Duration = .seconds(2)
 }
 
+/// Address chrome uses restrained ink for secondary URL parts and separate
+/// semantic ink for a cleartext connection.
+enum BrowserAddressStyle {
+    static let innerHeightInset = BrowserSpacing.inline
+    static let securityBadge: CGFloat = 24
+    static let securitySymbol: CGFloat = 10
+    static let badgeOpacity = 0.14
+    static let progressStartOpacity = 0.35
+    static let progressMinimumWidth: CGFloat = 24
+    static let progressWidthRatio = 0.28
+    static let progressOffscreenRatio = 0.30
+    static let httpWarning = Color(uiColor: .systemOrange)
+}
+
 /// The insets the floating chrome uses.
 ///
 /// Deliberately not part of the spacing scale: these are the gap between the

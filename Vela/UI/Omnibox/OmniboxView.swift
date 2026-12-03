@@ -2,7 +2,8 @@
 //  OmniboxView.swift
 //  Vela
 //
-//  The address bar itself: the field, its accessories and its progress line.
+//  The address bar separates the readable origin from the editable URL.
+//  The progress line stays on the edge so it does not compete with controls.
 //
 //  Everything about *suggesting* lives in `OmniboxViewModel`; this file owns the
 //  input control and nothing else. Two choices here are specific to iOS and both
@@ -74,9 +75,14 @@ struct OmniboxView: View {
 
     private var fieldContent: some View {
         HStack(spacing: BrowserSpacing.tight) {
-            Button { onSiteInfo?() } label: { securityBadge.frame(width: 44, height: 44).contentShape(Rectangle()) }
+            Button { onSiteInfo?() } label: {
+                securityBadge
+                    .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
+                    .contentShape(Rectangle())
+            }
                 .buttonStyle(.plain).disabled(viewModel.currentPageUrl.isEmpty)
                 .accessibilityLabel("站点详情")
+                .accessibilityValue(connectionLabel)
 
             fieldArea
 
@@ -85,12 +91,14 @@ struct OmniboxView: View {
                     viewModel.setText("")
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 16))
+                        .font(.system(size: BrowserControlSize.inlineSymbol))
                         .foregroundStyle(resolvedForeground ?? palette.secondaryText)
+                        .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("清除")
-                .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                .transition(.opacity)
             }
 
             trailingAction
@@ -160,20 +168,53 @@ struct OmniboxView: View {
                 colorScheme: colorScheme,
                 foregroundOverride: resolvedForeground
             )
+            .opacity(viewModel.isEditing ? 1 : 0)
+            .accessibilityHidden(!viewModel.isEditing)
 
             // Opening the session through a programmatic focus is what lets the
             // whole address be selected; a tap that lands on the field would
             // place the caret at the tap point instead.
             if !viewModel.isEditing {
-                Color.clear
+                restingAddress
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .onTapGesture { viewModel.beginEditing() }
+                    .accessibilityElement(children: .ignore)
                     .accessibilityAddTraits(.isButton)
                     .accessibilityLabel("地址栏")
+                    .accessibilityValue(viewModel.currentPageUrl.isEmpty ? placeholder : viewModel.currentPageUrl)
                     .accessibilityHint("打开地址栏以输入网址或搜索")
             }
         }
-        .frame(height: BrowserChrome.barHeight - 8)
+        .frame(height: BrowserChrome.barHeight - BrowserAddressStyle.innerHeightInset)
+    }
+
+    private var restingAddress: some View {
+        let secondary = resolvedForeground ?? palette.secondaryText
+        let primary = resolvedForeground ?? palette.primaryText
+        let parts = URLComponents(string: viewModel.currentPageUrl)
+        let host = parts?.host
+        let port = parts?.port.map { ":\($0)" } ?? ""
+        let suffix = (parts?.percentEncodedPath ?? "")
+            + (parts?.percentEncodedQuery.map { "?\($0)" } ?? "")
+            + (parts?.percentEncodedFragment.map { "#\($0)" } ?? "")
+        return Group {
+            if let host, !host.isEmpty {
+                HStack(spacing: 0) {
+                    Text(host + port).foregroundStyle(primary)
+                        .fontWeight(.semibold)
+                        .layoutPriority(1)
+                    if !suffix.isEmpty, suffix != "/" {
+                        Text(suffix).foregroundStyle(secondary)
+                    }
+                }
+            } else {
+                Text(viewModel.text.isEmpty ? placeholder : viewModel.text)
+                    .foregroundStyle(viewModel.text.isEmpty ? secondary : primary)
+            }
+        }
+        .font(BrowserTypography.subheadline)
+        .lineLimit(1)
     }
 
     // MARK: - Accessories
@@ -187,10 +228,10 @@ struct OmniboxView: View {
     /// the field between them reads as the middle of three parts.
     private var securityBadge: some View {
         Image(systemName: securitySymbol)
-            .font(.system(size: 10, weight: .bold))
+            .font(.system(size: BrowserAddressStyle.securitySymbol, weight: .semibold))
             .foregroundStyle(securityTint)
-            .frame(width: 24, height: 24)
-            .background(securityTint.opacity(0.14), in: Circle())
+            .frame(width: BrowserAddressStyle.securityBadge, height: BrowserAddressStyle.securityBadge)
+            .background(securityTint.opacity(BrowserAddressStyle.badgeOpacity), in: Circle())
             .accessibilityHidden(true)
     }
 
@@ -199,12 +240,13 @@ struct OmniboxView: View {
     /// there — a magnifier says what the field does instead.
     private var securitySymbol: String {
         guard !viewModel.currentPageUrl.isEmpty else { return "magnifyingglass" }
-        return isSecure ? "lock.fill" : "globe"
+        if isSecure { return "lock.fill" }
+        return isCleartext ? "lock.open" : "globe"
     }
 
     private var securityTint: Color {
         guard !viewModel.currentPageUrl.isEmpty else { return resolvedForeground ?? palette.secondaryText }
-        return isSecure ? .green : resolvedForeground ?? palette.secondaryText
+        return isCleartext ? BrowserAddressStyle.httpWarning : (resolvedForeground ?? palette.secondaryText)
     }
 
     @ViewBuilder
@@ -212,12 +254,12 @@ struct OmniboxView: View {
         if !viewModel.isEditing && !viewModel.currentPageUrl.isEmpty {
             Button(action: isLoading ? onStop : onReload) {
                 Image(systemName: isLoading ? "xmark" : "arrow.clockwise")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: BrowserControlSize.tileSymbol, weight: .semibold))
                     .foregroundStyle(resolvedForeground ?? palette.secondaryText)
                     // The glyph is small but the target is not: a 22 pt square
                     // is half of what a finger lands on reliably, and a miss
                     // here reads as the button doing nothing.
-                    .frame(width: 30, height: 30)
+                    .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -227,6 +269,13 @@ struct OmniboxView: View {
 
     private var isSecure: Bool {
         viewModel.currentPageUrl.lowercased().hasPrefix("https://")
+    }
+
+    private var isCleartext: Bool { viewModel.currentPageUrl.lowercased().hasPrefix("http://") }
+
+    private var connectionLabel: String {
+        if isSecure { return "HTTPS" }
+        return isCleartext ? "HTTP" : ""
     }
 }
 
@@ -252,16 +301,18 @@ struct AddressProgressLine: View {
             ZStack(alignment: .leading) {
                 if isIndeterminate {
                     Capsule()
-                        .fill(tint.opacity(0.9))
-                        .frame(width: max(24, geometry.size.width * 0.28))
-                        .offset(x: reduceMotion ? 0 : (sweeping ? geometry.size.width : -geometry.size.width * 0.3))
+                        .fill(progressGradient)
+                        .frame(width: max(BrowserAddressStyle.progressMinimumWidth,
+                                          geometry.size.width * BrowserAddressStyle.progressWidthRatio))
+                        .offset(x: reduceMotion ? 0 : (sweeping ? geometry.size.width
+                              : -geometry.size.width * BrowserAddressStyle.progressOffscreenRatio))
                         .animation(
-                            reduceMotion ? nil : .easeInOut(duration: 1.1).repeatForever(autoreverses: false),
+                            BrowserMotion.addressSweep(reduceMotion),
                             value: sweeping
                         )
                 } else if isLoading || progress > 0 {
                     Capsule()
-                        .fill(tint)
+                        .fill(progressGradient)
                         .frame(width: max(0, geometry.size.width * min(1, progress)))
                         .animation(BrowserMotion.hint(reduceMotion), value: progress)
                 }
@@ -274,13 +325,18 @@ struct AddressProgressLine: View {
         // of "anything above zero" kept the line drawn across a finished page
         // forever.
         .opacity(isLoading || (progress > 0 && progress < 1) ? 1 : 0)
-        .animation(.easeOut(duration: 0.25), value: isLoading)
-        .animation(.easeOut(duration: 0.3), value: progress >= 1 && !isLoading)
+        .animation(BrowserMotion.addressProgressFade(reduceMotion), value: isLoading)
+        .animation(BrowserMotion.addressProgressFade(reduceMotion), value: progress >= 1 && !isLoading)
         .onChange(of: isIndeterminate) { _, value in
             sweeping = value
         }
         .onAppear { sweeping = isIndeterminate }
         .accessibilityHidden(true)
+    }
+
+    private var progressGradient: LinearGradient {
+        LinearGradient(colors: [tint.opacity(BrowserAddressStyle.progressStartOpacity), tint],
+                       startPoint: .leading, endPoint: .trailing)
     }
 }
 
