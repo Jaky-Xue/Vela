@@ -70,6 +70,7 @@
 - [ ] 10 套配色、13 种背景及照片的可读性检查。关键控件从 xSmall 到 AX5 检查。
 - [ ] 降低透明度和减弱动态效果。VoiceOver 标签、状态和实际 44×44pt 触控面积。
 - [ ] 紧凑和常规窗口、横屏、分屏与台前调度。真机测试未完成时单独列出。
+- [x] 全局细节阶段通过 iPhone、iPad 和 IPA 构建。[运行 47090726688](https://github.com/Jaky-Xue/Vela/actions/runs/47090726688)
 
 ## 基线截图与目检
 
@@ -82,10 +83,22 @@
 | 工具栏反馈 | 基线 `browser-page*` | 原有按钮按压与其他控件不一致。 | [阶段 2.2](https://github.com/Jaky-Xue/Vela/actions/runs/47052204478) 三个作业通过。静止态对照为 iPhone `D18E9547-D01C-40AD-9F29-C78A4447F1BA.png`、iPad `FD91D0A2-E6CF-406D-A3CB-4EE2077D8C3E.png`。指针、键盘焦点与数字过渡需运行验证。 |
 | 主页 | `private-home` | 无痕标识清楚，空态与周围表面分隔较弱。照片背景、收藏与普通空主页需补图。 | [阶段 2.3](https://github.com/Jaky-Xue/Vela/actions/runs/47054580267) 三个作业通过。空态对照为 iPhone `6F8BA95C-A1FE-4DDB-9C05-3C1EA3BE05FE.png`、iPad `BEC03DB6-B75D-409D-913D-0D29D41ADD92.png`。照片和收藏密集状态仍缺附件。 |
 | 标签页 | `tabs-overview-light`、`tabs-overview-dark`、`tabs-overview-pad` | 当前项已有强调色描边。iPad 卡片比例随窗口明显变化，现有布局中的大片空白需要结合分屏看。 | [阶段 2.4](https://github.com/Jaky-Xue/Vela/actions/runs/47057054141) 三个作业通过。已检查 iPhone `678482E0-20BD-49D2-86DA-5F5FF186BC88.png` 与 iPad `73C8B034-4583-4490-B8B6-77EEDAFF1418.png`。无痕认证需实机复核。 |
-| 菜单 | `menu-phone-light`、`menu-phone-dark`、`menu-pad`、`theme-menu-large` | 大字号已切为两列，应保留。常规宽屏下页头与居中网格分离，深色默认底较黑。 | [阶段 2.5](https://github.com/Jaky-Xue/Vela/actions/runs/47060353893) 三个作业通过，已下载同名附件。排序触感需真机验证。 |
+| 菜单 | `menu-phone-light`、`menu-phone-dark`、`menu-pad`、`theme-menu-large` | 大字号已切为两列，应保留。常规宽屏下页头与居中网格分离，深色默认底较黑。 | [阶段 2.5](https://github.com/Jaky-Xue/Vela/actions/runs/47060353893) 三个作业通过。已查看 iPhone `262BE543-D13D-418B-AA07-2411BBBAA9E5.png`、iPad `9694CD0C-F24A-4409-AC87-45DDC83CC9C8.png`。 |
 | 设置 | `settings-root`、`settings-root-dark`、`theme-settings-large`、`settings-filters`、`settings-input`、`update-review` | 大字号已有纵向状态文字。常规字号的图标轮廓相似，栏目主要靠文字识别。过滤表单是可复用的持久标签参考。 | 阶段 1 已迁移设置入口行并恢复区分度测试。AX3 附件为 iPhone `1DA535D4-1CEF-42A9-A66C-521682F630E4.png`、iPad `4044146E-BA29-427C-946B-F2171661CEC8.png`。子页待处理。 |
 | 手势指南 | `welcome-phone-step-6` 至 `welcome-phone-step-8`、`welcome-landscape-step-8`、`welcome-pad-dark-step-8` | 已有横屏与 iPad 对照附件。截图不能反映动画顺序或手势手感。 | 待补 |
-| 其他列表、阅读、提示及 iPad 侧栏 | 现有 artifact 未提供独立截图 | 以代码检查点先定位。相关阶段补截图，避免用相似界面替代。 | 待补 |
+| 设置子页 | 旧附件只有 `settings-filters`、`settings-input` 与 `update-review` | 单选结构在不同子页不一致，部分表单只在空值时说明用途。 | [阶段 2.6](https://github.com/Jaky-Xue/Vela/actions/runs/47062867456) 三个作业通过。查看 iPhone WebDAV `C77C387C-0275-4AE0-907F-825C4393E6AD.png`、iPad 外观 `9FA48985-5637-4713-8D81-4B5E92988D29.png`。 |
+| 四个内容列表 | 现有 artifact 未提供独立截图 | 代码检查确认各行自行处理标题、次要文字与进度。 | [阶段 2.7](https://github.com/Jaky-Xue/Vela/actions/runs/47065631497) 三个作业通过。真实下载状态和长列表仍缺专门附件。 |
+| 网页工具与阅读模式 | 现有 artifact 未提供独立截图 | 常用工具在普通列表中，复制打断操作。 | [阶段 2.8](https://github.com/Jaky-Xue/Vela/actions/runs/47069613961) 三个作业通过。查看 iPhone `925FFEED-6F2E-4C98-9D25-935E1E5423D0.png`、iPad `8726B518-4E6A-444C-A15E-CE1F4C10203F.png`。阅读正文各底色与外观弹层仍缺专门附件。 |
+| 浏览提示 | 现有 artifact 未提供独立截图 | 权限说明重复来源，固定高度需验证大字号。 | [阶段 2.9](https://github.com/Jaky-Xue/Vela/actions/runs/47072852807) 三个作业通过。查看 iPhone `3AB3253D-529C-4BAB-A4AC-6D2A28C42B36.png`、iPad `7C933685-40CB-4F4C-8EA0-9CC8AFE2629E.png`。其他提示仍缺独立附件。 |
+| 小说与 iPad 专项 | 现有 artifact 未提供独立截图 | 书架与章节布局、侧栏指针和压缩状态需分别检查。 | [小说阶段](https://github.com/Jaky-Xue/Vela/actions/runs/47077713086) 与 [iPad 阶段](https://github.com/Jaky-Xue/Vela/actions/runs/47083954220) 三个作业均通过，两端共用截图已下载。书架、章节及 iPad 侧栏仍缺独立视觉证据。 |
+| 全局弹层和刷新指示器 | 无独立基线附件 | 动效分散，刷新材料不区分系统透明度设置。 | 已统一现有弹层圆角和动效，刷新视觉通过现有 iPhone 与 iPad 回归测试。实际刷新指示器、极端字号与材质效果需真机检查。 |
+
+## 未解决与范围决策
+
+- 尚未完成每屏在全部配色、全部背景、AX5 及宽窄窗的截图矩阵。现有附件覆盖代表性页面与主题，不能作为全量验收。
+- 地址栏与编辑卡片、网页与当前标签卡片仍使用原有层级过渡，共享几何和实际键盘同步未落地。主页收藏逐项错峰、系统长按预览未实现，现有拖动与长按共用识别路径。
+- 基线没有标签卡片侧滑关闭、书签栏拖动排序、正文实时进度。对应交互未增加。下载保留已有进度与大小，未新增速度估算或剩余量采集。
+- 部分菜单状态使用同一强调色并辅以朗读。菜单页头使用已有标题和通用站点图标，未新增站点图标请求。设置子页仍有未迁移的单选式控件，证书页、历史吸顶、小说正文排版与全局弹层宽度策略需要再迭代。
 
 ## 需真机确认
 
