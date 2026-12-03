@@ -22,6 +22,8 @@
 
 阶段 2.1 范围为静止地址、连接图标、加载线与编辑态触控目标，以及建议行的匹配、按压和进入动效。沿用既有分组、键盘预算与焦点交接。
 
+阶段 2.2 范围为工具栏按压、禁用、数字徽标、指针与键盘焦点。工具栏手势动作及阈值保持基线。
+
 | 屏幕 | 代码检查点 | 问题与拟处理方式 |
 | --- | --- | --- |
 | 共享表面、行与空态 | `Vela/UI/BrowserSurfaces.swift:19`、`Vela/UI/BrowserComponents.swift:19`、`Vela/UI/Theme.swift:455` | 卡片、操作行和空态各自指定字号和间距。统一 Dynamic Type 文本级别和圆角，给暗色边缘用轻描边，核对降低透明度时的实色回退。 |
@@ -56,7 +58,7 @@
 | 界面 | 之前的截图 | 目检结论 | 之后 |
 | --- | --- | --- | --- |
 | 共享材质 | `theme-default-dark-glass`、`theme-amber-light-glass`、`theme-jade-dark-glass` | 三套颜色已经可辨。默认深色背景接近纯黑，卡片与工具栏之间的层次不一致。 | [阶段 1](https://github.com/Jaky-Xue/Vela/actions/runs/47047464760) 三个作业通过。两端各 63 张附件，新增 `theme-slate-*`、`theme-iris-*`。iPhone 的 iris 不透明样本为 `BA4F17C9-77D7-4183-BED5-B889AD0C4093.png`。 |
-| 地址栏和底部工具栏 | `browser-page`、`browser-page-dark` | 在彩色页尾的静止态可见。附件未覆盖输入建议、加载进度或拖动过程。 | 待补 |
+| 地址栏和底部工具栏 | `browser-page`、`browser-page-dark` | 在彩色页尾的静止态可见。附件未覆盖输入建议、加载进度或拖动过程。 | [阶段 2.1](https://github.com/Jaky-Xue/Vela/actions/runs/47049689105) 三个作业通过。继续用 `browser-page*` 和 `theme-*` 对照，后者新增切换标签页建议行。共享几何与实际键盘同步仍需验证。 |
 | 主页 | `private-home` | 无痕标识清楚，空态与周围表面分隔较弱。照片背景、收藏与普通空主页需补图。 | 待补 |
 | 标签页 | `tabs-overview-light`、`tabs-overview-dark`、`tabs-overview-pad` | 当前项已有强调色描边。iPad 卡片比例随窗口明显变化，现有布局中的大片空白需要结合分屏看。 | 待补 |
 | 菜单 | `menu-phone-light`、`menu-phone-dark`、`menu-pad`、`theme-menu-large` | 大字号已切为两列，应保留。常规宽屏下页头与居中网格分离，深色默认底较黑。 | 待补 |
@@ -67,5 +69,6 @@
 ## 需真机确认
 
 - 浏览器工具栏、标签卡片与菜单拖动的阻尼和触感强度。
+- 工具栏密集布局仍使用 34pt 水平槽，以免多按钮挤掉窄屏地址栏。垂直触控目标已提高至 44pt，横向触控面积仍待解决。
 - Liquid Glass 在真实网页、自定义照片和高亮背景上的折射、对比度及滑动表现。
 - VoiceOver 实际朗读顺序、硬件键盘焦点和 iPad 指针手感。

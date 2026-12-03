@@ -5,6 +5,8 @@
 //  The command bar, floating tools, tab controls and stable palette foreground.
 //  The state they read lives in `ShellState`; these are the views that
 //  draw it.
+//  Stable chrome slots keep disabled actions and changing tab counts from
+//  moving the address field.
 //
 import SwiftUI
 import UIKit
@@ -350,8 +352,11 @@ extension BrowserShellView {
     ) -> some View {
         Button(action: action) {
             HamburgerGlyph()
+                .frame(width: BrowserControlSize.chromeSlot, height: BrowserControlSize.touchTarget)
+                .contentShape(Rectangle())
         }
         .buttonStyle(ChromeButtonStyle())
+        .hoverEffect(.highlight)
         .foregroundStyle(foreground ?? barForeground)
         .accessibilityLabel(label)
     }
@@ -367,15 +372,17 @@ extension BrowserShellView {
         let ink = foreground ?? barForeground
         return Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .frame(width: 34, height: 34)
+                .symbolRenderingMode(.monochrome)
+                .font(.system(size: BrowserControlSize.toolbarSymbol, weight: .medium))
+                .frame(width: BrowserControlSize.chromeSlot, height: BrowserControlSize.touchTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(ChromeButtonStyle())
         .foregroundStyle(
-            isEnabled ? ink : ink.opacity(0.35)
+            isEnabled ? ink : ink.opacity(BrowserFeedbackStyle.disabledInk)
         )
         .disabled(!isEnabled)
+        .hoverEffect(.highlight)
         .accessibilityLabel(label ?? (symbol == "chevron.left" ? "后退" : "菜单"))
     }
 
@@ -420,24 +427,31 @@ extension BrowserShellView {
     }
 
     func tabsButton(ink: Color) -> some View {
-        Button {
+        let isPrivate = env.currentPrivacyMode == .private
+        let badgeInk = isPrivate ? BrowserFeedbackStyle.privateBadge : ink
+        return Button {
             presentTabsOverview()
         } label: {
             ZStack {
-                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                    .strokeBorder(ink, lineWidth: 1.6)
-                    .frame(width: 21, height: 21)
+                RoundedRectangle(cornerRadius: BrowserControlSize.tabBadgeRadius, style: .continuous)
+                    .strokeBorder(badgeInk, lineWidth: BrowserControlSize.tabBadgeStroke)
+                    .frame(width: BrowserControlSize.tabBadge, height: BrowserControlSize.tabBadge)
 
                 Text("\(min(tabCountForActiveMode, 99))")
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .font(BrowserTypography.caption.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(ink)
-                    .offset(y: 0.5)
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                    .frame(width: BrowserControlSize.tabBadge, height: BrowserControlSize.tabBadge)
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+                    .animation(BrowserMotion.hint(reduceMotion), value: tabCountForActiveMode)
             }
-            .frame(width: 34, height: 34)
+            .frame(width: BrowserControlSize.chromeSlot, height: BrowserControlSize.touchTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(ChromeButtonStyle())
+        .hoverEffect(.highlight)
         .accessibilityLabel("标签页，\(tabCountForActiveMode) 个")
     }
 

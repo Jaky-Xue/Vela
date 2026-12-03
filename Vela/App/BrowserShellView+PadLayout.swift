@@ -289,15 +289,16 @@ extension BrowserShellView {
     }
 
     /// The width one of the iPad bar's fixed clusters takes: four points of
-    /// padding either side, a 34-point button per control, and two points
-    /// between them. Every control in both clusters is drawn at 34 points, so
+    /// padding either side, one compact horizontal slot per control, and two
+    /// points between them. The slots match the buttons below, so
     /// the number is exact rather than an estimate.
     static func padClusterWidth(controlCount: Int) -> CGFloat {
         let count = max(controlCount, 1)
         // A lone control is drawn in a circle as wide as the bar, so the
         // cluster's measured width has that floor too — otherwise the field's
         // share is overstated and the row runs past the window's edge.
-        return max(8 + CGFloat(count) * 34 + CGFloat(count - 1) * 2, BrowserChrome.barHeight)
+        return max(BrowserSpacing.inline + CGFloat(count) * BrowserControlSize.chromeSlot
+                   + CGFloat(count - 1) * BrowserSpacing.hairline, BrowserChrome.barHeight)
     }
 
     @ViewBuilder

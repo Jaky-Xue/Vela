@@ -449,6 +449,10 @@ enum BrowserControlSize {
     static let selectedStroke: CGFloat = 2
     static let stroke: CGFloat = 1
     static let hairline: CGFloat = 0.5
+    static let chromeSlot: CGFloat = 34
+    static let tabBadge: CGFloat = 21
+    static let tabBadgeStroke: CGFloat = 1.6
+    static let tabBadgeRadius: CGFloat = 6.5
 }
 
 /// Subtle emphasis uses the same values on every shared component.
@@ -459,6 +463,10 @@ enum BrowserFeedbackStyle {
     static let placeholderRest = 0.55
     static let placeholderPulse = 0.90
     static let toastDuration: Duration = .seconds(2)
+    static let pressedScale: CGFloat = 0.94
+    static let pressedOpacity = 0.85
+    static let disabledInk = 0.35
+    static let privateBadge = Color(velaHex: 0xA78BFA)
 }
 
 /// Address chrome uses restrained ink for secondary URL parts and separate
