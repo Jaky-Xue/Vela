@@ -13,6 +13,8 @@
 import SwiftUI
 
 struct BookmarksBarView: View {
+    // The bookmark strip shares the page inset, so visual ink and hover can
+    // change independently of its reserved height.
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -134,6 +136,7 @@ struct BookmarksBarView: View {
                 .bookmarkGlassModule()
         }
         .buttonStyle(BookmarkGlassButtonStyle())
+        .hoverEffect(.highlight)
         .accessibilityLabel(label)
     }
 
@@ -145,7 +148,7 @@ struct BookmarksBarView: View {
             HStack(spacing: 5) {
                 SiteIconView(host: node.displayHost, size: 14)
                 Text(node.title.isEmpty ? node.displayHost : node.title)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(BrowserTypography.caption.weight(.medium))
                     .foregroundStyle(palette.primaryText)
                     .lineLimit(1)
             }
@@ -155,6 +158,7 @@ struct BookmarksBarView: View {
             .bookmarkGlassModule()
         }
         .buttonStyle(BookmarkGlassButtonStyle())
+        .hoverEffect(.highlight)
         .contextMenu {
             Button("编辑书签", systemImage: "pencil") {
                 editingNode = node

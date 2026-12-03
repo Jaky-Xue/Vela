@@ -21,6 +21,7 @@
 import SwiftUI
 
 struct BrowserSidebarView: View {
+    // Keep a common pointer response and let row text follow Dynamic Type.
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -154,7 +155,8 @@ struct BrowserSidebarView: View {
                 .background(selected ? palette.accent : Color.clear, in: Capsule())
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(JellyPressButtonStyle())
+        .hoverEffect(.highlight)
         .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
     }
@@ -285,25 +287,27 @@ struct BrowserSidebarView: View {
                         // shape, its selected-row tint and its close button
                         // and nothing that names the page.
                         Text("无痕标签页")
-                            .font(.system(size: 13, weight: isActive ? .semibold : .regular))
+                            .font(BrowserTypography.footnote.weight(isActive ? .semibold : .regular))
                             .foregroundStyle(palette.primaryText)
                             .lineLimit(1)
                     } else {
                         Text(tabTitle(tab))
-                            .font(.system(size: 13, weight: isActive ? .semibold : .regular))
+                            .font(BrowserTypography.footnote.weight(isActive ? .semibold : .regular))
                             .foregroundStyle(palette.primaryText)
                             .lineLimit(1)
                     }
 
                     Spacer(minLength: 0)
                 }
-                .padding(.leading, 9)
-                .padding(.trailing, 4)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, BrowserSpacing.compact)
+                .padding(.trailing, BrowserSpacing.hairline)
+                .padding(.vertical, BrowserSpacing.inline)
+                .frame(maxWidth: .infinity, minHeight: BrowserControlSize.touchTarget, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(SidebarRowButtonStyle())
+            .hoverEffect(.highlight)
+            .accessibilityAddTraits(isActive ? .isSelected : [])
 
             Button {
                 env.tabManager.closeTab(id: tab.id)
@@ -311,17 +315,18 @@ struct BrowserSidebarView: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(palette.secondaryText)
-                    .frame(width: 22, height: 22)
+                    .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(JellyPressButtonStyle())
+            .hoverEffect(.highlight)
             .accessibilityLabel("关闭标签页")
             .opacity(isActive ? 0.9 : 0.45)
         }
         .padding(.trailing, 5)
         .background(
-            isActive ? palette.accent.opacity(0.13) : Color.clear,
-            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+            isActive ? palette.rowHighlight : Color.clear,
+            in: RoundedRectangle(cornerRadius: BrowserRadius.chip, style: .continuous)
         )
         .overlay(alignment: .leading) {
             if isActive {
