@@ -17,11 +17,14 @@
 //  as well as around it.
 //
 
+//  Reader chrome uses the shared motion curve so the text stays the visual anchor.
+
 import SwiftUI
 import UIKit
 import WebKit
 
 struct NovelReaderView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
     @Environment(\.colorScheme) private var colorScheme
@@ -143,7 +146,7 @@ struct NovelReaderView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.easeInOut(duration: 0.22), value: chromeVisible)
+        .animation(BrowserMotion.chrome(reduceMotion), value: chromeVisible)
         .task { await prepare() }
         .onDisappear {
             saveNow()
@@ -506,7 +509,7 @@ struct NovelReaderView: View {
             // The controls start hidden; a failure is the one moment the
             // reader must show the way out and the chapter bar without being
             // asked for.
-            withAnimation(.easeInOut(duration: 0.2)) { chromeVisible = true }
+            withAnimation(BrowserMotion.chrome(reduceMotion)) { chromeVisible = true }
             return
         }
 
@@ -593,7 +596,7 @@ struct NovelReaderView: View {
     /// middle of the chapter, so taps meant for text selection elsewhere do
     /// not move the chrome.
     private func toggleChrome() {
-        withAnimation(.easeInOut(duration: 0.22)) {
+        withAnimation(BrowserMotion.chrome(reduceMotion)) {
             chromeVisible.toggle()
         }
     }

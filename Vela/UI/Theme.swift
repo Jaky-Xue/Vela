@@ -506,6 +506,17 @@ enum BrowserSiteIconStyle {
 
 /// Reading controls preview the same four surface choices as the article.
 enum BrowserReaderStyle {
+    static let bookWidth: CGFloat = 46
+    static let bookHeight: CGFloat = 62
+
+    static func coverColors(hue: Double) -> [Color] {
+        [
+            Color(hue: hue, saturation: 0.57, brightness: 0.52),
+            Color(hue: (hue + 0.10).truncatingRemainder(dividingBy: 1),
+                  saturation: 0.62, brightness: 0.38)
+        ]
+    }
+
     static func background(for theme: ReaderStyle.Theme) -> Color {
         switch theme {
         case .auto: return Color(uiColor: .systemBackground)

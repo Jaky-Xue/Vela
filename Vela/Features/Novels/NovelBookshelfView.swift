@@ -8,6 +8,7 @@
 //  A book joins the shelf the first time a chapter is read — there is no
 //  separate "add" flow to forget, and the shelf is therefore always a history
 //  of what the user actually read rather than a list they have to maintain.
+//  A stable cover hue and readable progress distinguish books in the shelf.
 //
 
 import Foundation
@@ -106,12 +107,12 @@ struct NovelBookshelfView: View {
     }
 
     private func bookRow(_ book: NovelBook) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: BrowserSpacing.row) {
             cover(for: book)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(book.title.isEmpty ? "未命名" : book.title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(BrowserTypography.callout.weight(.semibold))
                     .foregroundStyle(palette.primaryText)
                     .lineLimit(1)
 
@@ -138,7 +139,7 @@ struct NovelBookshelfView: View {
                     .frame(height: 3)
 
                     Text("\(Int((book.progress * 100).rounded()))%")
-                        .font(.system(size: 9, weight: .medium))
+                        .font(BrowserTypography.caption.weight(.medium))
                         .foregroundStyle(palette.secondaryText)
                         .monospacedDigit()
                 }
@@ -152,7 +153,7 @@ struct NovelBookshelfView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(palette.secondaryText.opacity(0.6))
                 Text(Self.relativeDate(book.lastReadAt))
-                    .font(.system(size: 9))
+                    .font(BrowserTypography.caption)
                     .foregroundStyle(palette.secondaryText)
                     .lineLimit(1)
             }
@@ -165,7 +166,7 @@ struct NovelBookshelfView: View {
         let colors = coverColors(for: book)
         let initial = book.title.trimmingCharacters(in: .whitespacesAndNewlines).first.map(String.init) ?? "书"
         return ZStack {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: BrowserRadius.chip, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: colors,
@@ -174,31 +175,23 @@ struct NovelBookshelfView: View {
                     )
                 )
             Text(initial)
-                .font(.system(size: 22, weight: .semibold, design: .serif))
-                .foregroundStyle(.white.opacity(0.94))
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
+                .font(BrowserTypography.title.weight(.semibold))
+                .foregroundStyle(.white)
+            RoundedRectangle(cornerRadius: BrowserRadius.chip, style: .continuous)
+                .strokeBorder(.white.opacity(0.18), lineWidth: BrowserControlSize.hairline)
         }
-        .frame(width: 46, height: 62)
-        .shadow(color: .black.opacity(0.12), radius: 6, y: 3)
+        .frame(width: BrowserReaderStyle.bookWidth, height: BrowserReaderStyle.bookHeight)
+        .accessibilityHidden(true)
     }
 
     /// A deterministic cover colour: the same book keeps the same colour on
     /// every launch of the session, without storing one.
     private func coverColors(for book: NovelBook) -> [Color] {
-        var hasher = Hasher()
-        hasher.combine(book.title)
-        hasher.combine(book.author)
-        let value = UInt(bitPattern: hasher.finalize())
-        let hue = Double(value % 360) / 360
-        return [
-            Color(hue: hue, saturation: 0.52, brightness: 0.80),
-            Color(
-                hue: (hue + 0.10).truncatingRemainder(dividingBy: 1),
-                saturation: 0.58,
-                brightness: 0.58
-            )
-        ]
+        let identity = book.title + "\n" + book.author
+        let value = identity.utf8.reduce(UInt64(0)) { hash, byte in
+            hash &* 31 &+ UInt64(byte)
+        }
+        return BrowserReaderStyle.coverColors(hue: Double(value % 360) / 360)
     }
 
     private static let dateFormatter: RelativeDateTimeFormatter = {
