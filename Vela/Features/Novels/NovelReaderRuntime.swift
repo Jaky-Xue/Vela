@@ -18,6 +18,9 @@ import Foundation
 final class NovelReaderRuntime {
     let chapterLoader = NovelChapterLoader()
     let tocLoader = NovelTOCLoader()
+    /// A separate loader keeps next-chapter prefetch from cancelling a chapter
+    /// the reader has already asked to open.
+    let adjacentChapterLoader = NovelChapterLoader()
 
     /// Weak on purpose. The session and the environment own the shelf; the
     /// reader only borrows it. Once both release it, the in-memory database
@@ -35,6 +38,7 @@ final class NovelReaderRuntime {
     func cancel() {
         chapterLoader.cancel()
         tocLoader.cancel()
+        adjacentChapterLoader.cancel()
         library = nil
     }
 }

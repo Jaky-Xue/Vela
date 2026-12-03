@@ -2,7 +2,8 @@
 //  NovelTOCLoader.swift
 //  Vela
 //
-//  Loads a table-of-contents page off-screen and extracts its chapter list.
+//  Loads a table-of-contents page off-screen and waits for its chapter list to
+//  stop growing before publishing it.
 //
 //  Kept separate from `NovelChapterLoader` because the two parse different
 //  documents and a TOC load should never interfere with the chapter the reader
@@ -116,19 +117,30 @@ final class NovelTOCLoader: NSObject, WKNavigationDelegate {
         guard webView === self.webView else { return }
         pollingTask?.cancel()
         pollingTask = Task { @MainActor [weak self] in
-            // A catalog on a hash-routed site is usually built from an API
-            // response after the shell loads. Poll, and give the list time to
-            // populate, rather than reading an empty `#app` once.
-            let delays: [UInt64] = [1_000_000_000, 2_000_000_000, 3_000_000_000]
+            guard let self else { return }
+            // Static catalogs are usually complete at didFinish. Keep polling
+            // briefly, though, because hash-routed sites append volume after
+            // volume; publishing the first non-empty paint was what truncated
+            // long books.
+            var best = await NovelModeService.extractTOC(from: webView) ?? []
+            var stablePolls = 0
+            let delays: [UInt64] = [
+                400_000_000, 600_000_000, 900_000_000,
+                1_300_000_000, 1_800_000_000
+            ]
             for delay in delays {
                 try? await Task.sleep(nanoseconds: delay)
                 guard !Task.isCancelled else { return }
-                if let entries = await NovelModeService.extractTOC(from: webView), !entries.isEmpty {
-                    self?.finish(entries)
+                let entries = await NovelModeService.extractTOC(from: webView) ?? []
+                let merged = NovelModeService.mergeTOC(best, with: entries)
+                stablePolls = merged.count == best.count ? stablePolls + 1 : 0
+                best = merged
+                if best.count >= 3, stablePolls >= 2 {
+                    self.finish(best)
                     return
                 }
             }
-            self?.finish(nil)
+            self.finish(best.isEmpty ? nil : best)
         }
     }
 

@@ -439,6 +439,7 @@ struct NovelReaderView: View {
         }
 
         await loadTOCIfNeeded()
+        scheduleAdjacentPrefetch()
     }
 
     /// Loads the cached TOC, or fetches it from the book's TOC page once.
@@ -447,7 +448,10 @@ struct NovelReaderView: View {
         if force {
             tocEntries = library.tocEntries(bookId: currentBook.id)
         }
-        guard tocEntries.isEmpty, !isLoadingTOC else { return }
+        // Opening the catalog asks for a refresh even when an older cached
+        // list exists. The sheet can show that list immediately while a more
+        // complete result replaces it.
+        guard force || tocEntries.isEmpty, !isLoadingTOC else { return }
 
         // A catalog link is not always on the chapter page: on script-driven
         // sites it is a `javascript:` call with no URL to read. The chapter
@@ -477,8 +481,11 @@ struct NovelReaderView: View {
         }
 
         if let entries = result, !entries.isEmpty {
-            tocEntries = entries
-            library.saveTOC(bookId: currentBook.id, entries: entries)
+            let merged = NovelModeService.mergeTOC(tocEntries, with: entries)
+            if merged != tocEntries {
+                tocEntries = merged
+                library.saveTOC(bookId: currentBook.id, entries: merged)
+            }
         }
     }
 
@@ -531,6 +538,7 @@ struct NovelReaderView: View {
         currentBook.currentChapterTitle = stored.title
         currentBook.chapterIndex = stored.index
         saveNow()
+        scheduleAdjacentPrefetch()
     }
 
     // MARK: - Navigation
@@ -572,6 +580,7 @@ struct NovelReaderView: View {
     private func goNext() {
         guard isSessionCurrent else { return }
         guard !isLoading, let target = neighborTarget(offset: 1) else { return }
+        runtime.adjacentChapterLoader.cancel()
         saveNow()
         Task { @MainActor in
             await load(url: target.url, index: target.index)
@@ -581,9 +590,34 @@ struct NovelReaderView: View {
     private func goPrevious() {
         guard isSessionCurrent else { return }
         guard !isLoading, let target = neighborTarget(offset: -1) else { return }
+        runtime.adjacentChapterLoader.cancel()
         saveNow()
         Task { @MainActor in
             await load(url: target.url, index: target.index)
+        }
+    }
+
+    /// Cache the next chapter after the current one is safely on screen. It
+    /// does not move the reading position; it only makes the next tap find the
+    /// already-extracted chapter in the existing cache.
+    private func scheduleAdjacentPrefetch() {
+        guard isSessionCurrent, let library,
+              let current = chapter,
+              let target = neighborTarget(offset: 1),
+              library.chapter(bookId: currentBook.id, url: target.url) == nil else { return }
+        let expectedChapterURL = current.url
+        let bookId = currentBook.id
+        let dataStore = loaderDataStore
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            guard let extraction = await self.runtime.adjacentChapterLoader.load(
+                urlString: target.url,
+                dataStore: dataStore
+            ) else { return }
+            guard self.isSessionCurrent,
+                  self.chapter?.url == expectedChapterURL,
+                  self.currentBook.id == bookId else { return }
+            library.store(extraction, bookId: bookId, index: target.index)
         }
     }
 

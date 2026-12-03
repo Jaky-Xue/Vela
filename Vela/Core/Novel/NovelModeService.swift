@@ -103,6 +103,19 @@ enum NovelModeService {
         return entries.isEmpty ? nil : entries
     }
 
+    /// Keeps the longest catalog seen while a dynamic page is still filling.
+    /// A later partial paint must not replace a complete list that was already
+    /// available.
+    static func mergeTOC(
+        _ existing: [NovelTOCEntry],
+        with candidate: [NovelTOCEntry]
+    ) -> [NovelTOCEntry] {
+        guard !candidate.isEmpty else { return existing }
+        if candidate.count >= existing.count { return candidate }
+        var seen = Set(candidate.map(\.url))
+        return candidate + existing.filter { seen.insert($0.url).inserted }
+    }
+
     /// A cheap pre-check so 小说模式 on an obviously non-novel page fails
     /// instantly rather than after a script round-trip.
     ///
@@ -460,10 +473,10 @@ enum NovelModeService {
 
     /// The table-of-contents extractor.
     ///
-    /// A TOC page is a list of chapter links, often in a container whose class
-    /// mentions "list", "catalog" or "chapter". The script scores those
-    /// containers by the number of chapter-shaped anchors they hold, then falls
-    /// back to the whole document when no container is marked up usefully.
+    /// A TOC page is a list of chapter links, often split across volume
+    /// containers. The script combines every marked container and the
+    /// chapter-shaped links elsewhere in the document, including script-driven
+    /// links whose address lives in a data attribute or onclick handler.
     static let tocExtractionScript = """
     (function () {
       function textOf(element) {
@@ -482,6 +495,18 @@ enum NovelModeService {
         }
       }
 
+      function routeOf(anchor) {
+        var href = absolute(anchor.getAttribute('href'));
+        if (href) { return href; }
+        href = absolute(anchor.getAttribute('data-href') ||
+                       anchor.getAttribute('data-url') ||
+                       anchor.getAttribute('data-target') || '');
+        if (href) { return href; }
+        var onclick = anchor.getAttribute('onclick') || '';
+        var quoted = onclick.match(/['"]([^'"]*(?:#\/|\/book\/|\/chapter\/|\.html?)[^'"]*)['"]/);
+        return quoted ? absolute(quoted[1]) : '';
+      }
+
       function isNavigation(label) {
         return /^(上一[章页节節]|下一[章页节節]|上章|下章|目录|目錄|首页|首頁|书架|書架|加入书架|登录|登錄|注册|推薦|推荐|返回|目录页)/.test(label);
       }
@@ -493,20 +518,38 @@ enum NovelModeService {
         return false;
       }
 
+      function looksLikeEntry(title, href) {
+        if (looksLikeChapter(title)) { return true; }
+        return /(?:chapter|read|book|content|catalog)(?:[^0-9]{0,12})[0-9]+/i.test(href) ||
+               /(?:[\/_-])[0-9]{1,7}(?:[_-][0-9]{1,3})?(?:\.html?)?(?:[?#]|$)/i.test(href);
+      }
+
+      function mergeEntries(target, seen, entries) {
+        for (var i = 0; i < entries.length; i++) {
+          var entry = entries[i];
+          if (!seen[entry.url]) {
+            seen[entry.url] = true;
+            target.push(entry);
+          }
+        }
+      }
+
       function collect(container, requireChapterShape) {
         var entries = [];
         var seen = Object.create(null);
         var anchors = container.querySelectorAll('a');
         for (var i = 0; i < anchors.length; i++) {
           var anchor = anchors[i];
-          var title = textOf(anchor);
+          var title = textOf(anchor) ||
+                      String(anchor.getAttribute('title') || anchor.getAttribute('aria-label') || '').trim() ||
+                      String((anchor.querySelector('img') || {}).alt || '').trim();
           if (!title || title.length > 80) { continue; }
           var label = title.replace(/\\s+/g, '');
           if (isNavigation(label)) { continue; }
-          if (requireChapterShape && !looksLikeChapter(title)) { continue; }
-          var href = absolute(anchor.getAttribute('href'));
+          var href = routeOf(anchor);
           if (!href || seen[href]) { continue; }
           if (href === String(location.href)) { continue; }
+          if (requireChapterShape && !looksLikeEntry(title, href)) { continue; }
           seen[href] = true;
           entries.push({ title: title, url: href });
         }
@@ -517,23 +560,27 @@ enum NovelModeService {
         '#list', '#chapterlist', '#chapter-list', '#chapterList', '#dirlist',
         '.listmain', '.chapter-list', '.chapterlist', '.chapterList',
         '.catalog', '.catalog-list', '.book_list', '.booklist', '.book-list',
-        '.volume-wrap', '.dirlist', '.directory', '.read-list', '.list',
+        '.volume-wrap', '.volume', '.dirlist', '.directory', '.read-list', '.list',
+        '.listmain li', '.catalog li', '.chapter-list li',
         '[class*="catalog"]', '[class*="chapter-list"]', '[class*="chapterlist"]'
       ];
 
-      var best = [];
+      var marked = [];
+      var seen = Object.create(null);
       for (var s = 0; s < selectors.length; s++) {
         var containers = document.querySelectorAll(selectors[s]);
         for (var c = 0; c < containers.length; c++) {
           var entries = collect(containers[c], false);
-          if (entries.length > best.length) { best = entries; }
+          mergeEntries(marked, seen, entries);
         }
       }
 
-      if (best.length < 3) {
-        var fallback = collect(document.body || document.documentElement, true);
-        if (fallback.length > best.length) { best = fallback; }
-      }
+      // The whole-document pass catches catalogues split into several sibling
+      // lists that do not sit inside one marked parent. Marked entries follow
+      // so non-standard chapter titles from a known catalog are retained.
+      var fallback = collect(document.body || document.documentElement, true);
+      var best = fallback.slice();
+      mergeEntries(best, seen, marked);
 
       return JSON.stringify({ entries: best.slice(0, 5000) });
     })();

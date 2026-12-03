@@ -2,7 +2,8 @@
 //  NovelChapterLoader.swift
 //  Vela
 //
-//  Loads a chapter URL off-screen, for the next-chapter and resume paths.
+//  Loads a chapter URL off-screen. Static chapters extract immediately while
+//  script-built chapters poll for their content.
 //
 //  The browser tab's own web view cannot be used for this: navigating it would
 //  move the page behind the reader and overwrite the tab's history. An
@@ -132,19 +133,28 @@ final class NovelChapterLoader: NSObject, WKNavigationDelegate {
         let url = webView.url?.absoluteString ?? targetUrl
         pollingTask?.cancel()
         pollingTask = Task { @MainActor [weak self] in
-            // Hash-routed sites paint the chapter after didFinish — and some
-            // paint it behind two or three network round-trips. Poll for the
-            // extraction instead of trusting a single delay.
-            let delays: [UInt64] = [1_000_000_000, 1_500_000_000, 2_000_000_000, 2_500_000_000]
+            guard let self else { return }
+            // A normal chapter is complete at didFinish. Parsing it here avoids
+            // the previous unconditional one-second delay.
+            if let extraction = await NovelModeService.extract(from: webView, url: url) {
+                self.finish(extraction)
+                return
+            }
+            // Hash-routed sites paint the chapter after didFinish. Short early
+            // polls make the common slow case noticeably faster.
+            let delays: [UInt64] = [
+                250_000_000, 400_000_000, 700_000_000,
+                1_000_000_000, 1_500_000_000, 2_000_000_000
+            ]
             for delay in delays {
                 try? await Task.sleep(nanoseconds: delay)
                 guard !Task.isCancelled else { return }
                 if let extraction = await NovelModeService.extract(from: webView, url: url) {
-                    self?.finish(extraction)
+                    self.finish(extraction)
                     return
                 }
             }
-            self?.finish(nil)
+            self.finish(nil)
         }
     }
 

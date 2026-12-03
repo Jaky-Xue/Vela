@@ -51,6 +51,24 @@ final class NovelPrivacyTests: XCTestCase {
         XCTAssertTrue(regular.tocEntries(bookId: "book").isEmpty)
     }
 
+    func testTOCMergeKeepsTheMostCompleteDynamicResult() {
+        let first = NovelTOCEntry(title: "第一章", url: "https://novel.example/1")
+        let second = NovelTOCEntry(title: "第二章", url: "https://novel.example/2")
+        let third = NovelTOCEntry(title: "第三章", url: "https://novel.example/3")
+
+        XCTAssertEqual(NovelModeService.mergeTOC([first], with: [first, second]),
+                       [first, second])
+        XCTAssertEqual(NovelModeService.mergeTOC([first, second, third], with: [first]),
+                       [first, second, third])
+    }
+
+    func testTOCExtractorAcceptsScriptDrivenChapterLinks() {
+        let script = NovelModeService.tocExtractionScript
+        XCTAssertTrue(script.contains("data-href"))
+        XCTAssertTrue(script.contains("onclick"))
+        XCTAssertTrue(script.contains("mergeEntries"))
+    }
+
     // MARK: - Fixtures
 
     private func extraction(chapter: Int) -> NovelExtraction {
