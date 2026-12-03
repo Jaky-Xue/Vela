@@ -198,6 +198,11 @@ struct NovelReaderView: View {
                         await load(url: entry.url, index: index)
                     }
                 },
+                onRefresh: {
+                    Task { @MainActor in
+                        await loadTOCIfNeeded(force: true)
+                    }
+                },
                 onClose: { showTOC = false }
             )
             .environment(env)
@@ -447,6 +452,9 @@ struct NovelReaderView: View {
         // several seconds on a script-driven site.
         scheduleAdjacentPrefetch()
         await loadTOCIfNeeded()
+        // A catalog names the next chapter more reliably than a route guess.
+        // If it changed the target, warm that one instead.
+        scheduleAdjacentPrefetch()
     }
 
     /// Loads the cached TOC, or fetches it from the book's TOC page once.

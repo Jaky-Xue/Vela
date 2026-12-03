@@ -20,6 +20,10 @@ struct NovelTOCSheet: View {
     var currentUrl: String
     @Binding var isLoading: Bool
     var onSelect: (NovelTOCEntry) -> Void
+    /// Asks the reader to read the catalog page again. A catalog assembled by
+    /// a script can arrive incomplete on a slow connection; this is the direct
+    /// way to ask for a fresh list without leaving the sheet.
+    var onRefresh: () -> Void = {}
     var onClose: () -> Void
 
     var body: some View {
@@ -69,6 +73,15 @@ struct NovelTOCSheet: View {
             .navigationTitle("目录")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        onRefresh()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .disabled(isLoading)
+                    .accessibilityLabel("刷新目录")
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") {
                         onClose()

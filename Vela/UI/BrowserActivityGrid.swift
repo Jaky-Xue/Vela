@@ -111,6 +111,13 @@ struct BrowserActivityGrid: View {
                         RoundedRectangle(cornerRadius: radius, style: .continuous)
                             .fill(color(level(count)))
                             .frame(width: cellSide, height: cellSide)
+                            .overlay {
+                                if week == columnCount - 1 && day == Self.rows - 1 {
+                                    RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
+                                        .strokeBorder(blue.opacity(0.9), lineWidth: 1.5)
+                                        .padding(-2.5)
+                                }
+                            }
                             // Active days are the stars: they arrive one after
                             // another out of the dark, then keep a slow
                             // individual shimmer. Empty days are the field and
@@ -119,13 +126,6 @@ struct BrowserActivityGrid: View {
                             .scaleEffect(count > 0 && !revealed && !reduceMotion ? 0.55 : 1)
                             .animation(BrowserMotion.activityReveal(!animates, phase: phase), value: revealed)
                             .animation(BrowserMotion.activityPulse(!animates, phase: phase), value: glowing)
-                            .overlay {
-                                if week == columnCount - 1 && day == Self.rows - 1 {
-                                    RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
-                                        .strokeBorder(blue.opacity(0.9), lineWidth: 1.5)
-                                        .padding(-2.5)
-                                }
-                            }
                             .accessibilityLabel("\(date.formatted(date: .abbreviated, time: .omitted))，活跃 \(count) 次")
                     }
                 }

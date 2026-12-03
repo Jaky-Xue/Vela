@@ -351,7 +351,29 @@ struct BookmarksBarView: View {
     private func endDragging() {
         guard let id = draggingId else { return }
         if let parent = parentIds[id], let order = dragOrder {
-            let ids = order.filter { parentIds[$0] == parent }
+            // The shelf draws only bookmarks, but the folder can also hold
+            // folders. Rewrite the parent's whole child list: the visible
+            // bookmarks take their new order and every folder keeps the slot
+            // it had, so no two siblings end up on the same position.
+            let full = env.bookmarks.children(of: parent)
+            let leafIds = Set(full.filter { $0.node.url != nil }.map(\.node.id))
+            var remaining = order.filter { parentIds[$0] == parent && leafIds.contains($0) }
+            // A bookmark that appeared while the drag was in flight is not in
+            // the drag order yet; it keeps its place at the end.
+            let newLeaves = full
+                .filter { $0.node.url != nil && !remaining.contains($0.node.id) }
+                .map(\.node.id)
+            remaining.append(contentsOf: newLeaves)
+            var ids: [String] = []
+            for item in full {
+                if item.node.url != nil {
+                    if remaining.isEmpty { continue }
+                    ids.append(remaining.removeFirst())
+                } else {
+                    ids.append(item.node.id)
+                }
+            }
+            ids.append(contentsOf: remaining)
             env.bookmarks.reorder(parentNodeId: parent, orderedChildIds: ids)
         }
         withAnimation(BrowserMotion.tileDrag(reduceMotion)) {

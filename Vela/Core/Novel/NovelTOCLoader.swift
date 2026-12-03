@@ -135,7 +135,11 @@ final class NovelTOCLoader: NSObject, WKNavigationDelegate {
                 let merged = NovelModeService.mergeTOC(best, with: entries)
                 stablePolls = merged.count == best.count ? stablePolls + 1 : 0
                 best = merged
-                if best.count >= 3, stablePolls >= 2 {
+                // Three quiet polls, not two: a catalog fetched from an API
+                // can pause for over a second between its placeholder list and
+                // the complete one, and publishing at the first pause was what
+                // truncated long books.
+                if best.count >= 3, stablePolls >= 3 {
                     self.finish(best)
                     return
                 }
