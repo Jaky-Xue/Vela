@@ -14,6 +14,7 @@ import UIKit
 struct BrowserListRow<Leading: View, Trailing: View>: View {
     let title: String
     let subtitle: String?
+    var highlightedTitle: AttributedString? = nil
     @ViewBuilder let leading: () -> Leading
     @ViewBuilder let trailing: () -> Trailing
     @Environment(\.browserPalette) private var palette
@@ -22,7 +23,7 @@ struct BrowserListRow<Leading: View, Trailing: View>: View {
         HStack(spacing: BrowserSpacing.row) {
             leading().accessibilityHidden(true)
             VStack(alignment: .leading, spacing: BrowserSpacing.hairline) {
-                Text(title).font(BrowserTypography.body)
+                Text(highlightedTitle ?? AttributedString(title)).font(BrowserTypography.body)
                     .foregroundStyle(palette.primaryText)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle).font(BrowserTypography.footnote)

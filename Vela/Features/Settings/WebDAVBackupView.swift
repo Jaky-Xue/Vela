@@ -3,6 +3,7 @@
 //  Vela
 //
 //  设置 ▸ 导入与导出 ▸ WebDAV 备份.
+//  Persistent field labels keep the server form readable after entry.
 //
 //  The account is entered once; 立即备份 writes the bookmarks and the history
 //  to `<server>/Vela/vela-backup.json`, and 从备份恢复 reads that file and adds
@@ -51,17 +52,23 @@ struct WebDAVBackupView: View {
     var body: some View {
         List {
             Section {
-                TextField("https://dav.example.com/dav/", text: $serverURL)
-                    .keyboardType(.URL)
-                    .textContentType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                TextField("用户名", text: $username)
-                    .textContentType(.username)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                SecureField("密码或应用密码", text: $password)
-                    .textContentType(.password)
+                serverField("服务器地址") {
+                    TextField("服务器地址", text: $serverURL, prompt: Text("https://dav.example.com/dav/"))
+                        .keyboardType(.URL)
+                        .textContentType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+                serverField("用户名") {
+                    TextField("用户名", text: $username, prompt: Text(" "))
+                        .textContentType(.username)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+                serverField("密码或应用密码") {
+                    SecureField("密码或应用密码", text: $password, prompt: Text(" "))
+                        .textContentType(.password)
+                }
                 DisclosureGroup("坚果云设置") {
                     Text("https://dav.jianguoyun.com/dav/")
                         .font(.footnote)
@@ -150,6 +157,17 @@ struct WebDAVBackupView: View {
             Text(restoresHistory
                  ? "备份中的书签会放进「其他书签」下的新文件夹，历史记录会加入当前的历史列表。这台设备上已有的数据不会被删除。"
                  : "备份中的书签会放进「其他书签」下的新文件夹。这台设备上已有的数据不会被删除。")
+        }
+    }
+
+    /// A server field keeps its label when filled or focused.
+    private func serverField<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: BrowserSpacing.tight) {
+            Text(title)
+                .font(BrowserTypography.footnote.weight(.medium))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            content()
         }
     }
 

@@ -2,7 +2,8 @@
 //  WebRTCProtectionSettingsView.swift
 //  Vela
 //
-//  The WebRTC leak-protection policy.
+//  The WebRTC leak-protection policy uses the shared option row so the
+//  currently selected mode stays evident when text grows.
 //
 //  This is a browser-level policy rather than a per-site permission: a page can
 //  open a peer connection from any frame, and there is no prompt at which to
@@ -16,7 +17,6 @@ import SwiftUI
 
 struct WebRTCProtectionSettingsView: View {
     @Environment(AppEnvironment.self) private var env
-    @Environment(\.browserPalette) private var palette
 
     private var selection: WebRTCProtectionMode { env.settings.webRTCProtectionSelection }
     private var isEnabled: Bool { env.settings.webRTCProtectionEnabled }
@@ -37,33 +37,8 @@ struct WebRTCProtectionSettingsView: View {
                     Button {
                         apply(option)
                     } label: {
-                        HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: option.symbolName)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(option == selection ? palette.onAccent : palette.accent)
-                                .frame(width: 34, height: 34)
-                                .background(
-                                    option == selection ? palette.accent : palette.accent.opacity(0.13),
-                                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                )
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(option.displayName)
-                                    .foregroundStyle(palette.primaryText)
-                                Text(option.summary)
-                                    .font(.caption2)
-                                    .foregroundStyle(palette.secondaryText)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-
-                            Spacer(minLength: 6)
-
-                            if option == selection {
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(palette.accent)
-                            }
-                        }
-                        .padding(.vertical, 2)
+                        OptionCardRow(title: option.displayName, subtitle: option.summary,
+                                      symbol: option.symbolName, isSelected: option == selection)
                     }
                     .buttonStyle(.plain)
                     .opacity(isEnabled ? 1 : 0.5)

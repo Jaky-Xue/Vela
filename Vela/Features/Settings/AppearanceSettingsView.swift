@@ -3,6 +3,7 @@
 //  Vela
 //
 //  The palette and background pickers, and the side-by-side appearance preview.
+//  Mode options share the same selection geometry as other settings.
 //
 
 import SwiftUI
@@ -42,17 +43,16 @@ struct AppearanceSettingsView: View {
     var body: some View {
         List {
             Section {
-                Picker("外观", selection: Binding(
-                    get: { env.settings.appearanceMode },
-                    set: { env.settings.setAppearanceMode($0) }
-                )) {
-                    ForEach(AppearanceMode.allCases) { mode in
-                        Label(mode.displayName, systemImage: mode.symbolName)
-                            .tag(mode)
+                ForEach(AppearanceMode.allCases) { mode in
+                    Button {
+                        guard mode != env.settings.appearanceMode else { return }
+                        env.settings.setAppearanceMode(mode)
+                    } label: {
+                        OptionCardRow(title: mode.displayName, subtitle: nil,
+                                      symbol: mode.symbolName, isSelected: mode == env.settings.appearanceMode)
                     }
+                    .buttonStyle(.plain)
                 }
-                .pickerStyle(.inline)
-                .labelsHidden()
 
                 // A preview strip, so the choice can be judged without leaving
                 // the screen and flipping the whole app back and forth.

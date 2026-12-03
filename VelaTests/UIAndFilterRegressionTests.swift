@@ -175,6 +175,10 @@ final class UIAndFilterRegressionTests: XCTestCase {
         let screens: [(String, AnyView)] = [
             ("settings-root", AnyView(NavigationStack { SettingsView() })),
             ("settings-filters", AnyView(NavigationStack { FilterSourcesSettingsView() })),
+            ("settings-appearance", AnyView(NavigationStack { AppearanceSettingsView() })),
+            ("settings-security", AnyView(NavigationStack { SafeBrowsingSettingsView() })),
+            ("settings-webrtc", AnyView(NavigationStack { WebRTCProtectionSettingsView() })),
+            ("settings-webdav", AnyView(NavigationStack { WebDAVBackupView() })),
             ("settings-input", AnyView(NavigationStack { List {
                 Section { SettingsInputRow(title: "订阅名称", prompt: "常用过滤", text: .constant(""))
                           SettingsInputRow(title: "订阅地址", prompt: "https://example.com/filter.txt", text: .constant(""), keyboard: .URL) }

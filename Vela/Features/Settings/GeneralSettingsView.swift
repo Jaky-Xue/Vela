@@ -2,7 +2,8 @@
 //  GeneralSettingsView.swift
 //  Vela
 //
-//  Startup, tab and history retention, interface layout, and page display.
+//  Startup, retention and page display share the settings hierarchy. Layout
+//  choices use the same selection mark as other settings.
 //
 //  Three sections, each a place the setting acts on. Nothing here explains
 //  itself in a paragraph: a toggle is named for what it does, a picker shows
@@ -16,7 +17,6 @@ import UIKit
 
 struct GeneralSettingsView: View {
     @Environment(AppEnvironment.self) private var env
-    @Environment(\.browserPalette) private var palette
 
     private static let retentionChoices: [(String, Int)] = [
         ("不自动清理", 0),
@@ -88,28 +88,8 @@ struct GeneralSettingsView: View {
                     Button {
                         env.settings.interfaceLayout = mode
                     } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: mode.symbolName)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(
-                                    env.settings.interfaceLayout == mode
-                                        ? palette.accent
-                                        : palette.secondaryText
-                                )
-                                .frame(width: 26)
-
-                            Text(mode.displayName)
-                                .foregroundStyle(palette.primaryText)
-
-                            Spacer(minLength: 0)
-
-                            if env.settings.interfaceLayout == mode {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(palette.accent)
-                            }
-                        }
-                        .contentShape(Rectangle())
+                        OptionCardRow(title: mode.displayName, subtitle: nil,
+                                      symbol: mode.symbolName, isSelected: env.settings.interfaceLayout == mode)
                     }
                     .buttonStyle(.plain)
                 }

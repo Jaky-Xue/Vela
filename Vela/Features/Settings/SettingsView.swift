@@ -191,7 +191,11 @@ struct SettingsView: View {
     }
 
     private func settingsRow(_ row: SettingsRowSpec) -> some View {
-        BrowserListRow(title: row.title, subtitle: row.detail) {
+        let highlightedTitle = OmniboxTextHighlighter.highlighted(
+            row.title, query: searchText, accent: palette.primaryText, base: palette.primaryText,
+            font: BrowserTypography.body, highlight: palette.matchHighlight
+        )
+        return BrowserListRow(title: row.title, subtitle: row.detail, highlightedTitle: highlightedTitle) {
             SettingsRowIcon(
                 destination: row.destination,
                 filled: palette.visualStyle.icons == .filled

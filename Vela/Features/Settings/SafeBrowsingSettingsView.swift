@@ -3,6 +3,7 @@
 //  Vela
 //
 //  安全浏览: 跟踪保护 and HTTPS 优先.
+//  The shared option row pairs protection summaries with a visible selection mark.
 //
 //  Both settings existed in the preferences document long before anything
 //  enforced them. This screen is where they became real, so each option says
@@ -28,7 +29,8 @@ struct SafeBrowsingSettingsView: View {
                     Button {
                         apply(option)
                     } label: {
-                        optionRow(option)
+                        OptionCardRow(title: option.displayName, subtitle: option.detail,
+                                      symbol: symbol(for: option), isSelected: option == level)
                     }
                     .buttonStyle(.plain)
                 }
@@ -65,37 +67,6 @@ struct SafeBrowsingSettingsView: View {
         .navigationTitle("安全浏览")
         .navigationBarTitleDisplayMode(.inline)
         .settingsList()
-    }
-
-    private func optionRow(_ option: TrackingProtectionLevel) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol(for: option))
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(option == level ? palette.onAccent : palette.accent)
-                .frame(width: 34, height: 34)
-                .background(
-                    option == level ? palette.accent : palette.accent.opacity(0.13),
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                )
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(option.displayName)
-                    .foregroundStyle(palette.primaryText)
-                Text(option.detail)
-                    .font(.caption2)
-                    .foregroundStyle(palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: 6)
-
-            if option == level {
-                Image(systemName: "checkmark")
-                    .foregroundStyle(palette.accent)
-            }
-        }
-        .padding(.vertical, 2)
-        .contentShape(Rectangle())
     }
 
     private func symbol(for option: TrackingProtectionLevel) -> String {
