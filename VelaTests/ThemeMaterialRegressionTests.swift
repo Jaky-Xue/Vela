@@ -99,7 +99,6 @@ final class ThemeMaterialRegressionTests: XCTestCase {
                         .environment(\.browserBackgroundStyle, palette.visualStyle.recommendedBackground)
                         .environment(\.colorScheme, scheme)
                         .environment(\.browserOpaqueSurfaces, reduced)
-                        .environment(\.accessibilityReduceMotion, reduced)
                     let controller = UIHostingController(rootView: content)
                     window.overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
                     window.rootViewController = controller
@@ -145,6 +144,11 @@ final class ThemeMaterialRegressionTests: XCTestCase {
             attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
         }
 
+    }
+
+    func testLoadingMotionCanBeDisabled() {
+        XCTAssertNil(BrowserMotion.loading(true))
+        XCTAssertNotNil(BrowserMotion.loading(false))
     }
 }
 
