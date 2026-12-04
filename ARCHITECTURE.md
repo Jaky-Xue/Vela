@@ -197,9 +197,9 @@ App 因后台事件被唤起时，`VelaAppDelegate` 把
 runner 上验证；单元测试是独立 job。提交前先跑仓库里的结构性检查（大括号/字符串
 平衡），再推送，阅读两个 job 的结果。
 
-## 4.0 (62) 实现状态（2026-11-16）
+## 实现状态
 
-当前源码版本为 4.0 / Build 62，schema 14，最低 iOS 17；工程最低 Xcode 16，本轮 CI 请求 macos-26。详见 PROJECT_REVIEW.md 和 RELEASE_4.0.md。
+当前源码版本为 4.2 / Build 111，最低 iOS 17；工程最低 Xcode 16，CI 请求 macos-26。更新说明见 `RELEASE_4.2.111.md`。
 下载仍由进程 DownloadService 调度，任务与确认提示记录窗口归属；私密下载还记录会话 UUID。每窗口派生自身私密列表，结束会话仅撤销本窗口本会话，启动时清理旧私密下载。
 数据库建表/补字段/版本更新在同一事务内；迁移失败回滚、未来版本拒绝，不重置原数据。普通/私密标签持久化偏好保留现有行为，不声称私密标签从不落盘。
 NavigationLog 默认关闭，仅记录调用方事件；recordHang 不提供实际检测，没有 MetricKit/MainThreadHangMonitor 或系统崩溃采集。无自动上传。
