@@ -123,7 +123,7 @@ struct BrowserActivityGrid: View {
         let cellSide = side
         let radius = cornerRadius
         let columnCount = columns
-        HStack(spacing: Self.spacing) {
+        return HStack(spacing: Self.spacing) {
             ForEach(0..<columnCount, id: \.self) { week in
                 VStack(spacing: Self.spacing) {
                     ForEach(0..<Self.rows, id: \.self) { day in
