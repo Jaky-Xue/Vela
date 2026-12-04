@@ -87,24 +87,21 @@ extension BrowserShellView {
                 novelNotice = "私密模式下无法创建独立的小说存储。"
                 return
             }
-            guard !isPrivate || generation == env.privateNovelSessionGeneration else { return }
-            var extraction = await NovelModeService.extract(from: webView, url: tab.url)
-            if extraction == nil {
-                // A hash-routed chapter may still be painting after the user
-                // opens the menu; one delayed retry catches that.
-                try? await Task.sleep(nanoseconds: 700_000_000)
-                extraction = await NovelModeService.extract(from: webView, url: tab.url)
+            let chapterURL = tab.url
+            var extraction: NovelExtraction?
+            for delay in [0, 150, 250, 400, 650] {
+                if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
+                guard !Task.isCancelled, identity.matches(activeTab),
+                      !isPrivate || generation == env.privateNovelSessionGeneration else { return }
+                extraction = await NovelModeService.extract(from: webView, url: chapterURL)
+                if extraction != nil { break }
             }
+            guard !Task.isCancelled, identity.matches(activeTab),
+                  !isPrivate || generation == env.privateNovelSessionGeneration else { return }
             guard let extraction else {
                 novelNotice = "没能从这一页提取出正文。它可能不是章节页，或正文由脚本动态加载。"
                 return
             }
-            // The extraction may finish after the tab has navigated or the
-            // user switched tabs; the result then belongs to another document.
-            guard identity.matches(activeTab) else { return }
-            // A private session that ended during extraction must not open a
-            // reader into the next session's shelf.
-            guard !isPrivate || generation == env.privateNovelSessionGeneration else { return }
             guard let opened = library.open(extraction) else {
                 novelNotice = "这一章无法加入书架，请稍后再试。"
                 return

@@ -242,7 +242,7 @@ final class UIAndFilterRegressionTests: XCTestCase {
             let original = XCTAttachment(image:image); original.name = "tabs-fixture-" + path; original.lifetime = .keepAlways; add(original)
             web.removeFromSuperview()
         }
-        let screens:[(String,AnyView,Double,ColorScheme)] = [
+        var screens:[(String,AnyView,Double,ColorScheme)] = [
             ("tabs-overview-light",AnyView(TabsOverviewView(onClose:{})),375,.light),
             ("tabs-overview-dark",AnyView(TabsOverviewView(onClose:{})),375,.dark),
             ("tabs-overview-pad",AnyView(TabsOverviewView(onClose:{})),744,.light),
@@ -251,7 +251,18 @@ final class UIAndFilterRegressionTests: XCTestCase {
             ("browser-page-dark",AnyView(BrowserShellView(environment:env)),375,.dark),
             ("settings-root-dark",AnyView(NavigationStack { SettingsView() }),375,.dark)
         ]
+        let capturesPad = UIDevice.current.userInterfaceIdiom == .pad
+        if capturesPad {
+            screens.append(("browser-page-pad", AnyView(BrowserShellView(environment: env)), 744, .light))
+        }
+        let homeTab = env.tabManager.createTab(privacyMode: .regular, activate: false)
+        screens.append((capturesPad ? "guide-home-pad" : "guide-home-phone",
+                        AnyView(BrowserShellView(environment: env)), capturesPad ? 744 : 375, .light))
+        let originalLayout = env.settings.interfaceLayout
+        defer { env.settings.interfaceLayout = originalLayout }
         for (name,view,width,scheme) in screens {
+            env.settings.interfaceLayout = width > 500 ? .pad : .phone
+            if name.hasPrefix("guide-home") { env.tabManager.activateTab(id: homeTab.id) }
             let content=view.environment(env).environment(\.browserPalette,BrowserPalette.default).environment(\.colorScheme,scheme)
             let controller=UIHostingController(rootView:content)
             window.overrideUserInterfaceStyle=scheme == .dark ? .dark : .light

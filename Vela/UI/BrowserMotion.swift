@@ -153,21 +153,6 @@ enum BrowserMotion {
         reduced ? nil : .easeInOut(duration: 2.4)
     }
 
-    /// One active day arriving out of the dark, offset from its neighbours so
-    /// the grid reads as a field of stars rather than one synchronised blink.
-    static func activityReveal(_ reduced: Bool, phase: Int) -> Animation? {
-        reduced ? nil : .spring(response: 0.55, dampingFraction: 0.62)
-            .delay(Double(phase % 9) * 0.055)
-    }
-
-    /// A day's quiet shimmer once the grid has arrived. Each cell gets its own
-    /// duration and delay, which is what keeps the field from pulsing in step.
-    static func activityPulse(_ reduced: Bool, phase: Int) -> Animation? {
-        reduced ? nil : .easeInOut(duration: 2.6 + Double(phase % 5) * 0.4)
-            .repeatForever(autoreverses: true)
-            .delay(Double(phase % 7) * 0.2)
-    }
-
     static func activityRefresh(_ reduced: Bool) -> Animation? {
         reduced ? nil : .easeInOut(duration: 0.9)
     }

@@ -48,6 +48,8 @@ struct BookmarksView: View {
     /// rather than `@State`: rows measure themselves on every scroll frame, and
     /// publishing that dictionary would rebuild the list at the scroll rate.
     @State private var dragRects = BookmarkDragRectStore()
+    @State private var dragOrigin: CGRect?
+    @State private var dragFolderId: String?
     @State private var dragOffset: CGFloat = 0
     /// A long press that moved is a drag, never a tap; the release that ended
     /// it must not open the bookmark.
@@ -250,40 +252,65 @@ struct BookmarksView: View {
     @ViewBuilder
     private func row(for item: BookmarkTreeItem) -> some View {
         let node = item.node
-        Button {
-            // The release that ended a drag is not a tap.
-            if suppressTap {
-                suppressTap = false
-                return
-            }
-            guard draggingId == nil else { return }
-            if node.isFolder {
-                path.append(node.id)
-            } else if let url = Self.resolvedUrl(node.url) {
-                openInBrowser(url)
-            }
-        } label: {
-            BrowserListRow(
-                title: node.title,
-                subtitle: node.isFolder ? "\(item.descendantCount) 项" : node.displayHost
-            ) {
-                nodeIcon(node)
-            } trailing: {
-                if node.isFolder {
-                    Image(systemName: "chevron.right")
-                        .font(BrowserTypography.footnote.weight(.semibold))
-                        .foregroundStyle(palette.secondaryText)
-                        .accessibilityHidden(true)
+        HStack(spacing: 0) {
+            Button {
+                // The release that ended a drag is not a tap.
+                if suppressTap {
+                    suppressTap = false
+                    return
                 }
+                guard draggingId == nil else { return }
+                if node.isFolder {
+                    path.append(node.id)
+                } else if let url = Self.resolvedUrl(node.url) {
+                    openInBrowser(url)
+                }
+            } label: {
+                BrowserListRow(
+                    title: node.title,
+                    subtitle: node.isFolder ? "\(item.descendantCount) 项" : node.displayHost
+                ) {
+                    nodeIcon(node)
+                } trailing: {
+                    if node.isFolder {
+                        Image(systemName: "chevron.right")
+                            .font(BrowserTypography.footnote.weight(.semibold))
+                            .foregroundStyle(palette.secondaryText)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .padding(.horizontal, BrowserSpacing.compact)
+                .background(palette.controlFill, in: RoundedRectangle(cornerRadius: BrowserRadius.field, style: .continuous))
             }
-            .padding(.horizontal, BrowserSpacing.compact)
-            .background(palette.controlFill, in: RoundedRectangle(cornerRadius: BrowserRadius.field, style: .continuous))
+            .buttonStyle(BookmarkGlassButtonStyle())
+            .highPriorityGesture(dragGesture(for: item), including: canDrag ? .all : .none)
+            Menu {
+                if !node.isFolder {
+                    Button("在新标签页打开", systemImage: "plus.square.on.square") {
+                        guard let url = Self.resolvedUrl(node.url) else { return }
+                        env.tabManager.openTab(
+                            url: url,
+                            openSource: .bookmark,
+                            activate: false
+                        )
+                    }
+                    Button("拷贝网址", systemImage: "doc.on.doc") {
+                        UIPasteboard.general.string = node.url
+                    }
+                    Divider()
+                }
+                Button("编辑", systemImage: "pencil") { editingNode = node }
+                Button("删除", systemImage: "trash", role: .destructive) { nodeToDelete = node }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("书签操作")
         }
-        .buttonStyle(BookmarkGlassButtonStyle())
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .opacity(draggingId == node.id ? 0 : 1)
-        .simultaneousGesture(dragGesture(for: item))
         .background {
             GeometryReader { proxy in
                 Color.clear.preference(
@@ -307,24 +334,6 @@ struct BookmarksView: View {
                 .tint(.orange)
             }
         }
-        .contextMenu {
-            if !node.isFolder {
-                Button("在新标签页打开", systemImage: "plus.square.on.square") {
-                    guard let url = Self.resolvedUrl(node.url) else { return }
-                    env.tabManager.openTab(
-                        url: url,
-                        openSource: .bookmark,
-                        activate: false
-                    )
-                }
-                Button("拷贝网址", systemImage: "doc.on.doc") {
-                    UIPasteboard.general.string = node.url
-                }
-                Divider()
-            }
-            Button("编辑", systemImage: "pencil") { editingNode = node }
-            Button("删除", systemImage: "trash", role: .destructive) { nodeToDelete = node }
-        }
         .accessibilityHint(canDrag && draggingId == nil ? "长按并拖动可排序" : "")
     }
 
@@ -346,7 +355,7 @@ struct BookmarksView: View {
     private var floatingRow: some View {
         if let id = draggingId,
            let item = displayItems.first(where: { $0.id == id }),
-           let rect = dragRects.values[id] {
+           let rect = dragOrigin {
             let node = item.node
             BrowserListRow(
                 title: node.title,
@@ -368,8 +377,7 @@ struct BookmarksView: View {
 
     // MARK: - Dragging a row
 
-    /// A long press lifts the row, then a drag carries it. A still long press
-    /// stays the row's context menu; only real movement takes the row.
+    /// A long press followed by movement lifts the row.
     private func dragGesture(for item: BookmarkTreeItem) -> some Gesture {
         LongPressGesture(minimumDuration: 0.32)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.listSpace)))
@@ -377,7 +385,7 @@ struct BookmarksView: View {
                 guard case .second(true, let drag?) = value else { return }
                 let dx = drag.translation.width
                 let dy = drag.translation.height
-                guard dx * dx + dy * dy > 36 else { return }
+                guard draggingId == item.id || dx * dx + dy * dy > 36 else { return }
                 beginDragging(item)
                 guard draggingId == item.node.id else { return }
                 dragOffset = drag.translation.height
@@ -389,7 +397,10 @@ struct BookmarksView: View {
     }
 
     private func beginDragging(_ item: BookmarkTreeItem) {
-        guard canDrag, draggingId == nil else { return }
+        guard canDrag, draggingId == nil, let folderId = currentFolderId,
+              let rect = dragRects.values[item.id] else { return }
+        dragOrigin = rect
+        dragFolderId = folderId
         draggingId = item.node.id
         dragOrder = currentItems.map(\.id)
         dragOffset = 0
@@ -423,13 +434,16 @@ struct BookmarksView: View {
     }
 
     private func endDragging() {
-        guard let id = draggingId else { return }
-        if let order = dragOrder, currentFolderId != nil {
-            bookmarks.reorder(parentNodeId: currentFolderId, orderedChildIds: order)
+        guard draggingId != nil else { return }
+        if let folderId = dragFolderId, folderId == currentFolderId, !isSearching,
+           let order = dragOrder, order != currentItems.map(\.id) {
+            bookmarks.reorder(parentNodeId: folderId, orderedChildIds: order)
         }
         withAnimation(BrowserMotion.tileDrag(reduceMotion)) {
             draggingId = nil
             dragOrder = nil
+            dragOrigin = nil
+            dragFolderId = nil
             dragOffset = 0
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
@@ -506,77 +520,58 @@ struct MarqueeTitleText: View {
     var font: Font = .headline
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var slotWidth: CGFloat = 0
+    @ScaledMetric(relativeTo: .headline) private var titleHeight: CGFloat = 24
     @State private var textWidth: CGFloat = 0
-    @State private var scrollAmount: CGFloat = 0
-    @State private var marqueeToken = 0
-
-    /// 104 points leaves the leading 完成/back control and the two trailing
-    /// controls their own space on the 286-point sidebar.
+    @State private var started = Date()
     private static let slot: CGFloat = 104
-
-    private var overflow: CGFloat { max(0, textWidth - slotWidth) }
 
     var body: some View {
         GeometryReader { proxy in
-            ZStack(alignment: overflow > 0.5 ? .leading : .center) {
+            let overflow = max(0, textWidth - proxy.size.width)
+            if overflow > 0.5 && !reduceMotion {
+                TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                    let duration = max(1.4, Double(overflow) / 30)
+                    let pause = 0.7
+                    let cycle = 2 * (duration + pause)
+                    let elapsed = max(0, context.date.timeIntervalSince(started))
+                    let phase = elapsed.truncatingRemainder(dividingBy: cycle)
+                    let distance = min(1, max(0, (min(phase, cycle - phase) - pause) / duration))
+                    title
+                        .offset(x: -overflow * CGFloat(distance))
+                        .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
+                }
+            } else {
                 Text(text)
                     .font(font)
                     .lineLimit(1)
-                    .fixedSize()
-                    .hidden()
-                    .background {
-                        GeometryReader { textProxy in
-                            Color.clear.preference(
-                                key: MarqueeTextWidthKey.self,
-                                value: textProxy.size.width
-                            )
-                        }
-                    }
-
-                Text(text)
-                    .font(font)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .offset(x: scrollAmount)
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
-            .clipped()
-            .onAppear {
-                slotWidth = proxy.size.width
-                restart()
-            }
-            .onChange(of: proxy.size.width) { _, width in
-                slotWidth = width
-                restart()
+                    .frame(width: proxy.size.width, height: proxy.size.height)
             }
         }
-        .frame(width: Self.slot, height: 20)
+        .frame(maxWidth: Self.slot)
+        .frame(height: titleHeight)
+        .clipped()
+        .background(alignment: .leading) {
+            title
+                .hidden()
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear.preference(key: MarqueeTextWidthKey.self, value: proxy.size.width)
+                    }
+                }
+        }
         .onPreferenceChange(MarqueeTextWidthKey.self) { width in
             textWidth = width
-            restart()
+            started = Date()
         }
-        .onChange(of: text) { _, _ in
-            restart()
-        }
+        .onChange(of: text) { _, _ in started = Date() }
         .accessibilityLabel(text)
     }
 
-    /// Starts a back-and-forth marquee only when the title does not fit. The
-    /// token makes a later measurement or a new title cancel an older loop.
-    private func restart() {
-        marqueeToken += 1
-        let token = marqueeToken
-        let distance = overflow
-        withAnimation(.easeOut(duration: 0.16)) { scrollAmount = 0 }
-        guard !reduceMotion, distance > 0.5 else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            guard token == marqueeToken else { return }
-            let duration = max(1.4, Double(distance) / 30)
-            withAnimation(.linear(duration: duration).repeatForever(autoreverses: true)) {
-                scrollAmount = -distance
-            }
-        }
+    private var title: some View {
+        Text(text)
+            .font(font)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
     }
 }
 

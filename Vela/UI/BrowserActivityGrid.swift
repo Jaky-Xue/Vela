@@ -37,14 +37,8 @@ struct BrowserActivityGrid: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var days: [String: Int] = [:]
     @State private var visible = false
-    @State private var glowing = false
-    /// Whether the first appearance has played its starfield entrance. Kept
-    /// apart from `glowing`: the entrance is a one-time reveal with a stagger,
-    /// the glow is the quiet pulse that follows it.
-    @State private var revealed = false
-    @State private var hasRevealed = false
+    @State private var started = Date()
     @State private var measuredWidth: CGFloat = 0
-    @State private var hasLoaded = false
     private var animates: Bool { visible && !reduceMotion && scenePhase == .active }
     private let calendar = Calendar.current
 
@@ -96,40 +90,8 @@ struct BrowserActivityGrid: View {
     }
 
     var body: some View {
-        let today = calendar.startOfDay(for: Date())
-        let cellSide = side
-        let radius = cornerRadius
-        let columnCount = columns
-        HStack(spacing: Self.spacing) {
-            ForEach(0..<columnCount, id: \.self) { week in
-                VStack(spacing: Self.spacing) {
-                    ForEach(0..<Self.rows, id: \.self) { day in
-                        let offset = week * 7 + day - (columnCount * 7 - 1)
-                        let date = calendar.date(byAdding: .day, value: offset, to: today)!
-                        let count = days[String(Int(date.timeIntervalSince1970))] ?? 0
-                        let phase = (week * 7 + day) % 11
-                        RoundedRectangle(cornerRadius: radius, style: .continuous)
-                            .fill(color(level(count)))
-                            .frame(width: cellSide, height: cellSide)
-                            .overlay {
-                                if week == columnCount - 1 && day == Self.rows - 1 {
-                                    RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
-                                        .strokeBorder(blue.opacity(0.9), lineWidth: 1.5)
-                                        .padding(-2.5)
-                                }
-                            }
-                            // Active days are the stars: they arrive one after
-                            // another out of the dark, then keep a slow
-                            // individual shimmer. Empty days are the field and
-                            // never move.
-                            .opacity(cellOpacity(count: count, phase: phase))
-                            .scaleEffect(count > 0 && hasRevealed && !revealed && !reduceMotion ? 0.55 : 1)
-                            .animation(BrowserMotion.activityReveal(!animates, phase: phase), value: revealed)
-                            .animation(BrowserMotion.activityPulse(!animates, phase: phase), value: glowing)
-                            .accessibilityLabel("\(date.formatted(date: .abbreviated, time: .omitted))，活跃 \(count) 次")
-                    }
-                }
-            }
+        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !animates || days.isEmpty)) { context in
+            grid(at: animates ? context.date : nil)
         }
         .frame(maxWidth: .infinity)
         .background {
@@ -149,60 +111,52 @@ struct BrowserActivityGrid: View {
             }
         }
         .onAppear {
-            let loaded = UserDefaults.standard.dictionary(forKey: BrowserActivity.key) as? [String: Int] ?? [:]
-            if hasLoaded {
-                // Back from a sign-in window: the day gained a level while
-                // this screen was behind it, and the cell should be seen
-                // arriving rather than appear already bright.
-                withAnimation(BrowserMotion.activityRefresh(reduceMotion)) { days = loaded }
-            } else {
-                days = loaded
-                hasLoaded = true
-            }
+            days = UserDefaults.standard.dictionary(forKey: BrowserActivity.key) as? [String: Int] ?? [:]
+            started = Date()
             visible = true
-            if !hasRevealed {
-                hasRevealed = true
-                // One frame with the stars still dark, so their arrival is an
-                // entrance rather than the first thing SwiftUI happened to
-                // paint.
-                if reduceMotion {
-                    revealed = true
-                } else {
-                    Task { @MainActor in
-                        await Task.yield()
-                        guard !Task.isCancelled else { return }
-                        revealed = true
+        }
+        .onDisappear { visible = false }
+    }
+
+    private func grid(at dateForAnimation: Date?) -> some View {
+        let today = calendar.startOfDay(for: Date())
+        let cellSide = side
+        let radius = cornerRadius
+        let columnCount = columns
+        HStack(spacing: Self.spacing) {
+            ForEach(0..<columnCount, id: \.self) { week in
+                VStack(spacing: Self.spacing) {
+                    ForEach(0..<Self.rows, id: \.self) { day in
+                        let offset = week * 7 + day - (columnCount * 7 - 1)
+                        let date = calendar.date(byAdding: .day, value: offset, to: today)!
+                        let count = days[String(Int(date.timeIntervalSince1970))] ?? 0
+                        let phase = -offset % 17
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .fill(color(level(count)))
+                            .frame(width: cellSide, height: cellSide)
+                            .overlay {
+                                if week == columnCount - 1 && day == Self.rows - 1 {
+                                    RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
+                                        .strokeBorder(blue.opacity(0.9), lineWidth: 1.5)
+                                        .padding(-2.5)
+                                }
+                            }
+                            .opacity(count > 0 ? cellOpacity(at: dateForAnimation, phase: phase) : 1)
+                            .accessibilityLabel("\(date.formatted(date: .abbreviated, time: .omitted))，活跃 \(count) 次")
                     }
                 }
             }
         }
-        .onDisappear { visible = false; glowing = false }
-        .task(id: animates) {
-            glowing = false
-            guard animates else { return }
-            // Let the staggered reveal finish before the quiet shimmer takes
-            // over; otherwise the pulse would dim stars that are still
-            // arriving.
-            try? await Task.sleep(for: .milliseconds(900))
-            guard !Task.isCancelled else { return }
-            glowing = true
-        }
     }
 
-    /// The starfield's brightness for one day cell.
-    ///
-    /// Only days with activity move: they start dark, arrive at full ink, then
-    /// breathe between their own floor and 1. The floor varies by cell so the
-    /// grid shimmers as a field rather than in one synchronised blink.
-    private func cellOpacity(count: Int, phase: Int) -> Double {
-        guard count > 0 else { return 1 }
-        // Before the view has been presented (a still render, for example)
-        // the grid is drawn at rest rather than waiting for an entrance that
-        // will never be asked for.
-        guard hasRevealed else { return 1 }
-        guard revealed else { return reduceMotion ? 1 : 0 }
-        guard glowing else { return 1 }
-        return 0.48 + Double(phase % 4) * 0.09
+    private func cellOpacity(at date: Date?, phase: Int) -> Double {
+        guard let date else { return 1 }
+        let elapsed = date.timeIntervalSince(started) - Double(phase) * 0.045
+        guard elapsed > 0 else { return 0 }
+        if elapsed < 0.3 { return min(1, elapsed / 0.15) }
+        let period = 3.2 + Double(phase % 5) * 0.35
+        let pulse = (1 - cos((elapsed - 0.3) * 2 * .pi / period)) / 2
+        return 1 - pulse * 0.64
     }
 }
 

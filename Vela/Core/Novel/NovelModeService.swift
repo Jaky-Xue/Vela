@@ -103,17 +103,31 @@ enum NovelModeService {
         return entries.isEmpty ? nil : entries
     }
 
-    /// Keeps the longest catalog seen while a dynamic page is still filling.
-    /// A later partial paint must not replace a complete list that was already
-    /// available.
+    /// Combines partial catalogs using shared links as ordering anchors.
     static func mergeTOC(
         _ existing: [NovelTOCEntry],
         with candidate: [NovelTOCEntry]
     ) -> [NovelTOCEntry] {
         guard !candidate.isEmpty else { return existing }
-        if candidate.count >= existing.count { return candidate }
         var seen = Set(candidate.map(\.url))
-        return candidate + existing.filter { seen.insert($0.url).inserted }
+        var preceding: [String: [NovelTOCEntry]] = [:]
+        var pending: [NovelTOCEntry] = []
+        let candidateURLs = seen
+        for entry in existing {
+            if candidateURLs.contains(entry.url) {
+                if !pending.isEmpty {
+                    preceding[entry.url] = pending
+                    pending = []
+                }
+            } else if seen.insert(entry.url).inserted {
+                pending.append(entry)
+            }
+        }
+        // With no overlap, snapshots may represent successive volumes.
+        if preceding.isEmpty, pending.count == existing.count {
+            return pending + candidate
+        }
+        return candidate.flatMap { (preceding[$0.url] ?? []) + [$0] } + pending
     }
 
     /// A cheap pre-check so 小说模式 on an obviously non-novel page fails
@@ -141,6 +155,7 @@ enum NovelModeService {
     /// versions and a string is unambiguous.
     static let extractionScript = """
     (function () {
+      if (document.readyState === 'loading') { return null; }
       function textOf(element) {
         return ((element && element.textContent) || '').replace(/\\s+/g, ' ').trim();
       }
@@ -496,12 +511,12 @@ enum NovelModeService {
       }
 
       function routeOf(anchor) {
-        var href = absolute(anchor.getAttribute('href'));
-        if (href) { return href; }
-        href = absolute(anchor.getAttribute('data-href') ||
-                       anchor.getAttribute('data-url') ||
-                       anchor.getAttribute('data-target') || '');
-        if (href) { return href; }
+        for (var name of ['href', 'data-href', 'data-url', 'data-target']) {
+          var value = (anchor.getAttribute(name) || '').trim();
+          if (!value || (value[0] === '#' && value.indexOf('#/') !== 0)) { continue; }
+          var href = absolute(value);
+          if (href && href !== location.href) { return href; }
+        }
         var onclick = anchor.getAttribute('onclick') || '';
         var quoted = onclick.match(/['"]([^'"]*(?:#[/]|[/]book[/]|[/]chapter[/]|[.]html?)[^'"]*)['"]/);
         return quoted ? absolute(quoted[1]) : '';
@@ -538,20 +553,14 @@ enum NovelModeService {
       // chapter to be kept. One document-order pass keeps a catalogue split
       // across volume containers in reading order and cannot duplicate an
       // entry the way a per-container merge could.
-      var markedAnchors = new Set();
-      for (var s = 0; s < selectors.length; s++) {
-        var containers = document.querySelectorAll(selectors[s]);
-        for (var c = 0; c < containers.length; c++) {
-          var marked = containers[c].querySelectorAll('a');
-          for (var m = 0; m < marked.length; m++) { markedAnchors.add(marked[m]); }
-        }
-      }
+      var catalogSelector = selectors.join(',');
 
       var entries = [];
       var seen = Object.create(null);
-      var anchors = document.body ? document.body.querySelectorAll('a') : [];
+      var anchors = document.querySelectorAll('a, [data-href], [data-url], [data-target], [onclick]');
       for (var i = 0; i < anchors.length; i++) {
         var anchor = anchors[i];
+        if (!anchor.matches('a') && anchor.querySelector('a, [data-href], [data-url], [data-target], [onclick]')) { continue; }
         var title = textOf(anchor) ||
                     String(anchor.getAttribute('title') || anchor.getAttribute('aria-label') || '').trim() ||
                     String((anchor.querySelector('img') || {}).alt || '').trim();
@@ -560,7 +569,7 @@ enum NovelModeService {
         if (isNavigation(label)) { continue; }
         var href = routeOf(anchor);
         if (!href || seen[href] || href === String(location.href)) { continue; }
-        if (!markedAnchors.has(anchor)) {
+        if (!anchor.closest(catalogSelector)) {
           // A catalogue container is the authority when there is one. Outside
           // it, keep only chapter-shaped links and ignore the site's own
           // chrome, so a「最新章节」teaser in the header cannot lead the list.
@@ -571,7 +580,7 @@ enum NovelModeService {
         entries.push({ title: title, url: href });
       }
 
-      return JSON.stringify({ entries: entries.slice(0, 5000) });
+      return JSON.stringify({ entries: entries });
     })();
     """
 

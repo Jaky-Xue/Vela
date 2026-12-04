@@ -62,7 +62,8 @@ struct NovelReaderView: View {
     /// The chapter URL the adjacent-chapter prefetch is already fetching.
     /// `prepare` and `load` can both ask for the same prefetch; restarting it
     /// would throw away the page that is nearly ready.
-    @State private var prefetchingUrl: String?
+    @State private var prefetch: (url: String, task: Task<NovelExtraction?, Never>)?
+    @State private var chapterAliases: [String: String] = [:]
     @State private var showTOC = false
     /// Whether the header and chapter controls are on screen. Reading starts
     /// with them hidden so the chapter is the only thing visible; a tap in the
@@ -154,6 +155,7 @@ struct NovelReaderView: View {
         .task { await prepare() }
         .onDisappear {
             saveNow()
+            cancelPrefetch()
             runtime.cancel()
         }
         .onChange(of: env.privateNovelSessionGeneration) { _, generation in
@@ -161,6 +163,7 @@ struct NovelReaderView: View {
             // close this reader; the generation checks above already stop any
             // late write into the session that replaced it.
             guard isPrivateSession, sessionGeneration != generation else { return }
+            cancelPrefetch()
             runtime.cancel()
             onClose()
         }
@@ -452,9 +455,6 @@ struct NovelReaderView: View {
         // several seconds on a script-driven site.
         scheduleAdjacentPrefetch()
         await loadTOCIfNeeded()
-        // A catalog names the next chapter more reliably than a route guess.
-        // If it changed the target, warm that one instead.
-        scheduleAdjacentPrefetch()
     }
 
     /// Loads the cached TOC, or fetches it from the book's TOC page once.
@@ -484,12 +484,12 @@ struct NovelReaderView: View {
         defer { isLoadingTOC = false }
         let dataStore = loaderDataStore
         var result = await runtime.tocLoader.load(urlString: source, dataStore: dataStore)
-        guard isSessionCurrent else { return }
+        guard isSessionCurrent, runtime.library != nil, !Task.isCancelled else { return }
         if result == nil || result?.isEmpty == true,
            let derived = NovelURLRoute.catalogURL(for: chapterURL),
            derived != source {
             result = await runtime.tocLoader.load(urlString: derived, dataStore: dataStore)
-            guard isSessionCurrent else { return }
+            guard isSessionCurrent, runtime.library != nil, !Task.isCancelled else { return }
             if let entries = result, !entries.isEmpty {
                 library.saveTOCSource(bookId: currentBook.id, url: derived)
             }
@@ -501,6 +501,7 @@ struct NovelReaderView: View {
                 tocEntries = merged
                 library.saveTOC(bookId: currentBook.id, entries: merged)
             }
+            scheduleAdjacentPrefetch()
         }
     }
 
@@ -508,7 +509,9 @@ struct NovelReaderView: View {
         guard isSessionCurrent, let library else { return }
         guard !isLoading, !url.isEmpty else { return }
 
-        if let cached = library.chapter(bookId: currentBook.id, url: url) {
+        let pending = prefetch?.url == url ? prefetch?.task : nil
+        if pending == nil { cancelPrefetch() }
+        if let cached = library.chapter(bookId: currentBook.id, url: chapterAliases[url] ?? url) {
             chapter = cached
             progress = restoring
             progressBox.value = restoring
@@ -523,9 +526,19 @@ struct NovelReaderView: View {
         isLoading = true
         statusMessage = nil
         let dataStore = loaderDataStore
-        let extraction = await runtime.chapterLoader.load(urlString: url, dataStore: dataStore)
+        let prefetched = await pending?.value
+        guard isSessionCurrent, runtime.library != nil, !Task.isCancelled else {
+            isLoading = false
+            return
+        }
+        let extraction: NovelExtraction?
+        if let prefetched {
+            extraction = prefetched
+        } else {
+            extraction = await runtime.chapterLoader.load(urlString: url, dataStore: dataStore)
+        }
         isLoading = false
-        guard isSessionCurrent else { return }
+        guard isSessionCurrent, runtime.library != nil, !Task.isCancelled else { return }
 
         guard let extraction else {
             statusMessage = "网络或页面结构让这一章无法载入。"
@@ -547,8 +560,8 @@ struct NovelReaderView: View {
                 nextUrl: extraction.nextUrl
             )
 
-        progress = 0
-        progressBox.value = 0
+        progress = restoring
+        progressBox.value = restoring
         chapter = stored
         currentBook.currentChapterUrl = stored.url
         currentBook.currentChapterTitle = stored.title
@@ -568,11 +581,11 @@ struct NovelReaderView: View {
     /// numbered, and `NovelURLRoute` can take the step.
     private func neighborTarget(offset: Int) -> (url: String, index: Int)? {
         guard let chapter else { return nil }
-        if offset > 0, !chapter.nextUrl.isEmpty {
-            return (chapter.nextUrl, chapter.index + 1)
-        }
-        if offset < 0, !chapter.previousUrl.isEmpty {
-            return (chapter.previousUrl, max(0, chapter.index - 1))
+        let linked = offset > 0 ? chapter.nextUrl : chapter.previousUrl
+        let derived = NovelURLRoute.shifted(chapter.url, by: offset)
+        let index = max(0, chapter.index + offset)
+        if !linked.isEmpty, linked != derived, linked != chapter.url {
+            return (linked, index)
         }
         if let neighbor = library?.tocNeighbor(
             bookId: currentBook.id,
@@ -581,8 +594,8 @@ struct NovelReaderView: View {
         ) {
             return (neighbor.entry.url, neighbor.index)
         }
-        guard let derived = NovelURLRoute.shifted(chapter.url, by: offset) else { return nil }
-        return (derived, max(0, chapter.index + offset))
+        guard let derived else { return nil }
+        return (derived, index)
     }
 
     private var resolvedNextUrl: String {
@@ -596,8 +609,6 @@ struct NovelReaderView: View {
     private func goNext() {
         guard isSessionCurrent else { return }
         guard !isLoading, let target = neighborTarget(offset: 1) else { return }
-        runtime.adjacentChapterLoader.cancel()
-        prefetchingUrl = nil
         saveNow()
         Task { @MainActor in
             await load(url: target.url, index: target.index)
@@ -607,8 +618,6 @@ struct NovelReaderView: View {
     private func goPrevious() {
         guard isSessionCurrent else { return }
         guard !isLoading, let target = neighborTarget(offset: -1) else { return }
-        runtime.adjacentChapterLoader.cancel()
-        prefetchingUrl = nil
         saveNow()
         Task { @MainActor in
             await load(url: target.url, index: target.index)
@@ -619,38 +628,37 @@ struct NovelReaderView: View {
     /// does not move the reading position; it only makes the next tap find the
     /// already-extracted chapter in the existing cache.
     private func scheduleAdjacentPrefetch() {
-        guard isSessionCurrent, let library,
+        guard isSessionCurrent, !isLoading, let library,
               let current = chapter,
               let target = neighborTarget(offset: 1),
-              prefetchingUrl != target.url,
-              library.chapter(bookId: currentBook.id, url: target.url) == nil else { return }
+              prefetch?.url != target.url else { return }
+        cancelPrefetch()
+        guard library.chapter(bookId: currentBook.id, url: chapterAliases[target.url] ?? target.url) == nil else { return }
         let expectedChapterURL = current.url
         let bookId = currentBook.id
         let dataStore = loaderDataStore
-        prefetchingUrl = target.url
-        Task { @MainActor in
-            defer {
-                if self.prefetchingUrl == target.url { self.prefetchingUrl = nil }
-            }
-            guard let extraction = await self.runtime.adjacentChapterLoader.load(
+        let task = Task { @MainActor () -> NovelExtraction? in
+            guard !Task.isCancelled,
+                  let extraction = await self.runtime.adjacentChapterLoader.load(
                 urlString: target.url,
                 dataStore: dataStore
-            ) else { return }
+            ), !Task.isCancelled else { return nil }
             guard self.isSessionCurrent,
                   self.chapter?.url == expectedChapterURL,
-                  self.currentBook.id == bookId else { return }
-            // Sites often redirect a chapter to its canonical address. The
-            // prefetched row is stored under the address that actually loaded,
-            // so the current chapter has to remember it too or the next tap
-            // would ask for the redirecting URL and miss the cache.
-            if extraction.chapterUrl != target.url,
-               var current = self.chapter,
-               current.url == expectedChapterURL {
-                current.nextUrl = extraction.chapterUrl
-                self.chapter = current
+                  self.currentBook.id == bookId else { return nil }
+            if extraction.chapterUrl != target.url {
+                self.chapterAliases[target.url] = extraction.chapterUrl
             }
             library.store(extraction, bookId: bookId, index: target.index)
+            return extraction
         }
+        prefetch = (target.url, task)
+    }
+
+    private func cancelPrefetch() {
+        prefetch?.task.cancel()
+        prefetch = nil
+        runtime.adjacentChapterLoader.cancel()
     }
 
     private func close() {

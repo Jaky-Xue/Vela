@@ -118,32 +118,33 @@ final class NovelTOCLoader: NSObject, WKNavigationDelegate {
         pollingTask?.cancel()
         pollingTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            // Static catalogs are usually complete at didFinish. Keep polling
-            // briefly, though, because hash-routed sites append volume after
-            // volume; publishing the first non-empty paint was what truncated
-            // long books.
-            var best = await NovelModeService.extractTOC(from: webView) ?? []
-            var stablePolls = 0
-            let delays: [UInt64] = [
-                400_000_000, 600_000_000, 900_000_000,
-                1_300_000_000, 1_800_000_000
-            ]
-            for delay in delays {
-                try? await Task.sleep(nanoseconds: delay)
+            let clock = ContinuousClock()
+            let start = clock.now
+            var lastChange = start
+            var best: [NovelTOCEntry] = []
+            while clock.now - start < .seconds(18) {
                 guard !Task.isCancelled else { return }
                 let entries = await NovelModeService.extractTOC(from: webView) ?? []
+                guard !Task.isCancelled else { return }
                 let merged = NovelModeService.mergeTOC(best, with: entries)
-                stablePolls = merged.count == best.count ? stablePolls + 1 : 0
+                if merged != best { lastChange = clock.now }
                 best = merged
-                // Three quiet polls, not two: a catalog fetched from an API
-                // can pause for over a second between its placeholder list and
-                // the complete one, and publishing at the first pause was what
-                // truncated long books.
-                if best.count >= 3, stablePolls >= 3 {
-                    self.finish(best)
-                    return
-                }
+                // Scroll through the page to activate lazy chapter rows.
+                let advanced = (try? await webView.evaluateJavaScript("""
+                    (() => {
+                      const root = document.scrollingElement;
+                      if (!root || root.scrollTop + root.clientHeight + 2 >= root.scrollHeight) return false;
+                      root.scrollTop += Math.max(1, root.clientHeight * 0.85);
+                      return true;
+                    })()
+                    """)) as? Bool ?? false
+                guard !Task.isCancelled else { return }
+                if advanced { lastChange = clock.now }
+                if !best.isEmpty, clock.now - start >= .seconds(5),
+                   clock.now - lastChange >= .seconds(3) { break }
+                try? await Task.sleep(for: .milliseconds(250))
             }
+            guard !Task.isCancelled else { return }
             self.finish(best.isEmpty ? nil : best)
         }
     }

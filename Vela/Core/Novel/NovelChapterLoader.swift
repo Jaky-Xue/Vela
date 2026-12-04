@@ -11,8 +11,6 @@
 //  released. Its data store is injected: the default session for ordinary
 //  reading, the window's private store for private reading.
 //
-//  The view is small and never added to the hierarchy; WebKit still lays out
-//  and executes a detached view, which is all the extractor needs.
 //
 
 import Foundation
@@ -125,36 +123,31 @@ final class NovelChapterLoader: NSObject, WKNavigationDelegate {
 
 // MARK: - WKNavigationDelegate
 
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        startExtraction(in: webView)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        startExtraction(in: webView)
+    }
+
+    private func startExtraction(in webView: WKWebView) {
         guard webView === self.webView else { return }
-        // A chapter URL often redirects to the site's canonical form; the
-        // extraction and the shelf should both use the page that actually
-        // loaded, or a return visit would re-run the redirect every time.
-        let url = webView.url?.absoluteString ?? targetUrl
         pollingTask?.cancel()
         pollingTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            // A normal chapter is complete at didFinish. Parsing it here avoids
-            // the previous unconditional one-second delay.
-            if let extraction = await NovelModeService.extract(from: webView, url: url) {
-                self.finish(extraction)
-                return
-            }
-            // Hash-routed sites paint the chapter after didFinish. Short early
-            // polls make the common slow case noticeably faster.
-            let delays: [UInt64] = [
-                250_000_000, 400_000_000, 700_000_000,
-                1_000_000_000, 1_500_000_000, 2_000_000_000
-            ]
-            for delay in delays {
-                try? await Task.sleep(nanoseconds: delay)
+            var delay = 150
+            while !Task.isCancelled {
+                let url = webView.url?.absoluteString ?? self.targetUrl
+                let extraction = await NovelModeService.extract(from: webView, url: url)
                 guard !Task.isCancelled else { return }
-                if let extraction = await NovelModeService.extract(from: webView, url: url) {
+                if let extraction, (webView.url?.absoluteString ?? self.targetUrl) == url {
                     self.finish(extraction)
                     return
                 }
+                try? await Task.sleep(for: .milliseconds(delay))
+                delay = min(delay * 2, 750)
             }
-            self.finish(nil)
         }
     }
 

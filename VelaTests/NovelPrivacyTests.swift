@@ -60,6 +60,12 @@ final class NovelPrivacyTests: XCTestCase {
                        [first, second])
         XCTAssertEqual(NovelModeService.mergeTOC([first, second, third], with: [first]),
                        [first, second, third])
+        XCTAssertEqual(NovelModeService.mergeTOC([first, second], with: [second, third]),
+                       [first, second, third])
+        XCTAssertEqual(NovelModeService.mergeTOC([second, third], with: [first, third]),
+                       [first, second, third])
+        XCTAssertEqual(NovelModeService.mergeTOC([first, second], with: [third]),
+                       [first, second, third])
     }
 
     func testTOCExtractorAcceptsScriptDrivenChapterLinks() {
@@ -67,7 +73,7 @@ final class NovelPrivacyTests: XCTestCase {
         XCTAssertTrue(script.contains("data-href"))
         XCTAssertTrue(script.contains("onclick"))
         XCTAssertTrue(script.contains("looksLikeEntry"))
-        XCTAssertTrue(script.contains("markedAnchors"))
+        XCTAssertTrue(script.contains("anchor.closest(catalogSelector)"))
     }
 
     // MARK: - Fixtures

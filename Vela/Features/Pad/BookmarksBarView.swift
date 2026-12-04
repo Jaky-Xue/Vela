@@ -49,6 +49,7 @@ struct BookmarksBarView: View {
     /// named space on its content, so these frames do not change while the
     /// strip scrolls.
     @State private var dragFrames: [String: CGRect] = [:]
+    @State private var dragOrigin: CGRect?
     @State private var dragTranslation: CGSize = .zero
     /// A long press that moved is a drag, never a tap; the release at the end
     /// of it must not open the bookmark.
@@ -203,47 +204,55 @@ struct BookmarksBarView: View {
     }
 
     private func bookmarkButton(_ node: BookmarkNode) -> some View {
-        Button {
-            // The release that ended a drag is not a tap.
-            if suppressTap {
-                suppressTap = false
-                return
+        HStack(spacing: 0) {
+            Button {
+                // The release that ended a drag is not a tap.
+                if suppressTap {
+                    suppressTap = false
+                    return
+                }
+                guard draggingId == nil else { return }
+                guard let url = BrowserUrlResolver.storedUrl(node.url) else { return }
+                onNavigate(url)
+            } label: {
+                bookmarkLabel(node)
             }
-            guard draggingId == nil else { return }
-            guard let url = BrowserUrlResolver.storedUrl(node.url) else { return }
-            onNavigate(url)
-        } label: {
-            bookmarkLabel(node)
+            .buttonStyle(BookmarkGlassButtonStyle())
+            .hoverEffect(.highlight)
+            .highPriorityGesture(dragGesture(for: node))
+            Menu {
+                Button("编辑书签", systemImage: "pencil") {
+                    editingNode = node
+                }
+                Button("在新标签页打开", systemImage: "plus.square.on.square") {
+                    guard let url = BrowserUrlResolver.storedUrl(node.url) else { return }
+                    env.tabManager.openTab(
+                        url: url,
+                        openSource: .shortcut,
+                        activate: false
+                    )
+                }
+                Divider()
+                Button("删除书签", systemImage: "trash", role: .destructive) {
+                    nodeToDelete = node
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.caption)
+                    .frame(width: 26, height: 32)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("书签操作")
         }
-        .buttonStyle(BookmarkGlassButtonStyle())
-        .hoverEffect(.highlight)
         // The carried copy is the only module the finger can see; the slot
         // keeps its space as a gap the other bookmarks slide around.
         .opacity(draggingId == node.id ? 0 : 1)
-        .simultaneousGesture(dragGesture(for: node))
         .background {
             GeometryReader { proxy in
                 Color.clear.preference(
                     key: BookmarkBarFramesKey.self,
                     value: [node.id: proxy.frame(in: .named(Self.dragSpace))]
                 )
-            }
-        }
-        .contextMenu {
-            Button("编辑书签", systemImage: "pencil") {
-                editingNode = node
-            }
-            Button("在新标签页打开", systemImage: "plus.square.on.square") {
-                guard let url = BrowserUrlResolver.storedUrl(node.url) else { return }
-                env.tabManager.openTab(
-                    url: url,
-                    openSource: .shortcut,
-                    activate: false
-                )
-            }
-            Divider()
-            Button("删除书签", systemImage: "trash", role: .destructive) {
-                nodeToDelete = node
             }
         }
         .accessibilityHint(draggingId == nil ? "长按并拖动可排序" : "")
@@ -270,7 +279,7 @@ struct BookmarksBarView: View {
     private var floatingBookmark: some View {
         if let id = draggingId,
            let node = bookmarks.first(where: { $0.id == id }),
-           let frame = dragFrames[id] {
+           let frame = dragOrigin {
             bookmarkLabel(node)
                 .frame(width: frame.width)
                 .scaleEffect(reduceMotion ? 1 : 1.06)
@@ -293,11 +302,9 @@ struct BookmarksBarView: View {
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.dragSpace)))
             .onChanged { value in
                 guard case .second(true, let drag?) = value else { return }
-                // A long press that stays where it started is the module's
-                // context menu; picking it up waits for real movement.
                 let dx = drag.translation.width
                 let dy = drag.translation.height
-                guard dx * dx + dy * dy > 36 else { return }
+                guard draggingId == node.id || dx * dx + dy * dy > 36 else { return }
                 beginDragging(node)
                 guard draggingId == node.id else { return }
                 dragTranslation = drag.translation
@@ -309,7 +316,8 @@ struct BookmarksBarView: View {
     }
 
     private func beginDragging(_ node: BookmarkNode) {
-        guard draggingId == nil, parentIds[node.id] != nil else { return }
+        guard draggingId == nil, parentIds[node.id] != nil, let frame = dragFrames[node.id] else { return }
+        dragOrigin = frame
         draggingId = node.id
         dragOrder = bookmarks.map(\.id)
         dragTranslation = .zero
@@ -324,22 +332,14 @@ struct BookmarksBarView: View {
         // The finger decides the slot. Only siblings move past each other: a
         // bookmark inside a folder stays in that folder, so the bar can sort
         // but cannot silently restructure the tree.
-        let siblings = order.filter { $0 != node.id && parentIds[$0] == parent }
-        guard !siblings.isEmpty else { return }
+        var siblings = order.filter { $0 != node.id && parentIds[$0] == parent }
         let insertion = siblings.firstIndex {
             (dragFrames[$0]?.midX ?? .greatestFiniteMagnitude) > fingerX
         } ?? siblings.count
-
-        var next = order.filter { $0 != node.id }
-        if insertion < siblings.count,
-           let anchor = siblings.dropFirst(insertion).first,
-           let index = next.firstIndex(of: anchor) {
-            next.insert(node.id, at: index)
-        } else if let anchor = siblings.last,
-                  let index = next.firstIndex(of: anchor) {
-            next.insert(node.id, at: index + 1)
-        } else {
-            return
+        siblings.insert(node.id, at: insertion)
+        var reordered = siblings.makeIterator()
+        let next = order.map { id in
+            parentIds[id] == parent ? (reordered.next() ?? id) : id
         }
         guard next != order else { return }
         BrowserHaptics.selection()
@@ -374,11 +374,14 @@ struct BookmarksBarView: View {
                 }
             }
             ids.append(contentsOf: remaining)
-            env.bookmarks.reorder(parentNodeId: parent, orderedChildIds: ids)
+            if ids != full.map(\.id) {
+                env.bookmarks.reorder(parentNodeId: parent, orderedChildIds: ids)
+            }
         }
         withAnimation(BrowserMotion.tileDrag(reduceMotion)) {
             draggingId = nil
             dragOrder = nil
+            dragOrigin = nil
             dragTranslation = .zero
         }
         // The module is back in its slot as soon as the animation starts; a tap
