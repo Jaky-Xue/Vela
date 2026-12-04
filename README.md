@@ -1,5 +1,9 @@
 # Vela
 
+<p align="center">
+  <img src="docs/images/app-icon.png" width="128" alt="Vela 应用图标">
+</p>
+
 当前实现与支持范围见 [4.2 更新说明](RELEASE_4.2.111.md)。
 
 **一个 iOS 原生浏览器。** 标签页、广告过滤、用户脚本、小说模式与书架、密码与保险箱、无痕浏览都在，而且全都跑在这台设备上。
@@ -9,6 +13,44 @@
 [![平台](https://img.shields.io/badge/iOS-17.0%2B-lightgrey)](https://github.com/Jaky-Xue/Vela/releases/latest)
 
 Vela 用系统 WebKit 渲染网页，不带自己的网络栈，也没有账号体系。没有登录，没有云端，没有遥测——装上去就是一个能用的浏览器，卸载之后不留下任何东西。
+
+## 实机截图
+
+下面是 Vela 在模拟器里真实跑起来的界面，与应用内的欢迎引导用的是同一组截图；截图中的网页是本地测试页。
+
+### 手机
+
+<p align="center">
+  <img src="docs/images/iphone-home.png" height="380" alt="手机首页：开始浏览与底部工具栏">
+  <img src="docs/images/iphone-browser.png" height="380" alt="手机浏览网页">
+  <img src="docs/images/iphone-tabs.png" height="380" alt="手机标签页网格">
+</p>
+
+<p align="center"><sub>首页 · 浏览 · 标签页</sub></p>
+
+<p align="center">
+  <img src="docs/images/iphone-menu.png" height="380" alt="手机菜单面板">
+  <img src="docs/images/iphone-settings.png" height="380" alt="手机设置：外观模式">
+  <img src="docs/images/iphone-private.png" height="380" alt="手机无痕浏览">
+</p>
+
+<p align="center"><sub>菜单 · 设置 · 无痕浏览</sub></p>
+
+### 平板
+
+<p align="center">
+  <img src="docs/images/ipad-home.png" height="380" alt="平板顶部工具栏与首页">
+  <img src="docs/images/ipad-tabs.png" height="380" alt="平板标签页网格">
+</p>
+
+<p align="center"><sub>顶部工具栏与首页 · 标签页</sub></p>
+
+<p align="center">
+  <img src="docs/images/ipad-menu.png" height="380" alt="平板菜单面板">
+  <img src="docs/images/ipad-settings.png" height="380" alt="平板设置：外观模式">
+</p>
+
+<p align="center"><sub>菜单 · 设置</sub></p>
 
 ---
 
