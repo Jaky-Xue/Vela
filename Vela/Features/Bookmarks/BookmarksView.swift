@@ -26,6 +26,8 @@ struct BookmarksView: View {
 
     @State private var path: [String] = []
     @State private var searchText = ""
+    @GestureState private var isHoldingBookmark = false
+    @State private var menuNodeID: String?
     @State private var editingNode: BookmarkNode?
     @State private var showingNewFolder = false
     @State private var newFolderName = ""
@@ -252,41 +254,40 @@ struct BookmarksView: View {
     @ViewBuilder
     private func row(for item: BookmarkTreeItem) -> some View {
         let node = item.node
-        HStack(spacing: 0) {
-            Button {
-                // The release that ended a drag is not a tap.
-                if suppressTap {
-                    suppressTap = false
-                    return
-                }
-                guard draggingId == nil else { return }
-                if node.isFolder {
-                    path.append(node.id)
-                } else if let url = Self.resolvedUrl(node.url) {
-                    openInBrowser(url)
-                }
-            } label: {
-                BrowserListRow(
-                    title: node.title,
-                    subtitle: node.isFolder ? "\(item.descendantCount) 项" : node.displayHost
-                ) {
-                    nodeIcon(node)
-                } trailing: {
-                    if node.isFolder {
-                        Image(systemName: "chevron.right")
-                            .font(BrowserTypography.footnote.weight(.semibold))
-                            .foregroundStyle(palette.secondaryText)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .padding(.horizontal, BrowserSpacing.compact)
-                .background(palette.controlFill, in: RoundedRectangle(cornerRadius: BrowserRadius.field, style: .continuous))
+        Button {
+            // The release that ended a drag is not a tap.
+            if suppressTap {
+                suppressTap = false
+                return
             }
-            .buttonStyle(BookmarkGlassButtonStyle())
-            .highPriorityGesture(dragGesture(for: item), including: canDrag ? .all : .none)
-            Menu {
+            guard draggingId == nil, !isHoldingBookmark, menuNodeID == nil else { return }
+            if node.isFolder {
+                path.append(node.id)
+            } else if let url = Self.resolvedUrl(node.url) {
+                openInBrowser(url)
+            }
+        } label: {
+            BrowserListRow(
+                title: node.title,
+                subtitle: node.isFolder ? "\(item.descendantCount) 项" : node.displayHost
+            ) {
+                nodeIcon(node)
+            } trailing: {
+                EmptyView()
+            }
+            .padding(.horizontal, BrowserSpacing.compact)
+            .background(palette.controlFill, in: RoundedRectangle(cornerRadius: BrowserRadius.field, style: .continuous))
+        }
+        .buttonStyle(BookmarkGlassButtonStyle())
+        .simultaneousGesture(dragGesture(for: item))
+        .popover(isPresented: Binding(
+            get: { menuNodeID == node.id },
+            set: { if !$0, menuNodeID == node.id { menuNodeID = nil } }
+        )) {
+            VStack(alignment: .leading, spacing: 12) {
                 if !node.isFolder {
                     Button("在新标签页打开", systemImage: "plus.square.on.square") {
+                        menuNodeID = nil
                         guard let url = Self.resolvedUrl(node.url) else { return }
                         env.tabManager.openTab(
                             url: url,
@@ -295,19 +296,24 @@ struct BookmarksView: View {
                         )
                     }
                     Button("拷贝网址", systemImage: "doc.on.doc") {
+                        menuNodeID = nil
                         UIPasteboard.general.string = node.url
                     }
                     Divider()
                 }
-                Button("编辑", systemImage: "pencil") { editingNode = node }
-                Button("删除", systemImage: "trash", role: .destructive) { nodeToDelete = node }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .frame(minWidth: 44, minHeight: 44)
+                Button("编辑", systemImage: "pencil") {
+                    menuNodeID = nil
+                    editingNode = node
+                }
+                Button("删除", systemImage: "trash", role: .destructive) {
+                    menuNodeID = nil
+                    nodeToDelete = node
+                }
             }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("书签操作")
+            .padding()
+            .presentationCompactAdaptation(.popover)
         }
+        .accessibilityAction(named: Text("书签操作")) { menuNodeID = node.id }
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .opacity(draggingId == node.id ? 0 : 1)
@@ -334,7 +340,7 @@ struct BookmarksView: View {
                 .tint(.orange)
             }
         }
-        .accessibilityHint(canDrag && draggingId == nil ? "长按并拖动可排序" : "")
+        .accessibilityHint(canDrag ? "长按显示书签操作，继续移动可排序" : "长按显示书签操作")
     }
 
     private func nodeIcon(_ node: BookmarkNode) -> some View {
@@ -379,20 +385,30 @@ struct BookmarksView: View {
 
     /// A long press followed by movement lifts the row.
     private func dragGesture(for item: BookmarkTreeItem) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.32)
+        LongPressGesture(minimumDuration: 0.22, maximumDistance: 12)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.listSpace)))
+            .updating($isHoldingBookmark) { value, isHolding, _ in
+                if case .second(true, _) = value { isHolding = true }
+            }
             .onChanged { value in
                 guard case .second(true, let drag?) = value else { return }
                 let dx = drag.translation.width
                 let dy = drag.translation.height
-                guard draggingId == item.id || dx * dx + dy * dy > 36 else { return }
+                guard draggingId == item.id || hypot(dx, dy) >= 12 else { return }
                 beginDragging(item)
                 guard draggingId == item.node.id else { return }
                 dragOffset = drag.translation.height
                 moveDragged(item, fingerY: drag.location.y)
             }
-            .onEnded { _ in
-                endDragging()
+            .onEnded { value in
+                if draggingId != nil {
+                    endDragging()
+                } else if case .second(true, _) = value {
+                    suppressTap = true
+                    BrowserHaptics.lightImpact()
+                    menuNodeID = item.id
+                    DispatchQueue.main.async { suppressTap = false }
+                }
             }
     }
 
