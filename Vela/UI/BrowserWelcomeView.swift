@@ -1,4 +1,4 @@
-// The guide previews gestures with the same reduced-motion policy as chrome.
+// The guide shows simulator screenshots with animated touch indicators.
 import SwiftUI
 import UIKit
 
@@ -33,7 +33,6 @@ struct BrowserWelcomeView: View {
         "在\(usesTopToolbar ? "顶部工具栏向下拖" : "底部工具栏向上拖")，看到返回首页的提示后松手，即可打开主页标签页。",
         "手指从屏幕左边缘向右滑，返回上一网页。在没有网页历史时，还可以返回来源标签页或主页。"
     ] }
-    private let symbols = ["magnifyingglass", "square.on.square", "bookmark", "hand.raised", "slider.horizontal.3", "rectangle.compress.vertical", "house", "chevron.backward"]
 
     private var usesTopToolbar: Bool {
         switch layout {
@@ -195,126 +194,166 @@ struct BrowserWelcomeView: View {
     }
 
     private func illustration(compact: Bool) -> some View {
-        VStack(spacing: compact ? 16 : 24) {
-            if !reduceMotion && scenePhase == .active {
-                heroGlyph(compact: compact)
-                    .phaseAnimator([false, true]) { glyph, raised in
-                        glyph.offset(y: raised ? -5 : 0)
-                            .scaleEffect(raised ? 1.03 : 1)
-                    } animation: { _ in BrowserMotion.welcomeFloat(reduceMotion) }
-            } else {
-                heroGlyph(compact: compact)
-            }
-            demonstration
-                .padding(compact ? 14 : 18)
-                .frame(maxWidth: .infinity, minHeight: compact ? 84 : 100)
-                .browserCard()
-        }
+        WelcomeScreenshot(
+            frame: screenshot,
+            animates: !reduceMotion && scenePhase == .active
+        )
+        .frame(height: compact ? 160 : 240)
         .id(step)
         .transition(.opacity)
     }
 
-    private func heroGlyph(compact: Bool) -> some View {
-        Image(systemName: symbols[step])
-            .font(.system(size: compact ? 30 : 38, weight: .medium))
-            .foregroundStyle(palette.accent)
-            .frame(width: compact ? 64 : 88, height: compact ? 64 : 88)
-            .background(palette.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: compact ? 20 : 28))
-    }
-
-    @ViewBuilder private var demonstration: some View {
+    private var screenshot: WelcomeScreenshot.Frame {
+        let device = usesTopToolbar ? "pad" : "phone"
         switch step {
         case 0:
-            HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass").foregroundStyle(palette.accent)
-                Text("搜索或输入网址").font(.subheadline)
-                Spacer(minLength: 0)
-                Image(systemName: "arrow.right")
-            }
-            .padding(14)
-            .browserSearchField()
+            return .init(name: "guide-\(device)-home", top: usesTopToolbar ? 0 : 0.70,
+                         height: usesTopToolbar ? 0.32 : 0.30,
+                         start: CGPoint(x: 0.48, y: toolbarY))
         case 1:
-            HStack(spacing: 12) {
-                ForEach(0..<3) { index in
-                    VStack(alignment: .leading, spacing: 12) {
-                        Image(systemName: index == 2 ? "plus" : "globe")
-                            .foregroundStyle(palette.accent)
-                        RoundedRectangle(cornerRadius: 3).fill(palette.accent.opacity(0.12))
-                            .frame(height: 20)
-                    }
-                    .padding(12)
-                    .browserCard(radius: 12)
-                }
-            }
+            return .init(name: "guide-\(device)-tabs", top: 0.04, height: 0.56,
+                         start: CGPoint(x: usesTopToolbar ? 0.80 : 0.60, y: usesTopToolbar ? 0.085 : 0.123))
         case 2:
-            HStack(spacing: 22) {
-                Label("书签", systemImage: "bookmark")
-                Label("主页", systemImage: "house")
-            }
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(palette.accent)
+            return .init(name: "guide-\(device)-menu", top: 0.06, height: 0.70,
+                         start: CGPoint(x: usesTopToolbar ? 0.285 : 0.124, y: usesTopToolbar ? 0.196 : 0.218),
+                         horizontalCrop: usesTopToolbar ? 0.23...0.77 : 0...1)
         case 3:
-            HStack(spacing: 24) {
-                ForEach(["eyeglasses", "shield.lefthalf.filled", "curlybraces"], id: \.self) { symbol in
-                    Image(systemName: symbol)
-                        .font(.title2)
-                        .foregroundStyle(palette.accent)
-                        .frame(width: 44, height: 44)
-                }
-            }
+            return .init(name: "guide-\(device)-menu", top: 0.06, height: 0.70,
+                         start: CGPoint(x: usesTopToolbar ? 0.392 : 0.314, y: usesTopToolbar ? 0.62 : 0.64),
+                         result: .init(name: "guide-phone-private", top: 0.07, height: 0.45),
+                         horizontalCrop: usesTopToolbar ? 0.23...0.77 : 0...1)
         case 4:
-            VStack(spacing: 14) {
-                Label("外观与工具栏", systemImage: "paintpalette")
-                HStack(spacing: 12) {
-                    ForEach([Color.blue, .purple, .mint, .orange], id: \.self) { color in
-                        Circle().fill(color.gradient).frame(width: 24, height: 24)
-                    }
-                }
-            }
-            .font(.subheadline.weight(.medium))
+            return .init(name: "guide-\(device)-settings", top: 0.08, height: 0.53,
+                         start: CGPoint(x: 0.26, y: 0.34))
+        case 5:
+            return browserScreenshot(device: device, start: CGPoint(x: 0.55, y: toolbarY),
+                                     end: CGPoint(x: 0.55, y: toolbarY + (usesTopToolbar ? -0.07 : 0.027)))
+        case 6:
+            return browserScreenshot(device: device, start: CGPoint(x: 0.55, y: toolbarY),
+                                     end: CGPoint(x: 0.55, y: toolbarY + (usesTopToolbar ? 0.22 : -0.22)),
+                                     result: .init(name: "guide-\(device)-home", top: 0.03, height: 0.40))
         default:
-            if !reduceMotion && scenePhase == .active {
-                gesturePreview(progress: 0)
-                    .phaseAnimator([false, true]) { _, moved in
-                        gesturePreview(progress: moved ? 1 : 0)
-                    } animation: { moved in
-                        BrowserMotion.welcomePreview(reduceMotion, moved: moved)
-                    }
-            } else {
-                gesturePreview(progress: 1)
-            }
+            return .init(name: "guide-\(device)-browser", top: 0.04, height: 0.52,
+                         start: CGPoint(x: 0.025, y: 0.43), end: CGPoint(x: 0.50, y: 0.43))
         }
     }
 
-    private func gesturePreview(progress: CGFloat) -> some View {
-        let edgeSwipe = step == 7
-        let hiding = step == 5
-        let direction: CGFloat = (hiding == usesTopToolbar) ? -1 : 1
-        let arrow = edgeSwipe ? "arrow.right" : (direction < 0 ? "arrow.up" : "arrow.down")
-        return ZStack(alignment: usesTopToolbar ? .top : .bottom) {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(palette.accent.opacity(0.09))
-                .overlay {
-                    Image(systemName: step == 6 && progress == 1 ? "house.fill" : "doc.text")
-                        .font(.title3)
-                        .foregroundStyle(palette.secondaryText)
-                        .offset(x: edgeSwipe ? progress * 18 : 0)
+    private var toolbarY: CGFloat { usesTopToolbar ? 0.09 : 0.96 }
+
+    private func browserScreenshot(
+        device: String,
+        start: CGPoint,
+        end: CGPoint? = nil,
+        result: WelcomeScreenshot.Page? = nil
+    ) -> WelcomeScreenshot.Frame {
+        .init(name: "guide-\(device)-\(usesTopToolbar ? "home" : "browser")",
+              top: usesTopToolbar ? 0 : 0.58, height: 0.42,
+              start: start, end: end, result: result)
+    }
+}
+
+private struct WelcomeScreenshot: View {
+    struct Page {
+        let name: String
+        let top: CGFloat
+        let height: CGFloat
+        var horizontalCrop: ClosedRange<CGFloat> = 0...1
+    }
+
+    struct Frame {
+        let page: Page
+        let start: CGPoint
+        let end: CGPoint?
+        let result: Page?
+
+        init(
+            name: String, top: CGFloat, height: CGFloat, start: CGPoint,
+            end: CGPoint? = nil, result: Page? = nil, horizontalCrop: ClosedRange<CGFloat> = 0...1
+        ) {
+            page = Page(name: name, top: top, height: height, horizontalCrop: horizontalCrop)
+            self.start = start
+            self.end = end
+            self.result = result
+        }
+    }
+
+    let frame: Frame
+    let animates: Bool
+    @Environment(\.browserPalette) private var palette
+    @State private var started = Date()
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animates)) { context in
+            let phase = animates ? max(0, context.date.timeIntervalSince(started))
+                .truncatingRemainder(dividingBy: 3.6) : 1
+            let blend = min(1, max(0, min(phase - 1.55, 3.35 - phase) / 0.2))
+            GeometryReader { geometry in
+                let available = geometry.size
+                ZStack {
+                    if let result = frame.result, blend > 0 {
+                        picture(result, within: available, phase: nil)
+                            .opacity(blend)
+                    }
+                    picture(frame.page, within: available, phase: phase)
+                        .opacity(frame.result == nil ? 1 : 1 - blend)
                 }
-            if edgeSwipe {
-                Image(systemName: arrow)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                    .padding(.leading, 12 + progress * 36)
-            } else {
-                Capsule()
-                    .fill(palette.controlFill)
-                    .overlay { Image(systemName: arrow) }
-                    .frame(width: 100, height: 26)
-                    .offset(y: direction * progress * 14)
-                    .opacity(hiding ? 1 - progress * 0.48 : 1)
-                    .padding(.vertical, 8)
+                .frame(width: available.width, height: available.height)
             }
         }
-        .foregroundStyle(palette.accent)
-        .frame(height: 82)
+        .onAppear { started = Date() }
+        .onChange(of: animates) { _, active in if active { started = Date() } }
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private func picture(_ page: Page, within available: CGSize, phase: Double?) -> some View {
+        if let screenshot = UIImage(named: page.name) {
+            let ratio = screenshot.size.width / screenshot.size.height
+            let visibleWidth = page.horizontalCrop.upperBound - page.horizontalCrop.lowerBound
+            let fullHeight = min(available.width / (ratio * visibleWidth), available.height / page.height)
+            let width = fullHeight * ratio
+            Image(uiImage: screenshot)
+                .resizable()
+                .frame(width: width, height: fullHeight)
+                .offset(x: -page.horizontalCrop.lowerBound * width, y: -page.top * fullHeight)
+                .frame(width: visibleWidth * width, height: page.height * fullHeight, alignment: .topLeading)
+                .overlay(alignment: .topLeading) {
+                    if let phase {
+                        marker(phase: phase, width: width, height: fullHeight)
+                    }
+                }
+                .clipShape(.rect(cornerRadius: BrowserRadius.card))
+                .overlay {
+                    RoundedRectangle(cornerRadius: BrowserRadius.card)
+                        .strokeBorder(palette.secondaryText.opacity(0.2))
+                }
+        }
+    }
+
+    private func marker(phase: Double, width: CGFloat, height: CGFloat) -> some View {
+        let progress = animates ? CGFloat(min(1, max(0, (phase - 0.55) / 0.85))) : 1
+        let left = frame.page.horizontalCrop.lowerBound
+        let origin = CGPoint(x: (frame.start.x - left) * width, y: (frame.start.y - frame.page.top) * height)
+        let target = frame.end ?? frame.start
+        let end = CGPoint(x: (target.x - left) * width, y: (target.y - frame.page.top) * height)
+        let touch = CGPoint(x: origin.x + (end.x - origin.x) * progress,
+                            y: origin.y + (end.y - origin.y) * progress)
+        let pulse = animates ? 1 + 0.23 * sin(.pi * progress) : 1
+        return ZStack(alignment: .topLeading) {
+            if frame.end != nil {
+                Path { path in
+                    path.move(to: origin)
+                    path.addLine(to: touch)
+                }
+                .stroke(Color.blue.opacity(0.72), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            }
+            Circle()
+                .fill(Color.blue.opacity(0.25))
+                .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
+                .overlay { Circle().strokeBorder(Color.blue, lineWidth: 1).padding(-2) }
+                .frame(width: 18, height: 18)
+                .scaleEffect(pulse)
+                .position(touch)
+        }
     }
 }

@@ -7,6 +7,12 @@ import SwiftUI
 @MainActor
 final class ThemeMaterialRegressionTests: XCTestCase {
     func testRenderWelcomePagesOnPhoneAndPad() async throws {
+        for device in ["phone", "pad"] {
+            for page in ["browser", "tabs", "menu", "settings", "home"] {
+                _ = try XCTUnwrap(UIImage(named: "guide-\(device)-\(page)"))
+            }
+        }
+        _ = try XCTUnwrap(UIImage(named: "guide-phone-private"))
         let window = UIWindow()
         window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         defer { window.isHidden = true }

@@ -144,15 +144,6 @@ enum BrowserMotion {
         reduced ? nil : .easeInOut(duration: 1.9).repeatForever(autoreverses: true)
     }
 
-    static func welcomePreview(_ reduced: Bool, moved: Bool) -> Animation? {
-        guard !reduced else { return nil }
-        return moved ? .easeInOut(duration: 0.7).delay(0.3) : .easeInOut(duration: 0.45).delay(0.85)
-    }
-
-    static func welcomeFloat(_ reduced: Bool) -> Animation? {
-        reduced ? nil : .easeInOut(duration: 2.4)
-    }
-
     static func activityRefresh(_ reduced: Bool) -> Animation? {
         reduced ? nil : .easeInOut(duration: 0.9)
     }
