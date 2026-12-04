@@ -222,12 +222,21 @@ final class UIAndFilterRegressionTests: XCTestCase {
         window.windowScene=UIApplication.shared.connectedScenes.compactMap{$0 as? UIWindowScene}.first
         window.frame=CGRect(x:0,y:0,width:375,height:780); window.overrideUserInterfaceStyle = .light
         window.rootViewController=UIViewController(); window.makeKeyAndVisible()
-        for path in ["one","two","three"] {
-            let tab=env.tabManager.openTab(url:base.appendingPathComponent(path),privacyMode:.regular)
-            let web=try XCTUnwrap(env.tabManager.webView(for:tab.id))
-            web.frame=window.bounds;window.rootViewController!.view.addSubview(web)
-            let titles = ["one": "阅读 · 测试页面", "two": "灵感 · 测试页面", "three": "探索 · 测试页面"]
-            guard await waitForSettled(tab, expectingTitle: titles[path]) else { return }
+        defer {
+            window.isHidden = true
+            for tab in Array(env.tabManager.tabs) { env.tabManager.closeTab(id: tab.id) }
+        }
+        let fixtures = [("one", "阅读 · 测试页面"), ("two", "灵感 · 测试页面"), ("three", "探索 · 测试页面")]
+        let host = try XCTUnwrap(window.rootViewController?.view)
+        for (path, title) in fixtures {
+            let tab = env.tabManager.createTab(privacyMode: .regular)
+            let web = try await loadMountedFixture(
+                base.appendingPathComponent(path),
+                title: title,
+                in: tab,
+                manager: env.tabManager,
+                host: host
+            )
             let colors: [String: [UInt8]] = ["one": [247,250,255], "two": [255,248,239], "three": [242,251,245]]
             let config=WKSnapshotConfiguration();config.snapshotWidth=375
             var readyImage: UIImage?
@@ -288,8 +297,6 @@ final class UIAndFilterRegressionTests: XCTestCase {
             }
             let attachment=XCTAttachment(image:image);attachment.name=name;attachment.lifetime = .keepAlways;add(attachment)
         }
-        window.isHidden=true
-        for tab in Array(env.tabManager.tabs) { env.tabManager.closeTab(id:tab.id) }
     }
 
     private func waitForFixturePaint(_ web: WKWebView) async {

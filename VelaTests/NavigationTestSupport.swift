@@ -18,6 +18,7 @@
 
 import XCTest
 import Network
+import UIKit
 import WebKit
 @testable import Vela
 
@@ -458,4 +459,36 @@ func waitForSettled(
         guard let title else { return true }
         return tab.title == title
     }
+}
+
+/// Loads a local fixture after its web view is attached to a visible host.
+@MainActor
+func loadMountedFixture(
+    _ url: URL,
+    title: String,
+    in tab: BrowserTabState,
+    manager: TabManager,
+    host: UIView
+) async throws -> WKWebView {
+    let web = manager.ensureWebView(for: tab)
+    web.frame = host.bounds
+    host.addSubview(web)
+    manager.load(url: url, in: tab)
+
+    // A newly attached simulator web view can drop its first request before
+    // any provisional navigation callback. Reissue only an unstarted load.
+    let started = await pollUntil(timeout: 5) { tab.loadState != .requested }
+    if !started {
+        web.stopLoading()
+        manager.load(url: url, in: tab)
+    }
+
+    guard await waitForSettled(tab, expectingTitle: title) else {
+        throw FixtureNavigationError.didNotSettle
+    }
+    return web
+}
+
+private enum FixtureNavigationError: Error {
+    case didNotSettle
 }

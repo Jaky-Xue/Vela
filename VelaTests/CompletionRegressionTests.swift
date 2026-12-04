@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 import WebKit
 @testable import Vela
 
@@ -121,8 +122,21 @@ final class CompletionRegressionTests: XCTestCase {
         """
         var script=InstalledUserScriptState(name:"Native network",source:source,matches:["*://*/*"],grants:[.gmFetch,.gmDownload],runAt:.documentEnd)
         script.connectRules=["self"];try h.coordinator.userScripts.upsert(script)
-        let tab=h.open(base.appendingPathComponent("page"));await waitForSettled(tab,expectingTitle:"Native networking")
-        let web=try XCTUnwrap(h.tabManager.webView(for:tab.id))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 780))
+        window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let host = try XCTUnwrap(window.rootViewController?.view)
+        let tab = h.tabManager.createTab(privacyMode: .regular)
+        defer { h.tabManager.closeTab(id: tab.id) }
+        let web = try await loadMountedFixture(
+            base.appendingPathComponent("page"),
+            title: "Native networking",
+            in: tab,
+            manager: h.tabManager,
+            host: host
+        )
         try await wait("!!document.documentElement.dataset.first",web:web)
         let completedEarly = try await web.evaluateJavaScript("document.documentElement.dataset.streamDone || null")
         XCTAssertTrue(completedEarly is NSNull)
