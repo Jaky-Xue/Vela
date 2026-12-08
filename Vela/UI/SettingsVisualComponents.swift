@@ -68,35 +68,34 @@ struct SettingsSolidButton: View {
         }
     }
 
-    @ViewBuilder
-    private var backgroundFill: some View {
+    private var backgroundFill: AnyShapeStyle {
         switch tone {
         case .accent:
-            LinearGradient(
+            return AnyShapeStyle(LinearGradient(
                 colors: [palette.accent, palette.accent.opacity(0.86)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
-            )
+            ))
         case let .solid(topHex, bottomHex):
-            LinearGradient(
+            return AnyShapeStyle(LinearGradient(
                 colors: [Color(velaHex: topHex), Color(velaHex: bottomHex)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
-            )
+            ))
         case .destructive:
-            LinearGradient(
+            return AnyShapeStyle(LinearGradient(
                 colors: [Color(velaHex: 0xEF4444), Color(velaHex: 0xDC2626)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
-            )
+            ))
         case .success:
-            LinearGradient(
+            return AnyShapeStyle(LinearGradient(
                 colors: [Color(velaHex: 0x22C55E), Color(velaHex: 0x16A34A)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
-            )
+            ))
         case .secondary:
-            palette.controlFill
+            return AnyShapeStyle(palette.controlFill)
         }
     }
 
