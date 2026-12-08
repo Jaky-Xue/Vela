@@ -317,7 +317,7 @@ private struct AppearanceModeCardStrip: View {
     private func modeCard<Preview: View>(
         _ mode: AppearanceMode,
         title: String,
-        @ViewBuilder preview: () -> Preview
+        @ViewBuilder preview: @escaping () -> Preview
     ) -> some View {
         let selected = env.settings.appearanceMode == mode
         return SettingsChoiceCard(
