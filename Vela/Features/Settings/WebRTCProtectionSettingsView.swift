@@ -69,9 +69,9 @@ struct WebRTCProtectionSettingsView: View {
     private func palettePair(for option: WebRTCProtectionMode) -> (top: UInt32, bottom: UInt32) {
         switch option {
         case .allow: return (0x94A3B8, 0x64748B)
-        case .protectLocalIP: return (0x3B82F6, 0x2563EB)
-        case .relayOnly: return (0xF59E0B, 0xD97706)
-        case .disable: return (0xEF4444, 0xDC2626)
+        case .balanced: return (0x3B82F6, 0x2563EB)
+        case .strict: return (0xF59E0B, 0xD97706)
+        case .blocked: return (0xEF4444, 0xDC2626)
         }
     }
 
