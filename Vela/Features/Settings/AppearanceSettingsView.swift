@@ -2,8 +2,9 @@
 //  AppearanceSettingsView.swift
 //  Vela
 //
-//  The palette and background pickers, and the side-by-side appearance preview.
-//  Mode options share the same selection geometry as other settings.
+//  Visual-first appearance customization: direct 3-card mode previews, a
+//  rounded-square palette gallery, a luminous background swatch grid with
+//  solid photo-picker buttons, and live home-tile shape & size controls.
 //
 
 import SwiftUI
@@ -12,236 +13,190 @@ import PhotosUI
 
 // MARK: - Appearance
 
-/// The palette picker, plus the per-app appearance override.
 struct AppearanceSettingsView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
 
     @State private var showPhotoPicker = false
-    /// 配色 and 背景 are long lists that push everything below them off the
-    /// screen; they stay folded to one row each until asked for. The choice is
-    /// remembered, because whoever opened one wants it still open next time.
-    @AppStorage("org.vela.browser.appearance-palette-expanded") private var paletteExpanded = false
-    @AppStorage("org.vela.browser.appearance-background-expanded") private var backgroundExpanded = false
-
-    /// One folded section's row: its icon badge, name and current choice so
-    /// the current setting is readable without opening the list.
-    private func foldingLabel(
-        _ title: String,
-        value: String,
-        symbol: String,
-        topHex: UInt32,
-        bottomHex: UInt32
-    ) -> some View {
-        HStack(spacing: BrowserSpacing.row) {
-            VibrantIconBadge(
-                symbolName: symbol,
-                topHex: topHex,
-                bottomHex: bottomHex,
-                size: BrowserControlSize.iconTile,
-                symbolSize: BrowserControlSize.tileSymbol,
-                cornerRadius: BrowserRadius.chip
-            )
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .foregroundStyle(palette.primaryText)
-                Text(value)
-                    .font(.footnote)
-                    .foregroundStyle(palette.secondaryText)
-            }
-        }
-    }
 
     private var backgroundImageStamp: Double? {
         env.settings.preferences.backgroundImageStamp
     }
 
+    private let swatchColumns = [
+        GridItem(.adaptive(minimum: 74, maximum: 110), spacing: 10)
+    ]
+
     var body: some View {
         List {
+            // MARK: 外观模式 (Visual 3-card device selector)
             Section {
-                ForEach(AppearanceMode.allCases) { mode in
-                    Button {
-                        guard mode != env.settings.appearanceMode else { return }
-                        env.settings.setAppearanceMode(mode)
-                    } label: {
-                        OptionCardRow(title: mode.displayName, subtitle: nil,
-                                      symbol: mode.symbolName, isSelected: mode == env.settings.appearanceMode)
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                // A preview strip, so the choice can be judged without leaving
-                // the screen and flipping the whole app back and forth.
-                AppearancePreviewStrip()
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                AppearanceModeCardStrip()
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             } header: {
                 Text("外观模式")
             }
 
+            // MARK: 主题配色 (Direct rounded-square visual gallery)
             Section {
-                DisclosureGroup(isExpanded: $paletteExpanded) {
+                LazyVGrid(columns: swatchColumns, spacing: 10) {
                     ForEach(BrowserPalette.all) { candidate in
-                        Button {
+                        let selected = env.settings.preferences.themePaletteId == candidate.id
+                        SettingsChoiceCard(
+                            title: candidate.displayName,
+                            isSelected: selected,
+                            accentColor: candidate.light.accent
+                        ) {
                             env.settings.update { $0.themePaletteId = candidate.id }
-                        } label: {
-                            HStack(spacing: 12) {
-                                PaletteCharacterSwatch(palette: candidate)
-                                Text(candidate.displayName)
-                                    .foregroundStyle(palette.primaryText)
-                                Spacer()
-                                if env.settings.preferences.themePaletteId == candidate.id {
-                                    Image(systemName: "checkmark")
-                                        .foregroundStyle(palette.accent)
-                                }
-                            }
+                        } graphic: {
+                            PaletteCharacterSwatch(palette: candidate)
                         }
                     }
-                } label: {
-                    foldingLabel(
-                        "配色",
-                        value: palette.displayName,
-                        symbol: "paintpalette",
-                        topHex: 0xC026D3,
-                        bottomHex: 0x86198F
-                    )
                 }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            } header: {
+                Text("主题配色")
             }
 
+            // MARK: 全局背景 (Visual swatch grid + solid photo actions)
             Section {
-                DisclosureGroup(isExpanded: $backgroundExpanded) {
+                VStack(spacing: 12) {
                     if let image = BackgroundImageStore.load(stamp: backgroundImageStamp) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(height: 140)
-                            .frame(maxWidth: .infinity)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                    }
-
-                    Button {
-                        showPhotoPicker = true
-                    } label: {
-                        SettingsActionLabel(
-                            title: backgroundImageStamp == nil ? "从相册选择图片" : "更换图片",
-                            systemImage: "photo"
-                        )
-                    }
-
-                    if backgroundImageStamp != nil {
-                        Button(role: .destructive) {
-                            BackgroundImageStore.clear()
-                            env.settings.update { $0.backgroundImageStamp = nil }
-                        } label: {
-                            SettingsActionLabel(title: "移除图片", systemImage: "trash", isDestructive: true)
+                        ZStack(alignment: .bottomTrailing) {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(height: 132)
+                                .frame(maxWidth: .infinity)
+                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            SettingsStatusCapsule(text: "自定义壁纸", color: .white, symbol: "photo.fill")
+                                .background(Color.black.opacity(0.45), in: Capsule())
+                                .padding(10)
                         }
                     }
-                    if backgroundImageStamp == nil && env.settings.backgroundStyle != palette.visualStyle.recommendedBackground {
-                        Button {
-                            env.settings.backgroundStyle = palette.visualStyle.recommendedBackground
-                        } label: {
-                            HStack {
-                                SettingsActionLabel(title: "配套背景", systemImage: "sparkles")
-                                Spacer()
-                                Text(palette.visualStyle.recommendedBackground.displayName)
-                                    .font(.footnote)
-                                    .foregroundStyle(palette.secondaryText)
+
+                    HStack(spacing: 10) {
+                        SettingsSolidButton(
+                            title: backgroundImageStamp == nil ? "相册选图" : "更换壁纸",
+                            symbol: "photo.on.rectangle.angled",
+                            tone: .solid(topHex: 0x0EA5E9, bottomHex: 0x0284C7),
+                            compact: true
+                        ) {
+                            showPhotoPicker = true
+                        }
+
+                        if backgroundImageStamp != nil {
+                            SettingsSolidButton(
+                                title: "移除图片",
+                                symbol: "trash",
+                                tone: .destructive,
+                                compact: true
+                            ) {
+                                BackgroundImageStore.clear()
+                                env.settings.update { $0.backgroundImageStamp = nil }
+                            }
+                        } else if env.settings.backgroundStyle != palette.visualStyle.recommendedBackground {
+                            SettingsSolidButton(
+                                title: "配套 · \(palette.visualStyle.recommendedBackground.displayName)",
+                                symbol: "sparkles",
+                                tone: .solid(topHex: 0x8B5CF6, bottomHex: 0x6D28D9),
+                                compact: true
+                            ) {
+                                env.settings.backgroundStyle = palette.visualStyle.recommendedBackground
                             }
                         }
                     }
-                    ForEach(BrowserBackgroundStyle.allCases) { style in
-                        Button {
-                            env.settings.backgroundStyle = style
-                        } label: {
-                            HStack(spacing: 12) {
-                                BackgroundStyleSwatch(style: style)
-                                Text(style.displayName)
-                                    .foregroundStyle(palette.primaryText)
-                                Spacer()
-                                if env.settings.backgroundStyle == style {
-                                    Image(systemName: "checkmark")
-                                        .foregroundStyle(palette.accent)
+
+                    LazyVGrid(columns: swatchColumns, spacing: 10) {
+                        ForEach(BrowserBackgroundStyle.allCases) { style in
+                            let selected = backgroundImageStamp == nil && env.settings.backgroundStyle == style
+                            SettingsChoiceCard(
+                                title: style.displayName,
+                                isSelected: selected
+                            ) {
+                                if backgroundImageStamp != nil {
+                                    BackgroundImageStore.clear()
+                                    env.settings.update { $0.backgroundImageStamp = nil }
                                 }
+                                env.settings.backgroundStyle = style
+                            } graphic: {
+                                BackgroundStyleSwatch(style: style)
                             }
                         }
                     }
-                } label: {
-                    foldingLabel(
-                        "背景",
-                        value: backgroundImageStamp != nil
-                            ? "自定义图片"
-                            : env.settings.backgroundStyle.displayName,
-                        symbol: "photo",
-                        topHex: 0x0284C7,
-                        bottomHex: 0x0369A1
-                    )
                 }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            } header: {
+                Text("全局背景")
             }
 
+            // MARK: 主页图标 (Live preview + visual shape cards + sliders)
             Section {
                 HomeIconDesignPreview()
-                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+
+                HStack(spacing: 10) {
+                    shapeChoiceCard(title: "圆角", tag: "rounded", radius: 10)
+                    shapeChoiceCard(title: "圆形", tag: "circle", radius: 18)
+                    shapeChoiceCard(title: "方角", tag: "square", radius: 3)
+                }
+                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
 
                 Toggle("显示图标名称", isOn: Binding(
                     get: { env.settings.preferences.homeTileShowsTitle ?? false },
-                    set: { value in
-                        env.settings.update { $0.homeTileShowsTitle = value }
-                    }
+                    set: { value in env.settings.update { $0.homeTileShowsTitle = value } }
                 ))
-
-                HStack {
-                    Text("图标大小")
-                    Spacer()
-                    Text("\(Int(env.settings.preferences.homeTileIconSize ?? 40)) pt")
-                        .font(.footnote.monospacedDigit())
-                        .foregroundStyle(palette.secondaryText)
-                }
-                Slider(
-                    value: Binding(
-                        get: { env.settings.preferences.homeTileIconSize ?? 40 },
-                        set: { newValue in
-                            env.settings.update { $0.homeTileIconSize = newValue }
-                        }
-                    ),
-                    in: 28...64,
-                    step: 2
-                )
                 .tint(palette.accent)
 
-                Picker("形状", selection: Binding(
-                    get: { env.settings.preferences.homeTileShape ?? "rounded" },
-                    set: { newValue in
-                        env.settings.update { $0.homeTileShape = newValue }
+                VStack(spacing: 6) {
+                    HStack {
+                        Label("图标大小", systemImage: "square.resize")
+                            .font(.subheadline)
+                        Spacer()
+                        SettingsStatusCapsule(
+                            text: "\(Int(env.settings.preferences.homeTileIconSize ?? 40)) pt",
+                            color: palette.accent
+                        )
                     }
-                )) {
-                    Text("圆角").tag("rounded")
-                    Text("圆形").tag("circle")
-                    Text("方角").tag("square")
+                    Slider(
+                        value: Binding(
+                            get: { env.settings.preferences.homeTileIconSize ?? 40 },
+                            set: { newValue in env.settings.update { $0.homeTileIconSize = newValue } }
+                        ),
+                        in: 28...64,
+                        step: 2
+                    )
+                    .tint(palette.accent)
                 }
-                .pickerStyle(.segmented)
 
-                HStack {
-                    Text("间距")
-                    Spacer()
-                    Text("\(Int(env.settings.preferences.homeTileSpacing ?? 12)) pt")
-                        .font(.footnote.monospacedDigit())
-                        .foregroundStyle(palette.secondaryText)
+                VStack(spacing: 6) {
+                    HStack {
+                        Label("图标间距", systemImage: "arrow.left.and.right")
+                            .font(.subheadline)
+                        Spacer()
+                        SettingsStatusCapsule(
+                            text: "\(Int(env.settings.preferences.homeTileSpacing ?? 12)) pt",
+                            color: palette.accent
+                        )
+                    }
+                    Slider(
+                        value: Binding(
+                            get: { env.settings.preferences.homeTileSpacing ?? 12 },
+                            set: { newValue in env.settings.update { $0.homeTileSpacing = newValue } }
+                        ),
+                        in: 8...28,
+                        step: 2
+                    )
+                    .tint(palette.accent)
                 }
-                Slider(
-                    value: Binding(
-                        get: { env.settings.preferences.homeTileSpacing ?? 12 },
-                        set: { newValue in
-                            env.settings.update { $0.homeTileSpacing = newValue }
-                        }
-                    ),
-                    in: 8...28,
-                    step: 2
-                )
-                .tint(palette.accent)
             } header: {
                 Text("主页图标")
-            } footer: {
-                Text("长按主页收藏，可单独设置名称是否显示。")
             }
         }
         .navigationTitle("外观")
@@ -254,8 +209,34 @@ struct AppearanceSettingsView: View {
         }
     }
 
-    /// Writes the picture and records its stamp in one step. The shell reads
-    /// the stamp, so the change is live behind the settings sheet.
+    private func shapeChoiceCard(title: String, tag: String, radius: CGFloat) -> some View {
+        let current = env.settings.preferences.homeTileShape ?? "rounded"
+        let selected = current == tag
+        return SettingsChoiceCard(
+            title: title,
+            isSelected: selected
+        ) {
+            env.settings.update { $0.homeTileShape = tag }
+        } graphic: {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: selected
+                            ? [palette.accent, palette.accent.opacity(0.72)]
+                            : [palette.secondaryText.opacity(0.35), palette.secondaryText.opacity(0.22)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .frame(width: 34, height: 34)
+                .overlay {
+                    Image(systemName: "globe")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+        }
+    }
+
     private func saveBackgroundImage(_ image: UIImage) {
         guard let stamp = BackgroundImageStore.save(image) else { return }
         env.settings.update { $0.backgroundImageStamp = stamp }
@@ -264,14 +245,7 @@ struct AppearanceSettingsView: View {
 
 // MARK: - Photo picker
 
-/// The system photo picker, bridged.
-///
-/// `PHPicker` rather than the `Photos` framework: the picker runs out of
-/// process, hands over exactly the one image the user chose, and asks for no
-/// photo-library permission at all — which is the whole reason the feature
-/// can ship as a single button.
 struct PhotoLibraryPicker: UIViewControllerRepresentable {
-    /// Called on the main actor with the chosen image.
     var onImage: (UIImage) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -302,8 +276,6 @@ struct PhotoLibraryPicker: UIViewControllerRepresentable {
             parent.dismiss()
             guard let provider = results.first?.itemProvider,
                   provider.canLoadObject(ofClass: UIImage.self) else { return }
-            // The load lands off the main actor; the caller is a UIKit view
-            // and a settings write, so the hop is made before it is handed on.
             provider.loadObject(ofClass: UIImage.self) { object, _ in
                 guard let image = object as? UIImage else { return }
                 Task { @MainActor in
@@ -314,139 +286,83 @@ struct PhotoLibraryPicker: UIViewControllerRepresentable {
     }
 }
 
-/// Both appearances, side by side, drawn as the command bar actually looks.
-///
-/// The point is comparison without leaving the screen — and without the
-/// ambiguity the previous preview carried: it rendered only the mode the user
-/// was *not* in, so picking 深色 swapped the picture to a light one at the
-/// moment the app itself went dark, and its layout was a top address bar the
-/// real chrome no longer has. So this strip always shows both modes with the
-/// same three-group bottom bar the browser draws — history buttons, the
-/// omnibox field, the view controls — and marks the one currently in effect,
-/// which is the one the user can compare against by looking up.
-private struct AppearancePreviewStrip: View {
+// MARK: - 3-Card Visual Appearance Mode Selector
+
+private struct AppearanceModeCardStrip: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
-    @Environment(\.colorScheme) private var colorScheme
-
-    /// The mode the app is actually rendering in: the user's choice, or the
-    /// system's when the choice is 跟随系统.
-    private var effectiveScheme: ColorScheme {
-        switch env.settings.appearanceMode {
-        case .light: return .light
-        case .dark: return .dark
-        case .system: return colorScheme
-        }
-    }
 
     var body: some View {
         HStack(spacing: 10) {
-            AppearancePreviewCard(
-                tokens: palette.tokens(for: .light),
-                title: "浅色",
-                isInEffect: effectiveScheme == .light,
-                onSelect: { env.settings.setAppearanceMode(.light) }
-            )
-            AppearancePreviewCard(
-                tokens: palette.tokens(for: .dark),
-                title: "深色",
-                isInEffect: effectiveScheme == .dark,
-                onSelect: { env.settings.setAppearanceMode(.dark) }
-            )
+            modeCard(.system, title: "跟随系统") {
+                HStack(spacing: 0) {
+                    miniPhonePreview(tokens: palette.tokens(for: .light))
+                    miniPhonePreview(tokens: palette.tokens(for: .dark))
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+
+            modeCard(.light, title: "浅色") {
+                miniPhonePreview(tokens: palette.tokens(for: .light))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+
+            modeCard(.dark, title: "深色") {
+                miniPhonePreview(tokens: palette.tokens(for: .dark))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
         }
     }
-}
 
-/// One mode's miniature: the chrome's three groups over the page surface, at
-/// the proportions of the real bar.
-private struct AppearancePreviewCard: View {
-    let tokens: BrowserColorTokens
-    let title: String
-    let isInEffect: Bool
-    let onSelect: () -> Void
-
-    var body: some View {
-        Button(action: onSelect) {
-            card
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("轻点切换到\(title)外观")
-    }
-
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 5) {
-                previewGroup {
-                    Image(systemName: "chevron.left")
-                    Image(systemName: "chevron.right")
-                }
-
-                HStack(spacing: 4) {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 7, weight: .bold))
-                        .foregroundStyle(.green)
-                    Text("vela.example.com")
-                        .font(.system(size: 9))
-                        .foregroundStyle(tokens.secondaryText)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 7)
-                .frame(height: 22)
+    private func modeCard<Preview: View>(
+        _ mode: AppearanceMode,
+        title: String,
+        @ViewBuilder preview: () -> Preview
+    ) -> some View {
+        let selected = env.settings.appearanceMode == mode
+        return SettingsChoiceCard(
+            title: title,
+            isSelected: selected
+        ) {
+            guard mode != env.settings.appearanceMode else { return }
+            env.settings.setAppearanceMode(mode)
+        } graphic: {
+            preview()
+                .frame(height: 54)
                 .frame(maxWidth: .infinity)
-                .background(tokens.controlFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-
-                previewGroup {
-                    Image(systemName: "square.on.square")
-                    Image(systemName: "ellipsis")
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(palette.cardStroke, lineWidth: 0.5)
                 }
-            }
-            .padding(6)
-            .background(tokens.chrome, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-            HStack(spacing: 4) {
-                Text(title)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(tokens.primaryText)
-                if isInEffect {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(tokens.accent)
-                }
-            }
         }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(tokens.surface, in: RoundedRectangle(cornerRadius: BrowserRadius.card, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: BrowserRadius.card, style: .continuous)
-                .strokeBorder(
-                    isInEffect ? tokens.accent : tokens.cardStroke,
-                    lineWidth: isInEffect ? 1.5 : 0.5
-                )
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isInEffect ? "\(title)预览，当前生效" : "\(title)预览")
     }
 
-    /// One flanking group of glyphs, as the bar's chevron pair and view pair
-    /// are drawn.
-    private func previewGroup(@ViewBuilder glyphs: () -> some View) -> some View {
-        HStack(spacing: 5) {
-            glyphs()
+    private func miniPhonePreview(tokens: BrowserColorTokens) -> some View {
+        VStack(spacing: 4) {
+            Spacer(minLength: 4)
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(tokens.accent.opacity(0.24))
+                .frame(height: 12)
+                .padding(.horizontal, 6)
+            Spacer(minLength: 2)
+            HStack(spacing: 3) {
+                Circle().fill(tokens.controlFill).frame(width: 8, height: 8)
+                Capsule().fill(tokens.controlFill).frame(height: 9)
+                Circle().fill(tokens.controlFill).frame(width: 8, height: 8)
+            }
+            .padding(.horizontal, 5)
+            .padding(.vertical, 4)
+            .background(tokens.chrome, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .padding(.horizontal, 4)
+            .padding(.bottom, 4)
         }
-        .font(.system(size: 9, weight: .medium))
-        .foregroundStyle(tokens.primaryText)
-        .padding(.horizontal, 6)
-        .frame(height: 22)
-        .background(tokens.controlFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(tokens.surface)
     }
 }
 
 // MARK: - Background swatch
 
-/// A tiny print of a background style, so the list shows the difference
-/// rather than naming it.
 private struct BackgroundStyleSwatch: View {
     var style: BrowserBackgroundStyle
     @Environment(\.colorScheme) private var colorScheme
@@ -465,17 +381,17 @@ private struct BackgroundStyleSwatch: View {
 
             if style != .solid {
                 Circle()
-                    .fill(.white.opacity(0.28))
-                    .frame(width: 22, height: 22)
+                    .fill(.white.opacity(0.32))
+                    .frame(width: 24, height: 24)
                     .blur(radius: 6)
-                    .offset(x: -7, y: -8)
+                    .offset(x: -8, y: -9)
             }
         }
-        .frame(width: 36, height: 36)
-        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .frame(width: 44, height: 44)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.6)
         }
         .accessibilityHidden(true)
     }
@@ -486,8 +402,7 @@ private struct BackgroundStyleSwatch: View {
         case .pearl: return [Color(velaHex: 0xFFF3DE), Color(velaHex: 0xEBCDDC), Color(velaHex: 0xC9E2DF)]
         case .forest: return [Color(velaHex: 0xDCEBCD), Color(velaHex: 0x92BFA8), Color(velaHex: 0x4D9278)]
         case .desert: return [Color(velaHex: 0xF5DFB4), Color(velaHex: 0xDCB49A), Color(velaHex: 0xB9906D)]
-        case .solid:
-            return [colorScheme == .dark ? .black : .white]
+        case .solid: return [colorScheme == .dark ? .black : .white]
         case .onyx:
             return [
                 Color(red: 0.46, green: 0.48, blue: 0.51),
@@ -543,14 +458,16 @@ private struct BackgroundStyleSwatch: View {
 
 // MARK: - Home icon preview
 
-/// The real favourites, drawn with the settings above, so 主页图标 shows the
-/// shelf the home will actually draw instead of a picture of one.
-///
-/// The tiles are the user's own; with no favourites there is nothing honest to
-/// draw, so the row says so rather than standing in coloured squares.
 private struct HomeIconDesignPreview: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
+
+    private static let sampleTiles: [(String, UInt32)] = [
+        ("V", 0x2563EB),
+        ("G", 0x16A34A),
+        ("S", 0xEA580C),
+        ("B", 0x7C3AED)
+    ]
 
     var body: some View {
         let preferences = env.settings.preferences
@@ -562,24 +479,39 @@ private struct HomeIconDesignPreview: View {
             iconSize: iconSize
         )
         let showsTitleByDefault = preferences.homeTileShowsTitle ?? false
-        // Every favourite, not the first four: the row is the home's own first
-        // row, and a fifth tile that the home draws has to be in it. How many
-        // are shown is the measured column count below, exactly as on the home.
         let favorites = env.homeFavorites.favorites
 
         if favorites.isEmpty {
-            Text("主页还没有收藏。添加收藏后，这里会按当前设置显示图标的实际效果。")
-                .font(.footnote)
-                .foregroundStyle(palette.secondaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            // Visual sample preview so users immediately see shape, size and spacing
+            // changes even before pinning their first favorite.
+            HStack(spacing: spacing) {
+                ForEach(Self.sampleTiles, id: \.0) { letter, hex in
+                    VStack(spacing: 5) {
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(velaHex: hex).opacity(0.85), Color(velaHex: hex)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .frame(width: iconSize, height: iconSize)
+                            .overlay {
+                                Text(letter)
+                                    .font(.system(size: iconSize * 0.42, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white)
+                            }
+                        if showsTitleByDefault {
+                            Text("示例")
+                                .font(.caption2)
+                                .foregroundStyle(palette.secondaryText)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
         } else {
-            // Fixed-width cells starting at the leading edge, the same
-            // geometry the home uses. Four equal-share columns were drawn before, which
-            // made the picture's spacing disagree with the shelf's and let a
-            // large icon plus a wide spacing overflow the row.
-            //
-            // The width is measured so the preview drops to the number of
-            // tiles that actually fit, exactly as the home does.
             let anyTitleShown = favorites.contains {
                 $0.showsTitle ?? showsTitleByDefault
             }
@@ -610,32 +542,34 @@ private struct HomeIconDesignPreview: View {
     }
 }
 
-
-/// A static miniature of the theme's surface geometry and depth, not only its hue.
 private struct PaletteCharacterSwatch: View {
     var palette: BrowserPalette
 
     var body: some View {
         let style = palette.visualStyle
-        let depth = style.resolvedElevation(.card)
         ZStack {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(LinearGradient(colors: [palette.light.surface, palette.light.accent.opacity(0.25)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-            RoundedRectangle(cornerRadius: style.cardRadius * 0.35, style: .continuous)
-                .fill(palette.light.card.opacity(style.cardOpacity(reduceTransparency: false)))
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [palette.light.accent.opacity(0.24), palette.light.accent.opacity(0.08)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            Circle()
+                .fill(palette.light.accent)
+                .frame(width: 22, height: 22)
                 .overlay {
-                    Image(systemName: style.icons == .filled ? "bookmark.fill" : "bookmark")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(palette.light.accent)
+                    Image(systemName: style.icons == .filled ? "sparkle" : "circle.fill")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.9))
                 }
-                .frame(width: 28, height: 25)
-                .shadow(color: .black.opacity(depth.opacity), radius: depth.radius * 0.3, y: depth.y * 0.3)
+                .shadow(color: palette.light.accent.opacity(0.38), radius: 5, y: 2)
         }
-        .frame(width: 48, height: 36)
+        .frame(width: 44, height: 44)
         .overlay {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(palette.light.cardStroke, lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(palette.light.accent.opacity(0.28), lineWidth: 0.75)
         }
         .accessibilityHidden(true)
     }

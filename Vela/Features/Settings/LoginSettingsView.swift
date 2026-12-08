@@ -68,39 +68,40 @@ struct LoginSettingsView: View {
                 }
             } header: {
                 Text("服务商")
-            } footer: {
-                Text("在服务商网页登录。")
             }
 
             Section {
                 ForEach(accounts) { account in
                     accountRow(account)
                 }
-                Button {
+                SettingsSolidButton(
+                    title: "保存邮箱地址",
+                    symbol: "plus.circle.fill",
+                    tone: .accent,
+                    compact: true
+                ) {
                     addProvider = .google
                     addEmail = ""
                     addLabel = ""
                     showingAddAccount = true
-                } label: {
-                    SettingsActionLabel(title: "保存邮箱地址", systemImage: "plus.circle")
                 }
+                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
             } header: {
                 Text("本机账号")
             }
 
             Section {
-                Button(role: .destructive) {
+                SettingsSolidButton(
+                    title: service.signingOutProvider != nil ? "正在退出…" : "退出所有账号",
+                    symbol: "rectangle.portrait.and.arrow.right",
+                    tone: .destructive,
+                    isLoading: service.signingOutProvider != nil
+                ) {
                     confirmingSignOut = true
-                } label: {
-                    HStack {
-                        SettingsActionLabel(title: "退出所有账号", systemImage: "rectangle.portrait.and.arrow.right", isDestructive: true)
-                        if service.signingOutProvider != nil {
-                            Spacer()
-                            ProgressView().controlSize(.small)
-                        }
-                    }
                 }
-                .disabled(service.signingOutProvider != nil)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
         }
         .settingsList()

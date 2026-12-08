@@ -2,91 +2,90 @@
 //  PrivateBrowsingSettingsView.swift
 //  Vela
 //
-//  无痕模式's own page: the identity check, the preview blur, and what the
-//  mode does and does not keep.
-//
-//  These switches used to sit under 外观 because the mode changes what is on
-//  screen, but they are a privacy decision rather than a look: the lock is the
-//  difference between "quickly hide a page" and "a page nobody else can open".
-//  The privacy group of 设置 is where a user looks for that.
+//  Visual card layout for Private Browsing lock and thumbnail blur protections.
 //
 
 import SwiftUI
+import UIKit
 
 struct PrivateBrowsingSettingsView: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.browserPalette) private var palette
     @State private var lockError: String?
+
+    private let twoColumns = [
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10)
+    ]
+
+    private var isPrivateOn: Bool {
+        env.settings.preferences.privateBrowsingMode ?? false
+    }
 
     var body: some View {
         List {
+            // MARK: Status Hero Card
             Section {
-                // Turning the lock off is itself a security decision, so it
-                // asks for the same check it is removing. Turning it on does
-                // not: adding protection cannot expose anything.
-                Toggle("查看无痕标签页需要验证身份", isOn: Binding(
-                    get: { env.settings.preferences.lockPrivateTabs },
-                    set: { value in
-                        guard !value, env.settings.preferences.lockPrivateTabs else {
-                            env.settings.update { $0.lockPrivateTabs = value }
-                            return
-                        }
-                        Task { @MainActor in
-                            switch await env.requestPrivateAccess(reason: "关闭无痕验证") {
-                            case .granted:
-                                env.settings.update { $0.lockPrivateTabs = false }
-                                env.lockPrivateAccess()
-                            case .cancelled:
-                                break
-                            case .unavailable:
-                                lockError = "此设备未设置密码或面容 ID / 触控 ID，无法验证身份；验证仍然开启。"
-                            case .failed:
-                                lockError = "验证未通过，验证仍然开启。"
-                            }
+                HStack(spacing: 14) {
+                    VibrantIconBadge(
+                        symbolName: "eyeglasses",
+                        topHex: 0x8B5CF6,
+                        bottomHex: 0x5B21B6,
+                        size: 52,
+                        symbolSize: 24,
+                        cornerRadius: 15
+                    )
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("无痕隐私保护")
+                            .font(.headline)
+                            .foregroundStyle(palette.primaryText)
+
+                        HStack(spacing: 6) {
+                            SettingsStatusCapsule(
+                                text: isPrivateOn ? "无痕开启" : "普通模式",
+                                color: isPrivateOn ? Color(velaHex: 0x7C3AED) : palette.secondaryText
+                            )
+                            SettingsStatusCapsule(
+                                text: env.requiresPrivateAuthentication ? "已锁定" : "已验证",
+                                color: env.requiresPrivateAuthentication ? Color(velaHex: 0xD97706) : Color(velaHex: 0x16A34A),
+                                symbol: env.requiresPrivateAuthentication ? "lock.fill" : "checkmark"
+                            )
                         }
                     }
-                ))
-            } header: {
-                Text("身份验证")
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 6)
             }
 
+            // MARK: 2-Column Tactile Protection Cards
             Section {
-                // Turning the blur off exposes the private pages' thumbnails
-                // to whoever picks the phone up, so it asks for the same
-                // device-owner check the other protections ask for. Turning it
-                // on adds protection and needs no check. The check is not tied
-                // to 查看无痕标签页需要验证身份: the blur is the only protection
-                // left when that switch is off, and it has to be guarded on its
-                // own.
-                Toggle("模糊无痕标签页预览", isOn: Binding(
-                    get: { env.settings.preferences.blurPrivateTabPreviews },
-                    set: { value in
-                        guard !value, env.settings.preferences.blurPrivateTabPreviews else {
-                            env.settings.update { $0.blurPrivateTabPreviews = value }
-                            return
-                        }
-                        Task { @MainActor in
-                            switch await env.verifyDeviceOwner(reason: "关闭无痕预览模糊") {
-                            case .granted:
-                                env.settings.update { $0.blurPrivateTabPreviews = false }
-                            case .cancelled:
-                                break
-                            case .unavailable:
-                                lockError = "此设备未设置密码或面容 ID / 触控 ID，无法验证身份；预览模糊仍然开启。"
-                            case .failed:
-                                lockError = "验证未通过，预览模糊仍然开启。"
-                            }
-                        }
+                LazyVGrid(columns: twoColumns, spacing: 10) {
+                    SettingsQuickToggleCard(
+                        title: "验证身份锁定",
+                        symbol: "faceid",
+                        topHex: 0x6366F1,
+                        bottomHex: 0x4F46E5,
+                        isOn: env.settings.preferences.lockPrivateTabs
+                    ) {
+                        toggleLock()
                     }
-                ))
-            } header: {
-                Text("标签页预览")
-            }
 
-            Section {
-                LabeledContent("无痕模式", value: (env.settings.preferences.privateBrowsingMode ?? false) ? "已开启" : "已关闭")
-                LabeledContent("当前", value: env.requiresPrivateAuthentication ? "已锁定" : "已验证")
+                    SettingsQuickToggleCard(
+                        title: "模糊标签预览",
+                        symbol: "eye.slash.fill",
+                        topHex: 0xEC4899,
+                        bottomHex: 0xDB2777,
+                        isOn: env.settings.preferences.blurPrivateTabPreviews
+                    ) {
+                        toggleBlur()
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             } header: {
-                Text("当前状态")
+                Text("安全选项")
             }
         }
         .navigationTitle("无痕模式")
@@ -103,6 +102,47 @@ struct PrivateBrowsingSettingsView: View {
             Button("好", role: .cancel) { lockError = nil }
         } message: { message in
             Text(message)
+        }
+    }
+
+    private func toggleLock() {
+        let next = !env.settings.preferences.lockPrivateTabs
+        guard !next, env.settings.preferences.lockPrivateTabs else {
+            env.settings.update { $0.lockPrivateTabs = next }
+            return
+        }
+        Task { @MainActor in
+            switch await env.requestPrivateAccess(reason: "关闭无痕验证") {
+            case .granted:
+                env.settings.update { $0.lockPrivateTabs = false }
+                env.lockPrivateAccess()
+            case .cancelled:
+                break
+            case .unavailable:
+                lockError = "此设备未设置密码或面容 ID / 触控 ID，无法关闭验证。"
+            case .failed:
+                lockError = "验证未通过，验证仍然开启。"
+            }
+        }
+    }
+
+    private func toggleBlur() {
+        let next = !env.settings.preferences.blurPrivateTabPreviews
+        guard !next, env.settings.preferences.blurPrivateTabPreviews else {
+            env.settings.update { $0.blurPrivateTabPreviews = next }
+            return
+        }
+        Task { @MainActor in
+            switch await env.verifyDeviceOwner(reason: "关闭无痕预览模糊") {
+            case .granted:
+                env.settings.update { $0.blurPrivateTabPreviews = false }
+            case .cancelled:
+                break
+            case .unavailable:
+                lockError = "此设备未设置密码或面容 ID / 触控 ID，无法关闭模糊。"
+            case .failed:
+                lockError = "验证未通过，预览模糊仍然开启。"
+            }
         }
     }
 }

@@ -38,6 +38,15 @@ struct SettingsView: View {
                 }
             }
 
+            if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Section {
+                    quickDashboardGrid
+                        .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
+            }
+
             ForEach(visibleSections) { section in
                 Section {
                     ForEach(section.rows) { row in
@@ -128,15 +137,129 @@ struct SettingsView: View {
     private var accountSubtitle: String {
         let signed = signedInProviders.map(\.displayName)
         if signed.count == WebAccountProvider.allCases.count {
-            return "Google 与 Apple 均已登录"
+            return "Google · Apple 已登录"
         }
         if signed.count == 1 {
-            return "\(signed[0]) 已登录 · 管理本机账号"
+            return "\(signed[0]) 已登录"
         }
         if !savedAccounts.isEmpty {
-            return "已保存 \(savedAccounts.count) 个本机账号 · 点击登录"
+            return "\(savedAccounts.count) 个本机账号"
         }
-        return "登录 Google、Apple 账号，管理本机账号"
+        return "Google · Apple 账号"
+    }
+
+    // MARK: - Quick Visual Dashboard
+
+    private var quickDashboardGrid: some View {
+        let columns = dynamicTypeSize.isAccessibilitySize
+            ? [GridItem(.flexible())]
+            : [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+        let blockerOn = env.settings.contentBlocker.enabled
+        let privateOn = env.settings.preferences.privateBrowsingMode ?? false
+        let activeEngine = env.settings.preferences.searchEngine.activeEngine
+
+        return LazyVGrid(columns: columns, spacing: 10) {
+            quickDashboardCard(
+                title: "外观",
+                value: appearanceDetail,
+                accent: palette.accent,
+                destination: .appearance
+            ) {
+                ZStack {
+                    LinearGradient(
+                        colors: [palette.light.accent, palette.light.accent.opacity(0.65)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    Image(systemName: "paintpalette.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 36, height: 36)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+
+            quickDashboardCard(
+                title: "搜索引擎",
+                value: activeEngine.name,
+                accent: Color(velaHex: 0x2563EB),
+                destination: .searchEngine
+            ) {
+                SearchEngineIconView(engine: activeEngine, size: 36)
+            }
+
+            quickDashboardCard(
+                title: "广告拦截",
+                value: blockerOn ? "已开启" : "已关闭",
+                accent: blockerOn ? Color(velaHex: 0x16A34A) : palette.secondaryText,
+                destination: .contentBlocker
+            ) {
+                VibrantIconBadge(
+                    symbolName: "hand.raised.fill",
+                    topHex: blockerOn ? 0x22C55E : 0x94A3B8,
+                    bottomHex: blockerOn ? 0x15803D : 0x64748B,
+                    size: 36,
+                    symbolSize: 16,
+                    cornerRadius: 10
+                )
+            }
+
+            quickDashboardCard(
+                title: "无痕浏览",
+                value: privateOn ? "保护中" : "标准",
+                accent: privateOn ? Color(velaHex: 0x6D28D9) : Color(velaHex: 0x4F46E5),
+                destination: .privateBrowsing
+            ) {
+                VibrantIconBadge(
+                    symbolName: "eyeglasses",
+                    topHex: 0x8B5CF6,
+                    bottomHex: 0x5B21B6,
+                    size: 36,
+                    symbolSize: 16,
+                    cornerRadius: 10
+                )
+            }
+        }
+    }
+
+    private func quickDashboardCard<Icon: View>(
+        title: String,
+        value: String,
+        accent: Color,
+        destination: SettingsDestination,
+        @ViewBuilder icon: () -> Icon
+    ) -> some View {
+        Button {
+            BrowserHaptics.lightImpact()
+            pushedDestination = destination
+        } label: {
+            HStack(spacing: 10) {
+                icon()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.primaryText)
+                        .lineLimit(1)
+                    Text(value)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(accent)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                Color(uiColor: .secondarySystemGroupedBackground),
+                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(palette.cardStroke, lineWidth: 0.75)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private func maskedAddress(_ email: String) -> String {
@@ -310,6 +433,23 @@ struct SettingsView: View {
                     engine: env.settings.preferences.searchEngine.activeEngine,
                     size: 22
                 )
+            } else if row.destination == .contentBlocker {
+                SettingsStatusCapsule(
+                    text: env.settings.contentBlocker.enabled ? "已开启" : "已关闭",
+                    color: env.settings.contentBlocker.enabled ? Color(velaHex: 0x16A34A) : palette.secondaryText
+                )
+            } else if row.destination == .userScripts {
+                SettingsStatusCapsule(
+                    text: env.settings.preferences.userScriptsEnabled ? "已开启" : "已关闭",
+                    color: env.settings.preferences.userScriptsEnabled ? Color(velaHex: 0x2563EB) : palette.secondaryText
+                )
+            } else if row.destination == .appearance {
+                Circle()
+                    .fill(palette.accent)
+                    .frame(width: 14, height: 14)
+                    .overlay {
+                        Circle().strokeBorder(.white.opacity(0.65), lineWidth: 1.5)
+                    }
             }
         }
     }

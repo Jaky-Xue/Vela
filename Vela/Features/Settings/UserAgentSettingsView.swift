@@ -72,8 +72,6 @@ struct UserAgentSettingsView: View {
                 presetRow(BrowserUserAgentPreset.all[0])
             } header: {
                 Text("自动")
-            } footer: {
-                Text("自动模式会根据设备和窗口调整网页布局。")
             }
 
             Section("移动端网页") {
@@ -166,8 +164,6 @@ struct UserAgentSettingsView: View {
                 }
             } header: {
                 Text("按站点")
-            } footer: {
-                Text("长按菜单中的「桌面网站」可恢复自动。")
             }
 
             Section {
@@ -177,23 +173,23 @@ struct UserAgentSettingsView: View {
                     .foregroundStyle(palette.primaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                Button {
+                SettingsSolidButton(
+                    title: didCopyIdentity ? "已复制标识" : "复制当前标识",
+                    symbol: didCopyIdentity ? "checkmark" : "doc.on.doc.fill",
+                    tone: didCopyIdentity ? .success : .accent,
+                    compact: true
+                ) {
                     guard let effectiveOutgoingIdentifier else { return }
                     UIPasteboard.general.string = effectiveOutgoingIdentifier
-                    // The button is what confirms the copy; without a state
-                    // change the tap reads as having done nothing.
                     didCopyIdentity = true
                     Task {
                         try? await Task.sleep(nanoseconds: 1_600_000_000)
                         didCopyIdentity = false
                     }
-                } label: {
-                    SettingsActionLabel(
-                        title: didCopyIdentity ? "已复制" : "复制标识",
-                        systemImage: didCopyIdentity ? "checkmark" : "doc.on.doc"
-                    )
                 }
                 .disabled(effectiveOutgoingIdentifier == nil)
+                .opacity(effectiveOutgoingIdentifier == nil ? 0.45 : 1)
+                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
             } header: {
                 Text("当前标识")
             }

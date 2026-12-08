@@ -203,6 +203,12 @@ final class UIAndFilterRegressionTests: XCTestCase {
 
         let screens: [(String, AnyView)] = [
             ("settings-root", AnyView(NavigationStack { SettingsView() })),
+            ("settings-general", AnyView(NavigationStack { GeneralSettingsView() })),
+            ("settings-about", AnyView(NavigationStack { AboutView() })),
+            ("settings-blocker", AnyView(NavigationStack { ContentBlockerSettingsView() })),
+            ("settings-clear-data", AnyView(NavigationStack { ClearDataView() })),
+            ("settings-data-transfer", AnyView(NavigationStack { DataTransferSettingsView() })),
+            ("settings-private", AnyView(NavigationStack { PrivateBrowsingSettingsView() })),
             ("settings-login", AnyView(NavigationStack { LoginSettingsView() })),
             ("settings-search-engine", AnyView(NavigationStack { SearchEngineSettingsView() })),
             ("omnibox-search-light", AnyView(OmniboxSearchPageView(

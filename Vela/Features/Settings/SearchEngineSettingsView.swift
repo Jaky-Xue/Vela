@@ -2,7 +2,9 @@
 //  SearchEngineSettingsView.swift
 //  Vela
 //
-//  Choosing the default engine, the omnibox alternatives, and custom engines.
+//  Visual-first search engine selector: rounded-square brand logo cards for
+//  the default engine, toggleable quick-switch brand chips, solid button for
+//  custom engines, and compact suggestion toggle cards.
 //
 
 import SwiftUI
@@ -12,68 +14,119 @@ import UIKit
 
 struct SearchEngineSettingsView: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.browserPalette) private var palette
 
     @State private var showingCustomEngineForm = false
     @State private var editingEngine: SearchEngineRecord?
 
+    private let threeColumns = [
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10)
+    ]
+
+    private let twoColumns = [
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10)
+    ]
+
     var body: some View {
         List {
-            Section("默认搜索引擎") {
-                ForEach(env.settings.preferences.searchEngine.selectableEngines) { engine in
-                    Button {
-                        env.settings.setDefaultSearchEngine(id: engine.id)
-                    } label: {
-                        HStack(spacing: 12) {
-                            SearchEngineIconView(engine: engine, size: 28)
-                            Text(engine.name)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            if env.settings.preferences.searchEngine.defaultSearchEngineId == engine.id {
-                                Image(systemName: "checkmark")
-                                    .font(.footnote.weight(.bold))
-                                    .foregroundStyle(.tint)
+            // MARK: 默认搜索引擎 (3-column brand logo cards)
+            Section {
+                LazyVGrid(columns: threeColumns, spacing: 10) {
+                    ForEach(env.settings.preferences.searchEngine.selectableEngines) { engine in
+                        let isSelected = env.settings.preferences.searchEngine.defaultSearchEngineId == engine.id
+                        SettingsChoiceCard(
+                            title: engine.name,
+                            isSelected: isSelected
+                        ) {
+                            env.settings.setDefaultSearchEngine(id: engine.id)
+                        } graphic: {
+                            SearchEngineIconView(engine: engine, size: 38)
+                        }
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            } header: {
+                Text("默认搜索引擎")
+            }
+
+            // MARK: 快捷切换引擎 (Visual brand toggle tiles)
+            Section {
+                LazyVGrid(columns: threeColumns, spacing: 10) {
+                    ForEach(BuiltInSearchEngineId.allCases) { engine in
+                        let option = searchEngineOptions.first { $0.id == engine.rawValue }
+                        let enabled = env.settings.preferences.searchEngine.enabledBuiltInEngineIds.contains(engine.rawValue)
+                        Button {
+                            BrowserHaptics.selection()
+                            env.settings.setSearchEngineEnabled(!enabled, id: engine)
+                        } label: {
+                            VStack(spacing: 7) {
+                                SearchEngineIconView(builtIn: engine, size: 34)
+                                    .opacity(enabled ? 1 : 0.42)
+                                Text(option?.name ?? engine.rawValue)
+                                    .font(.system(size: 12.5, weight: enabled ? .semibold : .regular))
+                                    .foregroundStyle(enabled ? palette.primaryText : palette.secondaryText)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .padding(.horizontal, 6)
+                            .background(
+                                enabled
+                                    ? palette.accent.opacity(0.09)
+                                    : Color(uiColor: .secondarySystemGroupedBackground),
+                                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            )
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .strokeBorder(
+                                        enabled ? palette.accent.opacity(0.6) : palette.cardStroke,
+                                        lineWidth: enabled ? 1.4 : 0.75
+                                    )
+                            }
+                            .overlay(alignment: .topTrailing) {
+                                Circle()
+                                    .fill(enabled ? Color(velaHex: 0x22C55E) : palette.secondaryText.opacity(0.2))
+                                    .frame(width: 7, height: 7)
+                                    .padding(7)
                             }
                         }
+                        .buttonStyle(.plain)
                     }
                 }
-            }
-
-            Section {
-                ForEach(BuiltInSearchEngineId.allCases) { engine in
-                    let option = searchEngineOptions.first { $0.id == engine.rawValue }
-                    Toggle(isOn: Binding(
-                        get: {
-                            env.settings.preferences.searchEngine.enabledBuiltInEngineIds.contains(engine.rawValue)
-                        },
-                        set: { enabled in
-                            env.settings.setSearchEngineEnabled(enabled, id: engine)
-                        }
-                    )) {
-                        HStack(spacing: 12) {
-                            SearchEngineIconView(builtIn: engine, size: 28)
-                            Text(option?.name ?? engine.rawValue)
-                        }
-                    }
-                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             } header: {
-                Text("在地址栏中可切换的引擎")
+                Text("快捷切换栏")
             }
 
+            // MARK: 自定义引擎
             Section {
                 ForEach(env.settings.preferences.searchEngine.customEngines) { engine in
                     Button {
                         editingEngine = engine
                     } label: {
                         HStack(spacing: 12) {
-                            SearchEngineIconView(engine: engine, size: 28)
+                            SearchEngineIconView(engine: engine, size: 30)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(engine.name)
-                                    .foregroundStyle(.primary)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(palette.primaryText)
                                 Text(engine.searchUrlTemplate)
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.secondaryText)
                                     .lineLimit(1)
                             }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(palette.secondaryText)
                         }
                     }
                 }
@@ -85,48 +138,76 @@ struct SearchEngineSettingsView: View {
                     }
                 }
 
-                Button {
+                SettingsSolidButton(
+                    title: "添加自定义引擎",
+                    symbol: "plus.circle.fill",
+                    tone: .accent,
+                    compact: true
+                ) {
                     showingCustomEngineForm = true
-                } label: {
-                    SettingsActionLabel(title: "添加自定义引擎", systemImage: "plus")
                 }
+                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
             } header: {
                 Text("自定义引擎")
             }
 
+            // MARK: 搜索建议 (2x2 visual toggle cards)
             Section {
-                Toggle("显示搜索建议", isOn: Binding(
-                    get: { env.settings.preferences.searchEngine.searchSuggestions.regularEnabled },
-                    set: { value in
-                        env.settings.update { $0.searchEngine.searchSuggestions.regularEnabled = value }
+                let suggestions = env.settings.preferences.searchEngine.searchSuggestions
+                LazyVGrid(columns: twoColumns, spacing: 10) {
+                    SettingsQuickToggleCard(
+                        title: "搜索建议",
+                        symbol: "magnifyingglass",
+                        topHex: 0x3B82F6,
+                        bottomHex: 0x2563EB,
+                        isOn: suggestions.regularEnabled
+                    ) {
+                        env.settings.update { $0.searchEngine.searchSuggestions.regularEnabled.toggle() }
                     }
-                ))
-                Toggle("历史与书签建议", isOn: Binding(
-                    get: { env.settings.preferences.searchEngine.searchSuggestions.browsingHistoryEnabled },
-                    set: { value in
+
+                    SettingsQuickToggleCard(
+                        title: "历史与书签",
+                        symbol: "bookmark.fill",
+                        topHex: 0xF59E0B,
+                        bottomHex: 0xD97706,
+                        isOn: suggestions.browsingHistoryEnabled
+                    ) {
+                        let next = !suggestions.browsingHistoryEnabled
                         env.settings.update {
-                            $0.searchEngine.searchSuggestions.browsingHistoryEnabled = value
-                            $0.searchEngine.searchSuggestions.bookmarksEnabled = value
-                            $0.searchEngine.searchSuggestions.historyEnabled = value
+                            $0.searchEngine.searchSuggestions.browsingHistoryEnabled = next
+                            $0.searchEngine.searchSuggestions.bookmarksEnabled = next
+                            $0.searchEngine.searchSuggestions.historyEnabled = next
                             $0.searchEngine.searchSuggestions.navigationSuggestionsChosen = true
                         }
                     }
-                ))
-                Toggle("已打开标签页建议", isOn: Binding(
-                    get: { env.settings.preferences.searchEngine.searchSuggestions.openTabsEnabled },
-                    set: { value in
+
+                    SettingsQuickToggleCard(
+                        title: "已打开标签",
+                        symbol: "square.on.square.fill",
+                        topHex: 0x8B5CF6,
+                        bottomHex: 0x7C3AED,
+                        isOn: suggestions.openTabsEnabled
+                    ) {
+                        let next = !suggestions.openTabsEnabled
                         env.settings.update {
-                            $0.searchEngine.searchSuggestions.openTabsEnabled = value
+                            $0.searchEngine.searchSuggestions.openTabsEnabled = next
                             $0.searchEngine.searchSuggestions.navigationSuggestionsChosen = true
                         }
                     }
-                ))
-                Toggle("联网搜索推荐", isOn: Binding(
-                    get: { env.settings.preferences.searchEngine.searchSuggestions.remoteEnabled },
-                    set: { value in
-                        env.settings.update { $0.searchEngine.searchSuggestions.remoteEnabled = value }
+
+                    SettingsQuickToggleCard(
+                        title: "联网推荐",
+                        symbol: "globe",
+                        topHex: 0x10B981,
+                        bottomHex: 0x059669,
+                        isOn: suggestions.remoteEnabled
+                    ) {
+                        env.settings.update { $0.searchEngine.searchSuggestions.remoteEnabled.toggle() }
                     }
-                ))
+                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             } header: {
                 Text("搜索建议")
             }
@@ -176,13 +257,11 @@ private struct CustomSearchEngineForm: View {
                 Section("名称") {
                     TextField("例如：站内搜索", text: $name)
                 }
-                Section {
+                Section("网址模板") {
                     TextField("https://example.com/search?q={searchTerms}", text: $template)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
-                } header: {
-                    Text("网址模板")
                 }
                 Section("主页（可选）") {
                     TextField("https://example.com", text: $homepage)

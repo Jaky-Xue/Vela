@@ -2,17 +2,11 @@
 //  SafeBrowsingSettingsView.swift
 //  Vela
 //
-//  安全浏览: 跟踪保护 and HTTPS 优先.
-//  The shared option row pairs protection summaries with a visible selection mark.
-//
-//  Both settings existed in the preferences document long before anything
-//  enforced them. This screen is where they became real, so each option says
-//  what it actually does — including what WebKit already does on its own and
-//  what the browser cannot change — rather than promising a protection the
-//  platform does not offer to a third-party browser.
+//  Visual shield-card selector for Tracking Protection and HTTPS-First mode.
 //
 
 import SwiftUI
+import UIKit
 
 struct SafeBrowsingSettingsView: View {
     @Environment(AppEnvironment.self) private var env
@@ -24,44 +18,57 @@ struct SafeBrowsingSettingsView: View {
 
     var body: some View {
         List {
+            // MARK: 跟踪保护 (3-column visual shield cards)
             Section {
-                ForEach(TrackingProtectionLevel.allCases) { option in
-                    Button {
-                        apply(option)
-                    } label: {
-                        OptionCardRow(title: option.displayName, subtitle: option.detail,
-                                      symbol: symbol(for: option), isSelected: option == level)
+                VStack(spacing: 12) {
+                    HStack(spacing: 10) {
+                        ForEach(TrackingProtectionLevel.allCases) { option in
+                            let palettePair = colors(for: option)
+                            SettingsChoiceCard(
+                                title: option.displayName,
+                                symbol: symbol(for: option),
+                                topHex: palettePair.top,
+                                bottomHex: palettePair.bottom,
+                                isSelected: option == level
+                            ) {
+                                apply(option)
+                            }
+                        }
                     }
-                    .buttonStyle(.plain)
+
+                    HStack(spacing: 8) {
+                        SettingsStatusCapsule(
+                            text: statusBadgeText,
+                            color: statusBadgeColor,
+                            symbol: level == .off ? "shield.slash" : "checkmark.shield.fill"
+                        )
+                        Spacer(minLength: 0)
+                    }
                 }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             } header: {
                 Text("跟踪保护")
-            } footer: {
-                Text(trackingStatus)
             }
 
+            // MARK: 安全连接 (Tactile quick toggle card)
             Section {
-                Toggle("HTTPS 优先", isOn: Binding(
-                    get: { env.settings.preferences.webSecurity.httpsFirstNavigation },
-                    set: { value in
-                        env.settings.update { $0.webSecurity.httpsFirstNavigation = value }
-                    }
-                ))
+                let httpsFirst = env.settings.preferences.webSecurity.httpsFirstNavigation
+                SettingsQuickToggleCard(
+                    title: "HTTPS 优先",
+                    symbol: "lock.shield.fill",
+                    topHex: 0x22C55E,
+                    bottomHex: 0x16A34A,
+                    isOn: httpsFirst
+                ) {
+                    env.settings.update { $0.webSecurity.httpsFirstNavigation = !httpsFirst }
+                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             } header: {
                 Text("安全连接")
-            } footer: {
-                Text("优先以 HTTPS 打开公共网站。局域网、localhost 和 IP 地址不受影响。")
-            }
-
-            Section {
-                Label {
-                    Text("在网页的「网页工具 ▸ 连接与证书」里可以查看当前网站的连接是否加密，以及证书由谁签发。")
-                        .font(.footnote)
-                        .foregroundStyle(palette.secondaryText)
-                } icon: {
-                    Image(systemName: "lock.doc")
-                        .foregroundStyle(palette.accent)
-                }
             }
         }
         .navigationTitle("安全浏览")
@@ -77,23 +84,32 @@ struct SafeBrowsingSettingsView: View {
         }
     }
 
-    private var trackingStatus: String {
+    private func colors(for option: TrackingProtectionLevel) -> (top: UInt32, bottom: UInt32) {
+        switch option {
+        case .off: return (0x94A3B8, 0x64748B)
+        case .standard: return (0x3B82F6, 0x2563EB)
+        case .strict: return (0x10B981, 0x059669)
+        }
+    }
+
+    private var statusBadgeText: String {
         let blocker = env.services.contentBlocker
-        if let error = blocker.trackingError {
-            return "规则未能生效：\(error)"
-        }
-        guard level != .off else {
-            return "跟踪保护只拦截第三方加载，网站自己的内容不受影响。在网站的「站点放行」里放行后，该网站也不再应用跟踪保护。"
-        }
-        guard blocker.trackingLevelInForce == level else { return "正在准备规则…" }
-        return "已对 \(blocker.trackingRuleCount) 个跟踪服务启用拦截。只拦截第三方加载，网站自己的内容不受影响；在网站的「站点放行」里放行后，该网站也不再应用跟踪保护。"
+        if blocker.trackingError != nil { return "规则异常" }
+        guard level != .off else { return "仅系统防跟踪" }
+        guard blocker.trackingLevelInForce == level else { return "规则准备中…" }
+        return "已防护 \(blocker.trackingRuleCount) 项跟踪服务"
+    }
+
+    private var statusBadgeColor: Color {
+        let blocker = env.services.contentBlocker
+        if blocker.trackingError != nil { return Color(velaHex: 0xDC2626) }
+        if level == .off { return palette.secondaryText }
+        return Color(velaHex: 0x16A34A)
     }
 
     private func apply(_ option: TrackingProtectionLevel) {
         guard option != level else { return }
         env.services.contentBlocker.setTrackingProtection(option)
-        // A rule list only affects requests made after it is attached; the
-        // page on screen is reloaded once the new list lands.
         Task { @MainActor in
             for _ in 0..<40 {
                 if env.services.contentBlocker.trackingLevelInForce == option

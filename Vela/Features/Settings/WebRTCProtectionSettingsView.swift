@@ -2,18 +2,11 @@
 //  WebRTCProtectionSettingsView.swift
 //  Vela
 //
-//  The WebRTC leak-protection policy uses the shared option row so the
-//  currently selected mode stays evident when text grows.
-//
-//  This is a browser-level policy rather than a per-site permission: a page can
-//  open a peer connection from any frame, and there is no prompt at which to
-//  ask the user about each one. The switch turns the whole guard on or off; the
-//  modes below decide what "on" means, and are explained in place because the
-//  trade-off (relay-only can break calls; blocked removes the API) is the
-//  setting.
+//  Visual card selector for WebRTC leak-protection policy.
 //
 
 import SwiftUI
+import UIKit
 
 struct WebRTCProtectionSettingsView: View {
     @Environment(AppEnvironment.self) private var env
@@ -21,36 +14,65 @@ struct WebRTCProtectionSettingsView: View {
     private var selection: WebRTCProtectionMode { env.settings.webRTCProtectionSelection }
     private var isEnabled: Bool { env.settings.webRTCProtectionEnabled }
 
+    private let twoColumns = [
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10)
+    ]
+
     var body: some View {
         List {
             Section {
-                Toggle("启用 WebRTC 泄露防护", isOn: Binding(
-                    get: { isEnabled },
-                    set: { applyEnabled($0) }
-                ))
+                SettingsQuickToggleCard(
+                    title: "WebRTC 泄露防护",
+                    symbol: "network.badge.shield.half.filled",
+                    topHex: 0x0EA5E9,
+                    bottomHex: 0x0284C7,
+                    isOn: isEnabled
+                ) {
+                    applyEnabled(!isEnabled)
+                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             } header: {
                 Text("防护开关")
             }
 
             Section {
-                ForEach(WebRTCProtectionMode.allCases) { option in
-                    Button {
-                        apply(option)
-                    } label: {
-                        OptionCardRow(title: option.displayName, subtitle: option.summary,
-                                      symbol: option.symbolName, isSelected: option == selection)
+                LazyVGrid(columns: twoColumns, spacing: 10) {
+                    ForEach(WebRTCProtectionMode.allCases) { option in
+                        let colors = palettePair(for: option)
+                        SettingsChoiceCard(
+                            title: option.displayName,
+                            symbol: option.symbolName,
+                            topHex: colors.top,
+                            bottomHex: colors.bottom,
+                            isSelected: isEnabled && option == selection
+                        ) {
+                            apply(option)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .opacity(isEnabled ? 1 : 0.5)
                 }
+                .opacity(isEnabled ? 1 : 0.48)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             } header: {
                 Text("防护模式")
             }
-
         }
         .navigationTitle("WebRTC 泄露防护")
         .navigationBarTitleDisplayMode(.inline)
         .settingsList()
+    }
+
+    private func palettePair(for option: WebRTCProtectionMode) -> (top: UInt32, bottom: UInt32) {
+        switch option {
+        case .allow: return (0x94A3B8, 0x64748B)
+        case .protectLocalIP: return (0x3B82F6, 0x2563EB)
+        case .relayOnly: return (0xF59E0B, 0xD97706)
+        case .disable: return (0xEF4444, 0xDC2626)
+        }
     }
 
     private func applyEnabled(_ enabled: Bool) {
@@ -61,7 +83,6 @@ struct WebRTCProtectionSettingsView: View {
 
     private func apply(_ option: WebRTCProtectionMode) {
         guard option != selection || !isEnabled else { return }
-        // `webRTCProtectionSelection` also flips the switch on.
         env.settings.webRTCProtectionSelection = option
         reloadActiveTab()
     }

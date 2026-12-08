@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import UIKit
 import WebKit
 
 // MARK: - Site permissions
@@ -198,25 +199,43 @@ struct ExternalNavigationSettingsView: View {
     var body: some View {
         List {
             Section {
-                Picker("默认行为", selection: Binding(
-                    get: { env.settings.preferences.externalNavigationDefault },
-                    set: { value in env.settings.setExternalNavigationDefault(value) }
-                )) {
+                HStack(spacing: 10) {
                     ForEach(ExternalNavigationAppOpenPolicy.allCases) { policy in
-                        Text(policy.displayName).tag(policy)
+                        let colors = policyColors(for: policy)
+                        SettingsChoiceCard(
+                            title: policy.displayName,
+                            symbol: policySymbol(for: policy),
+                            topHex: colors.top,
+                            bottomHex: colors.bottom,
+                            isSelected: env.settings.preferences.externalNavigationDefault == policy
+                        ) {
+                            env.settings.setExternalNavigationDefault(policy)
+                        }
                     }
                 }
-                .pickerStyle(.segmented)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            } header: {
+                Text("默认策略")
             }
 
             Section {
-                HStack {
+                HStack(spacing: 10) {
                     SettingsInputRow(title: "网站域名", prompt: "example.com", text: $newHost, keyboard: .URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
-                    Button("添加", action: addRule)
-                        .disabled(newHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    SettingsSolidButton(
+                        title: "添加",
+                        symbol: "plus",
+                        tone: .accent,
+                        compact: true,
+                        action: addRule
+                    )
+                    .frame(width: 92)
+                    .disabled(newHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .opacity(newHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
                 }
             } header: {
                 Text("添加例外")
@@ -257,10 +276,22 @@ struct ExternalNavigationSettingsView: View {
         .settingsList()
     }
 
-    /// Adds the typed host as an exception, defaulting to asking.
-    ///
-    /// `.ask` because a new exception means "I want a say for this site", and it
-    /// is one tap to change the row to allow or block.
+    private func policySymbol(for policy: ExternalNavigationAppOpenPolicy) -> String {
+        switch policy {
+        case .ask: return "questionmark.circle.fill"
+        case .allow: return "arrow.up.forward.app.fill"
+        case .block: return "hand.raised.fill"
+        }
+    }
+
+    private func policyColors(for policy: ExternalNavigationAppOpenPolicy) -> (top: UInt32, bottom: UInt32) {
+        switch policy {
+        case .ask: return (0x3B82F6, 0x2563EB)
+        case .allow: return (0x10B981, 0x059669)
+        case .block: return (0xEF4444, 0xDC2626)
+        }
+    }
+
     private func addRule() {
         let host = newHost
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -300,46 +331,130 @@ struct ClearDataView: View {
         ].compactMap { $0 }
     }
 
+    private let twoColumns = [
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10)
+    ]
+
+    private let threeColumns = [
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10)
+    ]
+
     var body: some View {
         List {
+            // MARK: Current Data Metrics
             Section {
-                Toggle("浏览历史与搜索记录", isOn: $clearHistory)
-                Toggle("Cookie 与网站数据", isOn: $clearCookies)
-                Toggle("缓存", isOn: $clearCache)
-                Toggle("书签", isOn: $clearBookmarks)
-            } header: {
-                Text("要清除的内容")
-            } footer: {
-                Text("密码由系统钥匙串保存，不在此清除。")
-            }
-            .disabled(isClearing)
-
-            Section {
-                Button(role: .destructive) {
-                    showConfirm = true
-                } label: {
-                    HStack {
-                        SettingsActionLabel(title: isClearing ? "正在清除…" : "立即清除", systemImage: "trash", isDestructive: true)
-                        if isClearing {
-                            Spacer()
-                            ProgressView()
-                        }
-                    }
+                LazyVGrid(columns: threeColumns, spacing: 10) {
+                    SettingsMetricCard(
+                        title: "历史记录",
+                        value: "\(env.history.entryCount)",
+                        symbol: "clock.fill",
+                        topHex: 0x3B82F6,
+                        bottomHex: 0x2563EB
+                    )
+                    SettingsMetricCard(
+                        title: "书签",
+                        value: "\(env.bookmarks.allBookmarks.count)",
+                        symbol: "bookmark.fill",
+                        topHex: 0xF59E0B,
+                        bottomHex: 0xD97706
+                    )
+                    SettingsMetricCard(
+                        title: "下载记录",
+                        value: "\(env.downloads.tasks.count)",
+                        symbol: "arrow.down.circle.fill",
+                        topHex: 0x10B981,
+                        bottomHex: 0x059669
+                    )
                 }
-                .disabled(isClearing || selectedItems.isEmpty)
-                if didClear {
-                    Label("已完成清除", systemImage: "checkmark.circle")
-                        .foregroundStyle(.secondary)
-                        .font(.footnote)
-                }
-            }
-
-            Section {
-                LabeledContent("历史记录", value: "\(env.history.entryCount) 条")
-                LabeledContent("书签", value: "\(env.bookmarks.allBookmarks.count) 条")
-                LabeledContent("下载记录", value: "\(env.downloads.tasks.count) 条")
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             } header: {
                 Text("当前数据")
+            }
+
+            // MARK: Selectable Category Cards
+            Section {
+                LazyVGrid(columns: twoColumns, spacing: 10) {
+                    SettingsQuickToggleCard(
+                        title: "历史与搜索",
+                        symbol: "clock.arrow.circlepath",
+                        topHex: 0x3B82F6,
+                        bottomHex: 0x2563EB,
+                        isOn: clearHistory,
+                        isDisabled: isClearing
+                    ) {
+                        clearHistory.toggle()
+                    }
+
+                    SettingsQuickToggleCard(
+                        title: "Cookie 与数据",
+                        symbol: "cylinder.split.1x2.fill",
+                        topHex: 0xF97316,
+                        bottomHex: 0xEA580C,
+                        isOn: clearCookies,
+                        isDisabled: isClearing
+                    ) {
+                        clearCookies.toggle()
+                    }
+
+                    SettingsQuickToggleCard(
+                        title: "网页缓存",
+                        symbol: "internaldrive.fill",
+                        topHex: 0x8B5CF6,
+                        bottomHex: 0x7C3AED,
+                        isOn: clearCache,
+                        isDisabled: isClearing
+                    ) {
+                        clearCache.toggle()
+                    }
+
+                    SettingsQuickToggleCard(
+                        title: "全部书签",
+                        symbol: "bookmark.slash.fill",
+                        topHex: 0xEF4444,
+                        bottomHex: 0xDC2626,
+                        isOn: clearBookmarks,
+                        isDisabled: isClearing
+                    ) {
+                        clearBookmarks.toggle()
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            } header: {
+                Text("选择要清除的项目")
+            }
+
+            // MARK: Solid Red Action Button
+            Section {
+                VStack(spacing: 10) {
+                    SettingsSolidButton(
+                        title: isClearing ? "正在清除…" : "立即清除所选数据",
+                        symbol: "trash.fill",
+                        tone: .destructive,
+                        isLoading: isClearing
+                    ) {
+                        showConfirm = true
+                    }
+                    .disabled(isClearing || selectedItems.isEmpty)
+                    .opacity(selectedItems.isEmpty ? 0.45 : 1)
+
+                    if didClear {
+                        SettingsStatusCapsule(
+                            text: "已完成清除",
+                            color: Color(velaHex: 0x16A34A),
+                            symbol: "checkmark.circle.fill"
+                        )
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
         }
         .navigationTitle("清除浏览数据")
@@ -383,36 +498,61 @@ struct ClearDataView: View {
 struct DownloadSettingsView: View {
     @Environment(AppEnvironment.self) private var env
 
+    private let twoColumns = [
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10)
+    ]
+
     var body: some View {
         List {
             Section {
-                ForEach(DownloadDirectoryPreference.allCases) { preference in
-                    Button {
-                        env.settings.updateDownloadSettings { $0.directoryPreference = preference }
-                    } label: {
-                        HStack(alignment: .top, spacing: 12) {
-                            Text(preference.displayName)
-                                .foregroundStyle(.primary)
-                            Spacer(minLength: 0)
-                            if env.settings.downloadSettings.directoryPreference == preference {
-                                Image(systemName: "checkmark").foregroundStyle(.tint)
-                            }
+                LazyVGrid(columns: twoColumns, spacing: 10) {
+                    ForEach(DownloadDirectoryPreference.allCases) { preference in
+                        SettingsChoiceCard(
+                            title: preference.displayName,
+                            symbol: "folder.fill",
+                            topHex: 0x0EA5E9,
+                            bottomHex: 0x0284C7,
+                            isSelected: env.settings.downloadSettings.directoryPreference == preference
+                        ) {
+                            env.settings.updateDownloadSettings { $0.directoryPreference = preference }
                         }
                     }
                 }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             } header: {
                 Text("保存位置")
             }
 
             Section {
-                Toggle("下载前询问", isOn: Binding(
-                    get: { env.settings.downloadSettings.confirmBeforeDownload },
-                    set: { value in env.settings.updateDownloadSettings { $0.confirmBeforeDownload = value } }
-                ))
-                Toggle("完成后自动移除记录", isOn: Binding(
-                    get: { env.settings.downloadSettings.autoRemoveCompleted },
-                    set: { value in env.settings.updateDownloadSettings { $0.autoRemoveCompleted = value } }
-                ))
+                LazyVGrid(columns: twoColumns, spacing: 10) {
+                    SettingsQuickToggleCard(
+                        title: "下载前询问",
+                        symbol: "questionmark.app.fill",
+                        topHex: 0x3B82F6,
+                        bottomHex: 0x2563EB,
+                        isOn: env.settings.downloadSettings.confirmBeforeDownload
+                    ) {
+                        env.settings.updateDownloadSettings { $0.confirmBeforeDownload.toggle() }
+                    }
+
+                    SettingsQuickToggleCard(
+                        title: "完成后移除",
+                        symbol: "checkmark.circle.fill",
+                        topHex: 0x10B981,
+                        bottomHex: 0x059669,
+                        isOn: env.settings.downloadSettings.autoRemoveCompleted
+                    ) {
+                        env.settings.updateDownloadSettings { $0.autoRemoveCompleted.toggle() }
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            } header: {
+                Text("行为")
             }
 
             Section {

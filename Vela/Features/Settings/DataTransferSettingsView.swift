@@ -2,12 +2,11 @@
 //  DataTransferSettingsView.swift
 //  Vela
 //
-//  导入与导出: bookmarks and history as files, in the formats other browsers
-//  already read. The current distribution carries no cloud entitlement, so a
-//  file the user saves is the migration path between devices.
+//  Visual card grid for exporting/importing bookmarks and history plus WebDAV backup.
 //
 
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct DataTransferSettingsView: View {
@@ -17,71 +16,102 @@ struct DataTransferSettingsView: View {
     @State private var shareFile: ShareFile?
     @State private var showingBookmarkImporter = false
     @State private var showingHistoryImporter = false
+    @State private var showWebDAV = false
     @State private var summary: String?
 
     private var transfer: DataTransferService {
         DataTransferService(bookmarks: env.bookmarks, history: env.history)
     }
 
+    private let twoColumns = [
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10)
+    ]
+
     var body: some View {
         List {
             Section {
-                Button {
-                    exportBookmarks()
-                } label: {
-                    SettingsActionLabel(title: "导出书签（HTML）", systemImage: "square.and.arrow.up")
-                }
+                LazyVGrid(columns: twoColumns, spacing: 10) {
+                    SettingsActionTile(
+                        title: "导出书签",
+                        subtitle: "HTML 文件",
+                        symbol: "square.and.arrow.up.fill",
+                        topHex: 0x3B82F6,
+                        bottomHex: 0x2563EB
+                    ) {
+                        exportBookmarks()
+                    }
 
-                Button {
-                    showingBookmarkImporter = true
-                } label: {
-                    SettingsActionLabel(title: "导入书签（HTML）", systemImage: "square.and.arrow.down")
+                    SettingsActionTile(
+                        title: "导入书签",
+                        subtitle: "HTML 文件",
+                        symbol: "square.and.arrow.down.fill",
+                        topHex: 0x0EA5E9,
+                        bottomHex: 0x0284C7
+                    ) {
+                        showingBookmarkImporter = true
+                    }
+
+                    SettingsActionTile(
+                        title: "导出历史",
+                        subtitle: "JSON 文件",
+                        symbol: "clock.arrow.circlepath",
+                        topHex: 0x10B981,
+                        bottomHex: 0x059669
+                    ) {
+                        exportHistory()
+                    }
+
+                    SettingsActionTile(
+                        title: "导入历史",
+                        subtitle: "JSON 文件",
+                        symbol: "tray.and.arrow.down.fill",
+                        topHex: 0xF59E0B,
+                        bottomHex: 0xD97706
+                    ) {
+                        showingHistoryImporter = true
+                    }
                 }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             } header: {
-                Text("书签")
-            } footer: {
-                Text("导入到「其他书签」，自动跳过重复网址。")
+                Text("本地文件")
             }
 
             Section {
-                Button {
-                    exportHistory()
-                } label: {
-                    SettingsActionLabel(title: "导出历史（JSON）", systemImage: "square.and.arrow.up")
+                SettingsSolidButton(
+                    title: "WebDAV 服务器备份",
+                    symbol: "externaldrive.connected.to.line.below.fill",
+                    tone: .solid(topHex: 0x8B5CF6, bottomHex: 0x6D28D9)
+                ) {
+                    showWebDAV = true
                 }
-
-                Button {
-                    showingHistoryImporter = true
-                } label: {
-                    SettingsActionLabel(title: "导入历史（JSON）", systemImage: "square.and.arrow.down")
-                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             } header: {
-                Text("历史记录")
-            }
-
-            Section {
-                NavigationLink {
-                    WebDAVBackupView()
-                } label: {
-                    SettingsActionLabel(title: "WebDAV 备份", systemImage: "externaldrive.connected.to.line.below")
-                }
-            } header: {
-                Text("备份到自己的服务器")
-            } footer: {
-                Text("备份书签与浏览历史。")
+                Text("云端同步")
             }
 
             if let summary, !summary.isEmpty {
                 Section {
-                    Text(summary)
-                        .font(.footnote)
-                        .foregroundStyle(palette.secondaryText)
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(Color(velaHex: 0x16A34A))
+                        Text(summary)
+                            .font(.footnote)
+                            .foregroundStyle(palette.primaryText)
+                    }
                 }
             }
         }
         .navigationTitle("导入与导出")
         .navigationBarTitleDisplayMode(.inline)
         .settingsList()
+        .navigationDestination(isPresented: $showWebDAV) {
+            WebDAVBackupView()
+        }
         .sheet(item: $shareFile) { file in
             ShareSheet(items: [file.url])
         }
@@ -163,9 +193,6 @@ struct DataTransferSettingsView: View {
         summary = transfer.importBookmarks(html: html).message
     }
 
-    /// A user-supplied file is parsed in memory, so its size is checked before
-    /// it is read. A bookmark file is a few kilobytes; anything this large is
-    /// not what the format is for.
     private func isWithinSizeLimit(_ url: URL, bytes limit: Int) -> Bool {
         let values = try? url.resourceValues(forKeys: [.fileSizeKey])
         guard let size = values?.fileSize else { return true }
@@ -195,8 +222,6 @@ struct DataTransferSettingsView: View {
     }
 }
 
-/// A file handed to the share sheet. `URL` is not `Identifiable`, and the sheet
-/// needs an item to key its presentation on.
 private struct ShareFile: Identifiable {
     let id = UUID()
     let url: URL
