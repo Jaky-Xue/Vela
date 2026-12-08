@@ -487,7 +487,7 @@ private struct HomeIconDesignPreview: View {
             HStack(spacing: spacing) {
                 ForEach(Self.sampleTiles, id: \.0) { letter, hex in
                     VStack(spacing: 5) {
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        RoundedRectangle(cornerRadius: cornerRadius ?? (iconSize / 2), style: .continuous)
                             .fill(
                                 LinearGradient(
                                     colors: [Color(velaHex: hex).opacity(0.85), Color(velaHex: hex)],
