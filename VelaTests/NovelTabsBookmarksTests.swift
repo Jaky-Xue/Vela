@@ -74,7 +74,7 @@ final class NovelTabsBookmarksTests: XCTestCase {
             "bookTitle": "长夜行",
             "author": "林舟",
             "chapterTitle": "第十二章 雨夜初霁",
-            "contentHtml": shortBody,
+            "content": shortBody,
             "previousUrl": "https://book.test/100/12344.html",
             "nextUrl": "https://book.test/100/12345_2.html",
             "nextPageUrl": "",

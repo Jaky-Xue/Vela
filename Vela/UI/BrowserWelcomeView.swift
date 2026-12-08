@@ -230,6 +230,7 @@ struct BrowserWelcomeView: View {
         } label: {
             Text(step == titles.count - 1 ? "开始浏览" : "下一步")
                 .font(.headline)
+                .foregroundStyle(palette.onAccent)
                 .frame(maxWidth: .infinity, minHeight: minHeight)
         }
         .buttonStyle(.borderedProminent)
