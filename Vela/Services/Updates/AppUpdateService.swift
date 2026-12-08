@@ -126,7 +126,7 @@ public final class AppUpdateService {
         self.loader = loader
     }
 
-    public static func bundleInstalledVersion() -> String {
+    nonisolated public static func bundleInstalledVersion() -> String {
         let marketing = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
         return AppVersionComparator.installedVersion(marketing: marketing, build: build)
@@ -188,7 +188,7 @@ public final class AppUpdateService {
         let assets: [Asset]?
     }
 
-    public static func parseGitHubRelease(data: Data) -> AppReleaseInfo? {
+    nonisolated public static func parseGitHubRelease(data: Data) -> AppReleaseInfo? {
         guard let payload = try? JSONDecoder().decode(GitHubReleasePayload.self, from: data) else {
             return nil
         }
