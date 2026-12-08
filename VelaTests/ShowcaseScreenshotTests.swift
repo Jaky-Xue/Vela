@@ -32,7 +32,7 @@ final class ShowcaseScreenshotTests: XCTestCase {
         env.settings.backgroundStyle = .glacier
         env.settings.update {
             $0.themePaletteId = "default"
-            $0.searchEngine = BuiltInSearchEngineId.google.rawValue
+            $0.searchEngine.defaultSearchEngineId = BuiltInSearchEngineId.google.rawValue
         }
 
         // Seed tasteful, realistic Home favorites so the start page showcases
