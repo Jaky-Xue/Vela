@@ -12,6 +12,7 @@ struct SettingsView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// A page to open above the root. Any context that names a specific
     /// screen pushes it directly instead of landing the user on a list of
@@ -156,13 +157,13 @@ struct SettingsView: View {
         return HStack(spacing: BrowserSpacing.regular - 2) {
             UserAvatarView(
                 isSignedIn: !signedInProviders.isEmpty,
-                size: accountAvatarSize
+                size: min(accountAvatarSize, 64)
             )
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(highlightedTitle)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
 
                     if !signedInProviders.isEmpty {
                         Text("在线")
@@ -180,7 +181,7 @@ struct SettingsView: View {
                 Text(accountSubtitle)
                     .font(BrowserTypography.footnote)
                     .foregroundStyle(palette.secondaryText)
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
