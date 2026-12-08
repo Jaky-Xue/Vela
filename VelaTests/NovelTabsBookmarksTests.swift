@@ -140,7 +140,7 @@ final class NovelTabsBookmarksTests: XCTestCase {
         XCTAssertEqual(manager.tabs.count, 3)
 
         var closedIds: [String] = []
-        manager.onWillCloseTab = { closedIds.append($0) }
+        manager.onWillCloseTab = { closedIds.append($0.id) }
 
         manager.singleTabOnly = true
         manager.enforceSingleTabRetention()
