@@ -142,7 +142,7 @@ struct MenuPanelView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: BrowserSpacing.regular) {
+        VStack(alignment: .leading, spacing: BrowserSpacing.compact) {
             Capsule()
                 .fill(palette.secondaryText.opacity(0.35))
                 .frame(width: 36, height: 4)
@@ -250,28 +250,23 @@ struct MenuPanelView: View {
 
     private var headerRow: some View {
         HStack(spacing: BrowserSpacing.compact) {
-            HStack(spacing: BrowserSpacing.inline) {
-                if canActOnPage {
-                    Image(systemName: "globe")
-                        .font(BrowserTypography.headline)
-                        .foregroundStyle(palette.accent)
-                        .accessibilityHidden(true)
-                }
-                Text(canActOnPage ? pageTitle : "菜单")
-                    .font(BrowserTypography.headline)
-                    .lineLimit(2)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 0)
 
             Button {
                 withAnimation(BrowserMotion.sheet(reduceMotion)) { isEditing = true }
             } label: {
                 Image(systemName: "pencil")
-                    .font(.body.weight(.medium))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(palette.primaryText)
-                    .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
+                    .frame(width: 36, height: 36)
                     .background(palette.controlFill, in: Circle())
+                    .overlay {
+                        Circle()
+                            .strokeBorder(palette.cardStroke, lineWidth: BrowserControlSize.hairline)
+                            .allowsHitTesting(false)
+                    }
+                    .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .hoverEffect(.highlight)
@@ -281,10 +276,17 @@ struct MenuPanelView: View {
                 onPerform(.settings)
             } label: {
                 Image(systemName: "gearshape")
-                    .font(.headline)
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(palette.primaryText)
-                    .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
+                    .frame(width: 36, height: 36)
                     .background(palette.controlFill, in: Circle())
+                    .overlay {
+                        Circle()
+                            .strokeBorder(palette.cardStroke, lineWidth: BrowserControlSize.hairline)
+                            .allowsHitTesting(false)
+                    }
+                    .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .hoverEffect(.highlight)
@@ -350,42 +352,38 @@ struct MenuPanelView: View {
     /// in its slot, and the floating copy draws the same view at the finger,
     /// so what the user carries is exactly what they lifted.
     private func menuTileLabel(_ tile: MenuTile, enabled: Bool) -> some View {
-        // Vibrant semantic colors keep every action immediately scannable;
-        // active switches invert to a full-saturation gradient tile with a pure
-        // white glyph.
+        // Unified monochrome palette styling across all menu tiles; only active
+        // switches fill with the theme accent so state stays immediately clear.
         let isModeOn = modeIsOn(tile)
-        let colors = tile.iconColors
         let tileShape = RoundedRectangle(cornerRadius: BrowserRadius.card, style: .continuous)
         return VStack(spacing: BrowserSpacing.inline) {
             Image(systemName: tile.symbolName)
-                .font(.system(size: BrowserControlSize.toolbarSymbol + 1, weight: .semibold))
-                .symbolVariant(.fill)
+                .font(.system(size: BrowserControlSize.toolbarSymbol, weight: .semibold))
                 .symbolRenderingMode(.monochrome)
-                .foregroundStyle(isModeOn ? Color.white : colors.glyphColor(for: colorScheme))
+                .foregroundStyle(isModeOn ? palette.onAccent : palette.primaryText)
                 // Capped rather than fixed: a five-column grid on a
                 // 320-point phone gives a cell a little under 54 points,
                 // and a hard 54 would push neighbouring tiles apart.
                 .frame(maxWidth: 54, minHeight: 54, maxHeight: 54)
                 .background {
                     if isModeOn {
-                        tileShape.fill(colors.gradient)
+                        tileShape.fill(palette.accent)
                     } else {
-                        tileShape.fill(colors.tintSurface(for: colorScheme))
+                        tileShape.fill(
+                            colorScheme == .dark
+                                ? palette.controlFill.opacity(0.92)
+                                : palette.controlFill.opacity(0.75)
+                        )
                     }
                 }
                 .overlay {
                     tileShape
                         .strokeBorder(
-                            isModeOn ? Color.white.opacity(0.28) : colors.tintBorder(for: colorScheme),
-                            lineWidth: isModeOn ? BrowserControlSize.stroke : 0.75
+                            isModeOn ? palette.accent : palette.cardStroke,
+                            lineWidth: isModeOn ? BrowserControlSize.selectedStroke : BrowserControlSize.hairline
                         )
                         .allowsHitTesting(false)
                 }
-                .shadow(
-                    color: isModeOn ? Color(velaHex: colors.bottomHex).opacity(0.35) : .clear,
-                    radius: 6,
-                    y: 3
-                )
 
             Text(tile.menuTitle)
                 .font(BrowserTypography.caption.weight(.medium))
@@ -505,16 +503,12 @@ struct MenuPanelView: View {
         List {
             Section {
                 ForEach(layout.visibleTiles) { tile in
-                    let colors = tile.iconColors
                     HStack(spacing: 12) {
-                        VibrantIconBadge(
-                            symbolName: tile.symbolName,
-                            topHex: colors.topHex,
-                            bottomHex: colors.bottomHex,
-                            size: 28,
-                            symbolSize: 13,
-                            cornerRadius: 8
-                        )
+                        Image(systemName: tile.symbolName)
+                            .font(.subheadline.weight(.semibold))
+                            .symbolRenderingMode(.monochrome)
+                            .foregroundStyle(palette.primaryText)
+                            .frame(width: 26)
                         Text(tile.title)
                             .foregroundStyle(palette.primaryText)
                         Spacer(minLength: 8)

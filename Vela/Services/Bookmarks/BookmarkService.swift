@@ -13,6 +13,13 @@
 import Foundation
 import Observation
 
+public enum BookmarkSortOrder: String, CaseIterable, Sendable {
+    case nameAscending
+    case nameDescending
+    case newestFirst
+    case oldestFirst
+}
+
 @MainActor
 @Observable
 public final class BookmarkService {
@@ -219,6 +226,65 @@ public final class BookmarkService {
             reload()
         } catch {
             lastError = error.localizedDescription
+        }
+    }
+
+    /// Sorts the children of one folder (or both roots when `parentNodeId == nil`)
+    /// and persists the resulting order densely into the repository.
+    public func sortChildren(of parentNodeId: String?, by order: BookmarkSortOrder) {
+        let targetParents: [String]
+        if let parentNodeId {
+            targetParents = [parentNodeId]
+        } else {
+            targetParents = [toolbarRootNodeId, otherRootNodeId].compactMap { $0 }
+        }
+        guard !targetParents.isEmpty else { return }
+
+        var changed = false
+        do {
+            for parentId in targetParents {
+                let items = children(of: parentId)
+                guard items.count >= 2 else { continue }
+                let sorted = Self.sortedItems(items, by: order)
+                let newIds = sorted.map(\.node.id)
+                if newIds != items.map(\.node.id) {
+                    try repository.reorder(parentId: parentId, orderedChildIds: newIds)
+                    changed = true
+                }
+            }
+            if changed {
+                reload()
+            }
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    public static func sortedItems(
+        _ items: [BookmarkTreeItem],
+        by order: BookmarkSortOrder
+    ) -> [BookmarkTreeItem] {
+        items.sorted { lhs, rhs in
+            if lhs.node.isFolder != rhs.node.isFolder {
+                return lhs.node.isFolder
+            }
+            switch order {
+            case .nameAscending:
+                let comparison = lhs.node.title.localizedStandardCompare(rhs.node.title)
+                if comparison != .orderedSame { return comparison == .orderedAscending }
+            case .nameDescending:
+                let comparison = lhs.node.title.localizedStandardCompare(rhs.node.title)
+                if comparison != .orderedSame { return comparison == .orderedDescending }
+            case .newestFirst:
+                if lhs.node.createdAt != rhs.node.createdAt {
+                    return lhs.node.createdAt > rhs.node.createdAt
+                }
+            case .oldestFirst:
+                if lhs.node.createdAt != rhs.node.createdAt {
+                    return lhs.node.createdAt < rhs.node.createdAt
+                }
+            }
+            return lhs.node.id < rhs.node.id
         }
     }
 

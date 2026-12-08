@@ -109,11 +109,12 @@ private struct BrowserWindowRoot: View {
             // window's next tab is. Reacting here keeps the other windows in
             // step with the one that owns the settings screen.
             .onChange(of: environment.settings.preferences.tabsNotRetained) { _, notRetained in
-                let retained = !(notRetained ?? false)
-                environment.tabManager.persistsSession = retained
-                if !retained {
+                let singleTab = notRetained ?? false
+                environment.tabManager.persistsSession = !singleTab
+                environment.tabManager.singleTabOnly = singleTab
+                if singleTab {
                     try? environment.tabSessions.removeSession(windowId: environment.windowId)
-                    environment.tabManager.discardRetainedTabData()
+                    environment.tabManager.enforceSingleTabRetention()
                 }
             }
             .onChange(of: environment.settings.preferences.keepsRecentlyClosedTabs) { _, keeps in

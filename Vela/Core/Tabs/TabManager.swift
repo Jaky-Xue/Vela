@@ -126,6 +126,10 @@ public final class TabManager {
     /// forget.
     public var persistsSession = true
 
+    /// When true (不保留标签页), opening any new page destroys all previous
+    /// tabs so only the current page remains in memory, overview, and count (1).
+    public var singleTabOnly = false
+
     /// Whether a closed tab is recorded for 最近关闭. Set by the environment
     /// from 记录最近关闭的标签页.
     ///
@@ -169,6 +173,9 @@ public final class TabManager {
     /// them matches none of them.
     public func displayedTabCount(privacyMode: BrowserSessionPrivacyMode) -> Int {
         let modeTabs = privacyMode == .private ? privateTabs : regularTabs
+        if singleTabOnly {
+            return modeTabs.isEmpty ? 0 : 1
+        }
         let realTabs = modeTabs.filter { !$0.isHome }
         return realTabs.isEmpty ? (modeTabs.isEmpty ? 0 : 1) : realTabs.count
     }
@@ -306,7 +313,7 @@ public final class TabManager {
         // gets 无痕模式's routing.
         let resolvedMode = privacyMode ?? activeTab?.privacyMode ?? newPagePrivacyMode
         if let existing = tabs.first(where: { $0.isHome && $0.privacyMode == resolvedMode }) {
-            if activate {
+            if activate || singleTabOnly {
                 activateTab(id: existing.id)
             }
             return existing
@@ -318,7 +325,7 @@ public final class TabManager {
             openSource: openSource
         )
 
-        if activate {
+        if activate || singleTabOnly {
             activateTab(id: tab.id)
         }
         persistSession()
@@ -390,7 +397,7 @@ public final class TabManager {
             openSource: openSource
         )
         load(url: url, in: tab)
-        if activate {
+        if activate || singleTabOnly {
             activateTab(id: tab.id)
         }
         return tab
@@ -446,7 +453,7 @@ public final class TabManager {
         tab.runtimeState = tab.id == activeTabId ? .active : .background
         touchActivationOrder(tab.id)
         enforceLiveWebViewCap(keepingTabId: tab.id)
-        if activate {
+        if activate || singleTabOnly {
             activateTab(id: tab.id)
         }
         persistSession()
@@ -536,7 +543,40 @@ public final class TabManager {
             }
         }
         touchActivationOrder(id)
+        if singleTabOnly {
+            pruneToSingleTab(keeping: id)
+        }
         enforceLiveWebViewCap()
+    }
+
+    /// Immediately destroys all tabs other than the active tab when
+    /// 不保留标签页 is enabled.
+    public func enforceSingleTabRetention() {
+        guard singleTabOnly else { return }
+        if let active = activeTab {
+            pruneToSingleTab(keeping: active.id)
+        } else if let first = tabs.first {
+            activeTabId = first.id
+            pruneToSingleTab(keeping: first.id)
+        }
+        discardRetainedTabData()
+    }
+
+    /// Destroys every tab except `survivorId` (web views, previews, and
+    /// script hooks) so only the single current page remains.
+    private func pruneToSingleTab(keeping survivorId: String) {
+        guard singleTabOnly else { return }
+        let doomed = tabs.filter { $0.id != survivorId }
+        guard !doomed.isEmpty else { return }
+        for tab in doomed {
+            onWillCloseTab?(tab)
+            previews.remove(tab.id)
+            destroyWebView(for: tab.id)
+        }
+        tabs.removeAll { $0.id != survivorId }
+        if activeTabId != survivorId, tabs.contains(where: { $0.id == survivorId }) {
+            activeTabId = survivorId
+        }
     }
 
     /// Whether activating a tab should issue a request for its page.
@@ -812,6 +852,10 @@ public final class TabManager {
         tab.isLoading = true
         tab.estimatedProgress = 0
         let webView = ensureWebView(for: tab)
+        if singleTabOnly {
+            activeTabId = tab.id
+            pruneToSingleTab(keeping: tab.id)
+        }
         // The identifier can depend on the host (the video-site rule above),
         // and a tab that navigates from one site to another still carries the
         // identifier it was created with. Refreshing it here, before the
@@ -851,6 +895,10 @@ public final class TabManager {
         tab.pendingScrollRestore = false
         tab.isOfflinePage = true
         let webView = ensureWebView(for: tab)
+        if singleTabOnly {
+            activeTabId = tab.id
+            pruneToSingleTab(keeping: tab.id)
+        }
         webView.load(
             data,
             mimeType: "application/x-webarchive",

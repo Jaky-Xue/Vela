@@ -143,7 +143,9 @@ public final class AppEnvironment {
         // own modes regardless of it.
         syncPrivateBrowsingRouting()
 
-        tabManager.persistsSession = !(settings.preferences.tabsNotRetained ?? false)
+        let notRetained = settings.preferences.tabsNotRetained ?? false
+        tabManager.persistsSession = !notRetained
+        tabManager.singleTabOnly = notRetained
         tabManager.recordsRecentlyClosed = settings.preferences.recentlyClosedKept
         if tabManager.persistsSession,
            settings.preferences.restoreTabsOnLaunch,
@@ -236,17 +238,17 @@ public final class AppEnvironment {
 
     /// Turns 不保留标签页 on or off.
     ///
-    /// Enabling it clears every retained trace — this window's session file,
-    /// the recently-closed list (in memory and on disk) and the preview folder
-    /// — so the switch means "the browser keeps no tabs" rather than the
-    /// narrower "the browser will not restore tabs after it is quit". The open
-    /// tabs stay on screen: the switch is not a close-all command.
+    /// Enabling it immediately switches the tab manager to single-tab mode:
+    /// only the active page stays alive, all other tabs and their web views
+    /// are destroyed, any newly opened page replaces the previous one, and
+    /// retained session/preview/recently-closed traces are cleared.
     public func setTabsNotRetained(_ notRetained: Bool) {
         settings.update { $0.tabsNotRetained = notRetained }
         tabManager.persistsSession = !notRetained
+        tabManager.singleTabOnly = notRetained
         if notRetained {
             try? tabSessions.removeSession(windowId: windowId)
-            tabManager.discardRetainedTabData()
+            tabManager.enforceSingleTabRetention()
         }
     }
 

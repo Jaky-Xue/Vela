@@ -131,6 +131,9 @@ public struct NovelExtraction: Equatable, Sendable {
     public var chapterUrl: String
     public var previousUrl: String
     public var nextUrl: String
+    /// Continuation page of the *same* chapter on sites that split long
+    /// chapters across multiple pages (`12345.html` → `12345_2.html`).
+    public var nextPageUrl: String
     /// The table-of-contents page when the site links one from the chapter.
     public var tocUrl: String
 
@@ -142,6 +145,7 @@ public struct NovelExtraction: Equatable, Sendable {
         chapterUrl: String,
         previousUrl: String = "",
         nextUrl: String = "",
+        nextPageUrl: String = "",
         tocUrl: String = ""
     ) {
         self.bookTitle = bookTitle
@@ -151,6 +155,7 @@ public struct NovelExtraction: Equatable, Sendable {
         self.chapterUrl = chapterUrl
         self.previousUrl = previousUrl
         self.nextUrl = nextUrl
+        self.nextPageUrl = nextPageUrl
         self.tocUrl = tocUrl
     }
 
@@ -173,14 +178,33 @@ public struct NovelExtraction: Equatable, Sendable {
 /// The reading flow the user chose.
 public enum NovelPageMode: String, CaseIterable, Identifiable, Sendable {
     case scroll
-    case paged
+    case slide
+    case curl
 
     public var id: String { rawValue }
-    public var displayName: String { self == .scroll ? "上下滚动" : "整屏翻页" }
-    public var symbolName: String { self == .scroll ? "arrow.up.and.down" : "rectangle.portrait.and.arrow.right" }
+
+    public var displayName: String {
+        switch self {
+        case .scroll: return "上下滚动"
+        case .slide: return "平移翻页"
+        case .curl: return "仿真翻页"
+        }
+    }
+
+    public var symbolName: String {
+        switch self {
+        case .scroll: return "arrow.up.and.down"
+        case .slide: return "rectangle.portrait.and.arrow.right"
+        case .curl: return "book.pages"
+        }
+    }
+
+    public var isPaged: Bool { self != .scroll }
 
     public static func resolve(_ raw: String?) -> NovelPageMode {
-        guard let raw, let mode = NovelPageMode(rawValue: raw) else { return .scroll }
-        return mode
+        guard let raw else { return .scroll }
+        // Legacy "paged" preference maps smoothly to full-screen slide paging.
+        if raw == "paged" { return .slide }
+        return NovelPageMode(rawValue: raw) ?? .scroll
     }
 }

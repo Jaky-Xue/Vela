@@ -98,9 +98,19 @@ extension BrowserShellView {
             }
             guard !Task.isCancelled, identity.matches(activeTab),
                   !isPrivate || generation == env.privateNovelSessionGeneration else { return }
-            guard let extraction else {
+            guard var extraction else {
                 novelNotice = "没能从这一页提取出正文。它可能不是章节页，或正文由脚本动态加载。"
                 return
+            }
+            if !extraction.nextPageUrl.isEmpty {
+                let dataStore = NovelLoaderDataStore.resolve(
+                    isPrivateSession: isPrivate,
+                    privateStore: env.webCoordinator.privateWebsiteDataStore()
+                )
+                let stitcher = NovelChapterLoader()
+                extraction = await stitcher.stitchSubpages(startingWith: extraction, dataStore: dataStore)
+                guard !Task.isCancelled, identity.matches(activeTab),
+                      !isPrivate || generation == env.privateNovelSessionGeneration else { return }
             }
             guard let opened = library.open(extraction) else {
                 novelNotice = "这一章无法加入书架，请稍后再试。"

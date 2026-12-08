@@ -273,26 +273,18 @@ extension BrowserShellView {
         .animation(BrowserMotion.sheet(reduceMotion), value: shell.overlays)
     }
 
-    /// The bookmarks surface — the iPad sidebar, the phone sheet, and the jelly
-    /// that carries either one in and out.
+    /// The bookmarks surface — presented as a consistent sheet on both iPhone
+    /// and iPad so it matches History, Downloads, Offline Pages and Settings.
     ///
-    /// Split out of `presentations()` because these three modifiers put that
-    /// single chain past the type checker's budget; the failure lands on an
-    /// unrelated alert far down the chain, which reads like the alert's fault.
+    /// Split out of `presentations()` because extra modifiers on the main chain
+    /// push it past the Swift type checker's budget.
     private func bookmarksPresentations() -> some View {
         shellRoot
-            .overlay {
-                if usesPadLayout && showBookmarks {
-                    bookmarksSidebarLayer
-                }
-            }
-            .animation(reduceMotion ? nil : BrowserMotion.jelly(false), value: showBookmarks)
-            .sheet(isPresented: bookmarksSheetBinding) {
+            .sheet(isPresented: shell.binding(forKind: .bookmarks)) {
                 NavigationStack { BookmarksView(onClose: { showBookmarks = false }) }
                     .environment(env)
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
-                    .browserGlassSheet()
+                    .browserListSurface()
+                    .browserAmbientSheet()
             }
     }
 
@@ -321,15 +313,6 @@ extension BrowserShellView {
                     .padding()
             }
         }
-    }
-
-    /// The bookmarks sheet exists on phone only; on iPad the same flag drives
-    /// the overlay, so the binding must never ask for a sheet there.
-    private var bookmarksSheetBinding: Binding<Bool> {
-        Binding(
-            get: { !usesPadLayout && showBookmarks },
-            set: { if !$0 && !usesPadLayout { showBookmarks = false } }
-        )
     }
 
 }

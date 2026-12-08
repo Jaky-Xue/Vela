@@ -2,19 +2,13 @@
 //  NovelModeService.swift
 //  Vela
 //
-//  Chapter extraction for novel mode.
+//  Chapter and table-of-contents extraction for novel mode.
 //
-//  Reader mode's algorithm scores paragraphs and picks a container; that is
-//  right for an article but wrong for a novel chapter, where the text is one
-//  long stream of `<br>`-separated lines and the surrounding page is a table of
-//  navigation links. This extractor therefore works from the containers novel
-//  sites actually use (`#content`, `#chaptercontent`, `.read-content`, …),
-//  scores them by prose length minus link density, and reads the chapter's
-//  neighbours from the links around it.
-//
-//  The extraction is deliberately conservative: under 200 characters of text is
-//  not a chapter, and returning nil is what lets the shell say "this page does
-//  not look like a chapter" instead of opening an empty reader.
+//  Novel pages differ from articles: the prose often lives inside `<br>`-split
+//  blocks or custom CMS containers (`#content`, `#chaptercontent`, `.read-content`,
+//  `#nr1`, `.txtnav`, …), may hide anti-scraping decoy nodes via CSS, may split
+//  a single chapter across multiple subpages (`12345_2.html`), and often wire
+//  navigation links through data attributes, onclick handlers, or script vars.
 //
 
 import Foundation
@@ -47,19 +41,26 @@ enum NovelModeService {
             options: .regularExpression
         ).trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // A chapter has a body. A page that merely has a container is not one.
-        guard plain.count >= 200 else { return nil }
+        // Allow concise chapters (prologues, epilogues, short chapters) while
+        // still rejecting empty shells and navigation-only pages.
+        guard plain.count >= 80 else { return nil }
 
         let chapterTitle = (payload["chapterTitle"] as? String)?.trimmed ?? ""
         let bookTitle = (payload["bookTitle"] as? String)?.trimmed ?? ""
         let author = (payload["author"] as? String)?.trimmed ?? ""
 
-        // Script-driven navigation leaves no href to read. The route still
-        // numbers its chapters, so derive the neighbours when the page gives
-        // none; the catalog is the book's directory above the chapter.
         let previous = (payload["previousUrl"] as? String)?.trimmed ?? ""
-        let next = (payload["nextUrl"] as? String)?.trimmed ?? ""
+        let rawNext = (payload["nextUrl"] as? String)?.trimmed ?? ""
+        var nextPage = (payload["nextPageUrl"] as? String)?.trimmed ?? ""
         let toc = (payload["tocUrl"] as? String)?.trimmed ?? ""
+
+        // If `nextUrl` itself points to a same-chapter subpage (`123_2.html`),
+        // classify it as `nextPageUrl` so the chapter loader stitches all pages.
+        var resolvedNext = rawNext
+        if nextPage.isEmpty, !rawNext.isEmpty, NovelURLRoute.isSameChapterSubpage(rawNext, of: url) {
+            nextPage = rawNext
+            resolvedNext = ""
+        }
 
         return NovelExtraction(
             bookTitle: bookTitle.isEmpty ? chapterTitle : bookTitle,
@@ -68,7 +69,10 @@ enum NovelModeService {
             contentHtml: contentHtml,
             chapterUrl: url,
             previousUrl: previous.isEmpty ? (NovelURLRoute.shifted(url, by: -1) ?? "") : previous,
-            nextUrl: next.isEmpty ? (NovelURLRoute.shifted(url, by: 1) ?? "") : next,
+            nextUrl: resolvedNext.isEmpty && nextPage.isEmpty
+                ? (NovelURLRoute.shifted(url, by: 1) ?? "")
+                : resolvedNext,
+            nextPageUrl: nextPage,
             tocUrl: toc.isEmpty ? (NovelURLRoute.catalogURL(for: url) ?? "") : toc
         )
     }
@@ -132,17 +136,12 @@ enum NovelModeService {
 
     /// A cheap pre-check so 小说模式 on an obviously non-novel page fails
     /// instantly rather than after a script round-trip.
-    ///
-    /// Deliberately permissive: a novel can live on any host, so this only
-    /// rejects the shapes that never are one — a bare domain, and a search
-    /// results page.
     static func isLikelyNovel(_ url: String) -> Bool {
         guard let parsed = URL(string: url), parsed.host != nil else { return false }
         let path = parsed.path.lowercased()
-        // Some novel sites are hash-routed SPAs: the chapter lives in the
-        // fragment (`#/book/2530/1.html`) and the path is just `/`.
         let fragment = parsed.fragment?.lowercased() ?? ""
-        if (path.isEmpty || path == "/"), fragment.isEmpty { return false }
+        let query = parsed.query?.lowercased() ?? ""
+        if (path.isEmpty || path == "/"), fragment.isEmpty, query.isEmpty { return false }
         let route = path + "|" + fragment
         if route.contains("search") || route.contains("query") || route.contains("login") {
             return false
@@ -150,9 +149,8 @@ enum NovelModeService {
         return true
     }
 
-    /// The extraction script. It returns a JSON string, because
-    /// `evaluateJavaScript` bridges objects inconsistently across WebKit
-    /// versions and a string is unambiguous.
+    /// The chapter extraction script. Returns a JSON string so bridging across
+    /// WebKit versions stays unambiguous.
     static let extractionScript = """
     (function () {
       if (document.readyState === 'loading') { return null; }
@@ -173,8 +171,10 @@ enum NovelModeService {
 
       function absolute(href) {
         if (!href) { return ''; }
+        var trimmed = String(href).trim();
+        if (!trimmed || trimmed.indexOf('javascript:') === 0 || trimmed === '#') { return ''; }
         try {
-          var url = new URL(href, document.baseURI);
+          var url = new URL(trimmed, document.baseURI);
           if (url.protocol !== 'http:' && url.protocol !== 'https:') { return ''; }
           return url.href;
         } catch (error) {
@@ -189,10 +189,6 @@ enum NovelModeService {
         return element ? String(element.getAttribute('content') || '').trim() : '';
       }
 
-      // Structured data is often the only machine-readable field set on
-      // sites whose visible headings are images or generated by JavaScript.
-      // Read Book/Chapter JSON-LD before falling back to the DOM selectors;
-      // invalid blocks are skipped rather than failing the extraction.
       function nameOf(value) {
         if (!value) { return ''; }
         if (typeof value === 'string') { return value.trim(); }
@@ -256,18 +252,50 @@ enum NovelModeService {
         return '';
       }
 
+      function proseBonus(element, text) {
+        var pCount = element.querySelectorAll('p').length;
+        var brCount = element.querySelectorAll('br').length;
+        var punctMatches = text.match(/[，。！？；：“”‘’.,!?]/g);
+        var punctRatio = punctMatches ? Math.min(0.18, punctMatches.length / Math.max(text.length, 1)) : 0;
+        var structureFactor = 1 + Math.min(0.45, (pCount * 0.03) + (brCount * 0.02)) + (punctRatio * 1.5);
+        return structureFactor;
+      }
+
+      function isHiddenElement(el) {
+        try {
+          if (el.hidden || el.getAttribute('aria-hidden') === 'true') { return true; }
+          var cs = window.getComputedStyle(el);
+          if (!cs) { return false; }
+          if (cs.display === 'none' || cs.visibility === 'hidden') { return true; }
+          if (parseFloat(cs.opacity) === 0) { return true; }
+          if (parseFloat(cs.fontSize) === 0) { return true; }
+          if (cs.textIndent && parseFloat(cs.textIndent) < -999) { return true; }
+          return false;
+        } catch (_e) {
+          return false;
+        }
+      }
+
       // MARK: Content container
 
       var selectors = [
-        '#content', '#chaptercontent', '#chapter-content', '#booktext',
-        '#htmlContent', '#txtContent', '#chapterContent', '#bookContent',
-        '#nr', '#nr1', '#chapter-c', '#article', '#booktxt', '#contents',
-        '#chaptertitle', '#chapterTitle', '.read-content', '.chapter-content',
+        '#content', '#chaptercontent', '#chapter-content', '#chapter_content',
+        '#booktext', '#book_text', '#htmlContent', '#txtContent', '#TextContent',
+        '#chapterContent', '#bookContent', '#novelcontent', '#novel_content',
+        '#read_content', '#chapterBody', '#storytext', '#txt', '#nr', '#nr1',
+        '#chapter-c', '#article', '#booktxt', '#contents', '#main-content',
+        '#chapter', '.read-content', '.chapter-content', '.chapter_content',
+        '.chapter-text', '.chapter_txt', '.chapter-body', '.chapter-inner',
         '.article-content', '.content', '.content_read', '.contentbox',
-        '.box_con', '.markdown-body', '.novel-content', '.chapter-body',
+        '.content-body', '.box_con', '.markdown-body', '.novel-content',
+        '.novel_content', '.book-content', '.story-content', '.text-content',
+        '.text_content', '.txt-content', '.txt_cont', '.m-content', '.con_txt',
         '.showtxt', '.txtnav', '.yd_text2', '.entry-content', '.post-content',
-        '.article-body', '.read-content', '.chapter_read', '.txtnav',
-        '[itemprop="articleBody"]', '[role="main"]', 'article'
+        '.article-body', '.chapter_read', '.read-box', '.read-area',
+        '.read-main', '.reader-content', '.cha-words', '.ywskythunderfont',
+        '[data-chapter-content]', '[itemprop="articleBody"]',
+        '[id*="chapter"][id*="content"]', '[class*="chapter"][class*="content"]',
+        '[role="main"]', 'article'
       ];
 
       var best = null;
@@ -276,11 +304,15 @@ enum NovelModeService {
         var candidates = document.querySelectorAll(selectors[i]);
         for (var j = 0; j < candidates.length; j++) {
           var element = candidates[j];
+          if (isHiddenElement(element)) { continue; }
           var text = textOf(element);
-          if (text.length < 120) { continue; }
-          var score = text.length * (1 - linkDensity(element));
+          if (text.length < 80) { continue; }
+          var density = linkDensity(element);
+          if (density > 0.45) { continue; }
+          var score = text.length * (1 - density) * proseBonus(element, text);
           if (element.tagName === 'ARTICLE') { score *= 1.08; }
           if (element.tagName === 'BODY' || element.tagName === 'HTML') { score *= 0.05; }
+          if (element.querySelectorAll('a').length > 40 && density > 0.25) { score *= 0.25; }
           if (score > bestScore) {
             bestScore = score;
             best = element;
@@ -288,19 +320,22 @@ enum NovelModeService {
         }
       }
 
-      // Unknown sites still need a container. This is the same text/link
-      // trade-off reader mode uses: the longest prose block that is not a
-      // navigation list wins, and the cleaning pass below trims its ads.
       if (!best) {
         var broad = document.querySelectorAll('div, article, section, main');
         for (var b = 0; b < broad.length; b++) {
           var candidate = broad[b];
           if (candidate.tagName === 'BODY' || candidate.tagName === 'HTML') { continue; }
+          if (isHiddenElement(candidate)) { continue; }
           var candidateText = textOf(candidate);
-          if (candidateText.length < 300) { continue; }
+          if (candidateText.length < 180) { continue; }
           var candidateDensity = linkDensity(candidate);
-          if (candidateDensity > 0.55) { continue; }
-          var candidateScore = candidateText.length * (1 - candidateDensity);
+          if (candidateDensity > 0.42) { continue; }
+          var candidateScore = candidateText.length * (1 - candidateDensity) * proseBonus(candidate, candidateText);
+          // Prefer deeper/tighter containers over wrapping page shells.
+          var directChildren = candidate.children ? candidate.children.length : 0;
+          if (directChildren > 0 && candidate.querySelectorAll('nav, header, footer').length > 0) {
+            candidateScore *= 0.5;
+          }
           if (candidateScore > bestScore) {
             bestScore = candidateScore;
             best = candidate;
@@ -312,23 +347,51 @@ enum NovelModeService {
         return JSON.stringify({ content: '' });
       }
 
-      // MARK: Cleaning
+      // MARK: Cleaning (strip hidden decoy nodes using live computed styles)
+
+      var hiddenTokens = [];
+      var liveNodes = best.querySelectorAll('*');
+      for (var h = 0; h < liveNodes.length; h++) {
+        if (isHiddenElement(liveNodes[h])) {
+          liveNodes[h].setAttribute('data-vela-hidden-decoy', '1');
+          hiddenTokens.push(liveNodes[h]);
+        }
+      }
 
       var clone = best.cloneNode(true);
+      for (var hc = 0; hc < hiddenTokens.length; hc++) {
+        hiddenTokens[hc].removeAttribute('data-vela-hidden-decoy');
+      }
+
       var junkSelectors = [
+        '[data-vela-hidden-decoy="1"]',
         'script', 'style', 'noscript', 'iframe', 'svg', 'canvas', 'form',
         'button', 'input', 'select', 'textarea', 'nav', 'aside', 'footer',
         'header', '.ad', '.ads', '.advertisement', '.adsbygoogle',
         '[class*="advert"]', '[class*="recommend"]', '[class*="related"]',
         '[class*="comment"]', '[class*="toolbar"]', '[class*="pagination"]',
-        '[class*="chapter-nav"]', '[class*="read-nav"]', '[class*="banner"]',
-        '[class*="popup"]', '[id*="advert"]', '[id*="recommend"]',
-        '[id*="comment"]', '[id*="toolbar"]'
+        '[class*="chapter-nav"]', '[class*="read-nav"]', '[class*="bottem"]',
+        '[class*="page_chapter"]', '[class*="banner"]', '[class*="popup"]',
+        '[class*="share"]', '[class*="notice"]', '[class*="tip"]',
+        '[id*="advert"]', '[id*="recommend"]', '[id*="comment"]',
+        '[id*="toolbar"]', '[id*="bottem"]'
       ];
       for (var k = 0; k < junkSelectors.length; k++) {
         var junk = clone.querySelectorAll(junkSelectors[k]);
         for (var m = junk.length - 1; m >= 0; m--) {
           if (junk[m].parentNode) { junk[m].parentNode.removeChild(junk[m]); }
+        }
+      }
+
+      // Strip common novel-site watermark / pagination boilerplate lines.
+      var boilerplatePattern = /(请记住本书首发域名|天才一秒记住|一秒记住.*为您提供|手机版阅读网址|本章未完[，,]?请点击下一页|点击下一页继续阅读|加入书签[，,]?方便阅读|喜欢.*请大家收藏|无弹窗.*小说|求推荐票|求月票|最新章节请访问|笔趣阁手机版|最快更新.*最新章节)/i;
+      var blocks = clone.querySelectorAll('p, div, span');
+      for (var bi = blocks.length - 1; bi >= 0; bi--) {
+        var blk = blocks[bi];
+        if (blk.children && blk.children.length > 0 && blk.tagName === 'DIV') { continue; }
+        var bt = textOf(blk);
+        if (bt.length > 0 && bt.length <= 120 && boilerplatePattern.test(bt)) {
+          if (blk.parentNode) { blk.parentNode.removeChild(blk); }
         }
       }
 
@@ -342,9 +405,6 @@ enum NovelModeService {
         }
       }
 
-      // Lazy-loaded images keep their URL in a data attribute, and the
-      // extraction document has no base URL, so every source is resolved
-      // before the data-* attributes are stripped below.
       var images = clone.querySelectorAll('img');
       for (var r = 0; r < images.length; r++) {
         var image = images[r];
@@ -357,7 +417,6 @@ enum NovelModeService {
         if (source) { image.setAttribute('src', source); }
       }
 
-      // Strip attributes that could restyle the copy or track it.
       var all = clone.querySelectorAll('*');
       for (var p = 0; p < all.length; p++) {
         var node = all[p];
@@ -372,38 +431,47 @@ enum NovelModeService {
       }
 
       var content = clone.innerHTML || '';
-      if (textOf(clone).length < 200) {
+      if (textOf(clone).length < 80) {
         content = '';
       }
 
       // MARK: Chapter navigation
 
-      // A navigational anchor does not always carry the target in `href`.
-      // Script-driven sites put it in a data attribute or inside an onclick
-      // string instead, so look in all three places before giving up.
       function routeOf(anchor) {
+        if (!anchor) { return ''; }
         var href = absolute(anchor.getAttribute('href'));
         if (href) { return href; }
         href = absolute(
           anchor.getAttribute('data-href') ||
           anchor.getAttribute('data-url') ||
-          anchor.getAttribute('data-target') || ''
+          anchor.getAttribute('data-target') ||
+          anchor.getAttribute('data-next') ||
+          anchor.getAttribute('data-prev') || ''
         );
         if (href) { return href; }
         var onclick = anchor.getAttribute('onclick') || '';
-        var quoted = onclick.match(/['"]([^'"]*(?:#[/]|[/]book[/]|[/]chapter[/]|[.]html?)[^'"]*)['"]/);
+        var quoted = onclick.match(/['"]([^'"]*(?:#[/]|[/]book[/]|[/]chapter[/]|[.]html?|[?].*=)[^'"]*)['"]/);
         if (quoted) { return absolute(quoted[1]); }
         return '';
       }
 
+      function selectorLink(selectorList) {
+        for (var i = 0; i < selectorList.length; i++) {
+          var el = document.querySelector(selectorList[i]);
+          var href = routeOf(el);
+          if (href && href !== String(location.href)) { return href; }
+        }
+        return '';
+      }
+
       function linkFor(pattern) {
-        var anchors = document.querySelectorAll('a');
-        for (var i = 0; i < anchors.length; i++) {
-          var anchor = anchors[i];
+        var nodes = document.querySelectorAll('a, button, [data-href], [data-url], [onclick]');
+        for (var i = 0; i < nodes.length; i++) {
+          var anchor = nodes[i];
           var label = (textOf(anchor) + ' ' + (anchor.getAttribute('title') || '') +
                        ' ' + (anchor.getAttribute('aria-label') || ''))
-            .replace(/[\\s»‹›«<>→←]+/g, '');
-          if (!label || label.length > 20) { continue; }
+            .replace(/[\\s»‹›«<>→←·]+/g, '');
+          if (!label || label.length > 24) { continue; }
           if (!pattern.test(label)) { continue; }
           var href = routeOf(anchor);
           if (href && href !== String(location.href)) { return href; }
@@ -412,15 +480,45 @@ enum NovelModeService {
       }
 
       function relLink(rel) {
-        var anchor = document.querySelector('a[rel~="' + rel + '"]');
-        return anchor ? absolute(anchor.getAttribute('href')) : '';
+        var el = document.querySelector('a[rel~="' + rel + '"], link[rel~="' + rel + '"]');
+        return el ? absolute(el.getAttribute('href')) : '';
       }
 
+      function scriptVarLink(varPattern) {
+        var scripts = document.querySelectorAll('script:not([src])');
+        for (var i = 0; i < scripts.length; i++) {
+          var code = scripts[i].textContent || '';
+          if (code.length > 40000) { continue; }
+          var match = code.match(varPattern);
+          if (match && match[1]) {
+            var resolved = absolute(match[1]);
+            if (resolved && resolved !== String(location.href)) { return resolved; }
+          }
+        }
+        return '';
+      }
+
+      // Check same-chapter pagination ("下一页" / "下页") separately from "下一章".
+      var nextPageUrl = linkFor(/^(下一[页頁]|下[页頁]|继续阅读|后一[页頁])$/i);
+
       var nextUrl = relLink('next') ||
-                    linkFor(/下一[章页节節張张回]|下章|next/i);
+                    linkFor(/下一[章節节張张回]|下章|后一章|nextchapter|next/i) ||
+                    selectorLink(['#next_url', '#pb_next', '#pager_next', '#nextChapter', '#next_chapter', '#linkNext', 'a.next', 'a.next-chapter', 'a.btn-next']) ||
+                    scriptVarLink(/(?:next_page|nextpage|nextUrl|nextChapterUrl|next_url|chapter_next)\\s*[:=]\\s*['"]([^'"]+)['"]/i);
+
+      // Avoid treating a same-chapter "下一页" as nextUrl when found via generic selector/id.
+      if (nextPageUrl && nextUrl === nextPageUrl) {
+        nextUrl = '';
+      }
+
       var previousUrl = relLink('prev') ||
-                        linkFor(/上一[章页节節張张回]|上章|prev/i);
-      var tocUrl = linkFor(/目录|目錄|章节目录|返回目录|章节列表|全部章节|目录页|index|contents/i);
+                        linkFor(/上一[章節节張张回]|上章|前一章|prevchapter|prev/i) ||
+                        selectorLink(['#prev_url', '#pb_prev', '#pager_prev', '#prevChapter', '#prev_chapter', '#linkPrev', 'a.prev', 'a.prev-chapter', 'a.btn-prev']) ||
+                        scriptVarLink(/(?:prev_page|preview_page|prevpage|prevUrl|prevChapterUrl|prev_url|chapter_prev)\\s*[:=]\\s*['"]([^'"]+)['"]/i);
+
+      var tocUrl = linkFor(/目录|目錄|章节目录|返回目录|章节列表|全部章节|目录页|index|contents|catalog/i) ||
+                   selectorLink(['#pb_mulu', '#mulu', '#info_url', '#catalog', 'a.mulu', 'a.toc', 'a.catalog']) ||
+                   scriptVarLink(/(?:index_page|catalogUrl|mulu_url|book_url|tocUrl)\\s*[:=]\\s*['"]([^'"]+)['"]/i);
 
       // MARK: Titles
 
@@ -430,7 +528,8 @@ enum NovelModeService {
                          firstText([
                            '.chapter-title', '#chaptertitle', '#chapterTitle',
                            '.chapter-name', '.chapter_name', '#chapter_name',
-                           '.entry-title', '#title', '.title', '.bookname h1', 'h1'
+                           '.entry-title', '.read-title', '.bookname h1',
+                           '.content_read h1', '#title', '.title', 'h1'
                          ]);
 
       var documentTitle = String(document.title || '').trim();
@@ -445,11 +544,10 @@ enum NovelModeService {
                       firstText([
                         '.bookname h1', '.book-name', '.book_name',
                         '.book-title', '.book_title', '#bookname',
-                        '#info h1', '.book_info h1', '.book-info h1'
+                        '#info h1', '.book_info h1', '.book-info h1',
+                        '.crumb a:nth-last-child(2)', '.breadcrumb a:last-of-type'
                       ]);
 
-      // Document titles are usually "书名 - 第x章 标题" or the reverse. Pick
-      // the segment that is not a chapter heading as the book.
       if (!bookTitle && documentTitle) {
         var segments = documentTitle.split(/[_|\\-—]/);
         for (var s = 0; s < segments.length; s++) {
@@ -481,17 +579,13 @@ enum NovelModeService {
         content: content,
         previousUrl: previousUrl || '',
         nextUrl: nextUrl || '',
+        nextPageUrl: nextPageUrl || '',
         tocUrl: tocUrl || ''
       });
     })();
     """
 
     /// The table-of-contents extractor.
-    ///
-    /// A TOC page is a list of chapter links, often split across volume
-    /// containers. The script combines every marked container and the
-    /// chapter-shaped links elsewhere in the document, including script-driven
-    /// links whose address lives in a data attribute or onclick handler.
     static let tocExtractionScript = """
     (function () {
       function textOf(element) {
@@ -511,7 +605,7 @@ enum NovelModeService {
       }
 
       function routeOf(anchor) {
-        for (var name of ['href', 'data-href', 'data-url', 'data-target']) {
+        for (var name of ['href', 'data-href', 'data-url', 'data-target', 'value']) {
           var value = (anchor.getAttribute(name) || '').trim();
           if (!value || (value[0] === '#' && value.indexOf('#/') !== 0)) { continue; }
           var href = absolute(value);
@@ -523,13 +617,14 @@ enum NovelModeService {
       }
 
       function isNavigation(label) {
-        return /^(上一[章页节節]|下一[章页节節]|上章|下章|目录|目錄|首页|首頁|书架|書架|加入书架|登录|登錄|注册|推薦|推荐|返回|目录页)/.test(label);
+        return /^(上一[章页节節]|下一[章页节節]|上章|下章|目录|目錄|首页|首頁|书架|書架|加入书架|登录|登錄|注册|推薦|推荐|返回|目录页|正序|倒序|展开全部)/.test(label);
       }
 
       function looksLikeChapter(title) {
         if (!title || title.length > 80) { return false; }
-        if (/第?\\s*[0-9一二三四五六七八九十百千万零两〇]+\\s*[章节回卷集篇]/.test(title)) { return true; }
-        if (/[章节回卷集篇]/.test(title) && title.length <= 60) { return true; }
+        if (/第?\\s*[0-9一二三四五六七八九十百千万零两〇]+\\s*[章节回卷集篇话話]/.test(title)) { return true; }
+        if (/[章节回卷集篇话話]/.test(title) && title.length <= 60) { return true; }
+        if (/^(chapter|ch\\.|ep\\.)\\s*\\d+/i.test(title)) { return true; }
         return false;
       }
 
@@ -541,26 +636,28 @@ enum NovelModeService {
 
       var selectors = [
         '#list', '#chapterlist', '#chapter-list', '#chapterList', '#dirlist',
+        '#chapter_list', '#catalog', '#booklist',
         '.listmain', '.chapter-list', '.chapterlist', '.chapterList',
-        '.catalog', '.catalog-list', '.book_list', '.booklist', '.book-list',
-        '.volume-wrap', '.volume', '.dirlist', '.directory', '.read-list', '.list',
+        '.chapter_list', '.catalog', '.catalog-list', '.book_list', '.booklist',
+        '.book-list', '.volume-wrap', '.volume', '.dirlist', '.directory',
+        '.read-list', '.list', '.chapters', '.section-list', '.mulu',
         '.listmain li', '.catalog li', '.chapter-list li',
-        '[class*="catalog"]', '[class*="chapter-list"]', '[class*="chapterlist"]'
+        '[class*="catalog"]', '[class*="chapter-list"]', '[class*="chapterlist"]',
+        '[class*="chapter_list"]', '[id*="chapterlist"]'
       ];
 
-      // Anchors inside a marked catalogue container are entries even when
-      // their title is a plain number; an anchor elsewhere has to look like a
-      // chapter to be kept. One document-order pass keeps a catalogue split
-      // across volume containers in reading order and cannot duplicate an
-      // entry the way a per-container merge could.
       var catalogSelector = selectors.join(',');
+      var teaserSelector = '[class*="latest"], [class*="newest"], [class*="recent"], [id*="newlist"], [id*="latest"]';
 
       var entries = [];
       var seen = Object.create(null);
-      var anchors = document.querySelectorAll('a, [data-href], [data-url], [data-target], [onclick]');
+      var anchors = document.querySelectorAll('a, option[value], [data-href], [data-url], [data-target], [onclick]');
+      var hasFullCatalog = document.querySelectorAll(catalogSelector).length > 0;
+
       for (var i = 0; i < anchors.length; i++) {
         var anchor = anchors[i];
-        if (!anchor.matches('a') && anchor.querySelector('a, [data-href], [data-url], [data-target], [onclick]')) { continue; }
+        if (!anchor.matches('a, option') && anchor.querySelector('a, [data-href], [data-url], [data-target], [onclick]')) { continue; }
+        if (hasFullCatalog && anchor.closest(teaserSelector)) { continue; }
         var title = textOf(anchor) ||
                     String(anchor.getAttribute('title') || anchor.getAttribute('aria-label') || '').trim() ||
                     String((anchor.querySelector('img') || {}).alt || '').trim();
@@ -570,9 +667,6 @@ enum NovelModeService {
         var href = routeOf(anchor);
         if (!href || seen[href] || href === String(location.href)) { continue; }
         if (!anchor.closest(catalogSelector)) {
-          // A catalogue container is the authority when there is one. Outside
-          // it, keep only chapter-shaped links and ignore the site's own
-          // chrome, so a「最新章节」teaser in the header cannot lead the list.
           if (anchor.closest('header, nav, footer, aside, [class*="recommend"], [class*="related"], [class*="hot"]')) { continue; }
           if (!looksLikeEntry(title, href)) { continue; }
         }
@@ -583,7 +677,6 @@ enum NovelModeService {
       return JSON.stringify({ entries: entries });
     })();
     """
-
 }
 
 private extension String {

@@ -40,6 +40,7 @@ struct GeneralSettingsView: View {
                     get: { env.settings.preferences.openNewTabsInBackground },
                     set: { value in env.settings.update { $0.openNewTabsInBackground = value } }
                 ))
+                .disabled(env.settings.preferences.tabsNotRetained ?? false)
             } header: {
                 Text("标签页")
             }

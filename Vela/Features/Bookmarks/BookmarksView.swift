@@ -21,9 +21,9 @@ struct BookmarksView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
-    @Environment(\.editMode) private var editMode
     var onClose: () -> Void
 
+    @State private var listEditMode: EditMode = .inactive
     @State private var path: [String] = []
     @State private var searchText = ""
     @GestureState private var isHoldingBookmark = false
@@ -94,7 +94,24 @@ struct BookmarksView: View {
     private var canDrag: Bool {
         !isSearching
             && currentFolderId != nil
-            && editMode?.wrappedValue != .active
+            && listEditMode != .active
+    }
+
+    /// Whether manual drag-reorder is available in the current folder.
+    private var canManualReorder: Bool {
+        !isSearching && currentFolderId != nil && currentItems.count >= 2
+    }
+
+    /// Whether there are at least two items in the current folder (or in either
+    /// root when viewing the top level) that can be sorted.
+    private var canSortCurrentScope: Bool {
+        guard !isSearching else { return false }
+        if currentFolderId != nil {
+            return currentItems.count >= 2
+        }
+        let toolbarCount = bookmarks.toolbarRootNodeId.map { bookmarks.children(of: $0).count } ?? 0
+        let otherCount = bookmarks.otherRootNodeId.map { bookmarks.children(of: $0).count } ?? 0
+        return toolbarCount >= 2 || otherCount >= 2
     }
 
     private var currentTitle: String {
@@ -125,6 +142,8 @@ struct BookmarksView: View {
                         }
                         .onDelete(perform: deleteItems)
                         .onMove(perform: moveItems)
+                        .deleteDisabled(currentFolderId == nil)
+                        .moveDisabled(isSearching || currentFolderId == nil)
                     }
                 } header: {
                     contentsHeader(count: items.count)
@@ -154,6 +173,41 @@ struct BookmarksView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
+                if listEditMode == .active {
+                    Button("完成") {
+                        withAnimation {
+                            listEditMode = .inactive
+                        }
+                    }
+                    .fontWeight(.semibold)
+                } else {
+                    Menu("排序") {
+                        if canManualReorder {
+                            Button("手动拖动排序", systemImage: "line.3.horizontal") {
+                                contentsExpanded = true
+                                withAnimation {
+                                    listEditMode = .active
+                                }
+                            }
+                            Divider()
+                        }
+                        Button("按名称 (A → Z)", systemImage: "textformat.abc") {
+                            applySort(.nameAscending)
+                        }
+                        Button("按名称 (Z → A)", systemImage: "arrow.up.arrow.down") {
+                            applySort(.nameDescending)
+                        }
+                        Button("按最新添加", systemImage: "clock.arrow.circlepath") {
+                            applySort(.newestFirst)
+                        }
+                        Button("按最早添加", systemImage: "clock") {
+                            applySort(.oldestFirst)
+                        }
+                    }
+                    .disabled(!canSortCurrentScope)
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     if let folderId = currentFolderId {
                         Button("新建文件夹", systemImage: "folder.badge.plus") {
@@ -179,7 +233,13 @@ struct BookmarksView: View {
                 }
             }
         }
-        .editModeSupport()
+        .environment(\.editMode, $listEditMode)
+        .onChange(of: path) { _, _ in
+            if listEditMode != .inactive { listEditMode = .inactive }
+        }
+        .onChange(of: searchText) { _, _ in
+            if listEditMode != .inactive { listEditMode = .inactive }
+        }
         .coordinateSpace(name: Self.listSpace)
         .scrollDisabled(draggingId != nil)
         .onPreferenceChange(BookmarkRowRectsKey.self) { dragRects.values = $0 }
@@ -279,7 +339,7 @@ struct BookmarksView: View {
             .background(palette.controlFill, in: RoundedRectangle(cornerRadius: BrowserRadius.field, style: .continuous))
         }
         .buttonStyle(BookmarkGlassButtonStyle())
-        .simultaneousGesture(dragGesture(for: item))
+        .simultaneousGesture(dragGesture(for: item), including: canDrag ? .all : .subviews)
         .popover(isPresented: Binding(
             get: { menuNodeID == node.id },
             set: { if !$0, menuNodeID == node.id { menuNodeID = nil } }
@@ -501,13 +561,20 @@ struct BookmarksView: View {
     /// SwiftUI's own edit-mode move writes the same order the long-press drag
     /// does; both go through the repository so the database stays dense.
     private func moveItems(from source: IndexSet, to destination: Int) {
-        guard !isSearching else { return }
+        guard !isSearching, let folderId = currentFolderId else { return }
         var items = currentItems
         items.move(fromOffsets: source, toOffset: destination)
         bookmarks.reorder(
-            parentNodeId: currentFolderId,
+            parentNodeId: folderId,
             orderedChildIds: items.map(\.node.id)
         )
+    }
+
+    private func applySort(_ order: BookmarkSortOrder) {
+        BrowserHaptics.selection()
+        withAnimation(BrowserMotion.tileDrag(reduceMotion)) {
+            bookmarks.sortChildren(of: currentFolderId, by: order)
+        }
     }
 }
 
@@ -539,7 +606,7 @@ struct MarqueeTitleText: View {
     @ScaledMetric(relativeTo: .headline) private var titleHeight: CGFloat = 24
     @State private var textWidth: CGFloat = 0
     @State private var started = Date()
-    private static let slot: CGFloat = 104
+    private static let slot: CGFloat = 176
 
     var body: some View {
         GeometryReader { proxy in
@@ -644,32 +711,6 @@ struct BookmarkEditSheet: View {
                         dismiss()
                     }
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-        }
-    }
-}
-
-private extension View {
-    /// Adds an Edit button to the navigation bar when the list can be reordered.
-    ///
-    /// SwiftUI's `.onMove` needs an `EditMode` to activate on iOS, and there is
-    /// no automatic affordance for it.
-    func editModeSupport() -> some View {
-        modifier(EditModeToolbar())
-    }
-}
-
-private struct EditModeToolbar: ViewModifier {
-    @Environment(\.editMode) private var editMode
-
-    func body(content: Content) -> some View {
-        content.toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(editMode?.wrappedValue == .active ? "完成" : "排序") {
-                    withAnimation {
-                        editMode?.wrappedValue = editMode?.wrappedValue == .active ? .inactive : .active
-                    }
                 }
             }
         }

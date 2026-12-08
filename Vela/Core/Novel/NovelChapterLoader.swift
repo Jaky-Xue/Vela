@@ -2,15 +2,9 @@
 //  NovelChapterLoader.swift
 //  Vela
 //
-//  Loads a chapter URL off-screen. Static chapters extract immediately while
-//  script-built chapters poll for their content.
-//
-//  The browser tab's own web view cannot be used for this: navigating it would
-//  move the page behind the reader and overwrite the tab's history. An
-//  off-screen web view fetches the chapter, runs the extractor, and is
-//  released. Its data store is injected: the default session for ordinary
-//  reading, the window's private store for private reading.
-//
+//  Loads a chapter URL off-screen and automatically stitches multi-page
+//  chapters (`12345.html` → `12345_2.html` → `12345_3.html`) into one seamless
+//  `NovelExtraction`.
 //
 
 import Foundation
@@ -21,16 +15,68 @@ final class NovelChapterLoader: NSObject, WKNavigationDelegate {
     private var webView: WKWebView?
     private var continuation: CheckedContinuation<NovelExtraction?, Never>?
     private var timeoutTask: Task<Void, Never>?
-    /// The extraction poll started by `didFinish`; `finish` cancels it so a
-    /// reader that closes does not leave a loop running against a released view.
     private var pollingTask: Task<Void, Never>?
-    /// The off-window container the web view is parked in while it renders.
     private weak var renderingHost: UIView?
     private var targetUrl = ""
+    private var isCancelled = false
 
-    /// Loads and extracts one chapter. Resolves to `nil` on a bad URL, a
-    /// navigation failure, or a page that does not look like a chapter.
+    /// Maximum continuation subpages stitched for a single split chapter.
+    private static let maxSubpages = 5
+
+    /// Loads and extracts one complete chapter, automatically following
+    /// same-chapter pagination (`nextPageUrl`) and stitching the parts.
     func load(
+        urlString: String,
+        dataStore: WKWebsiteDataStore
+    ) async -> NovelExtraction? {
+        cancel()
+        isCancelled = false
+
+        guard let first = await loadSinglePage(urlString: urlString, dataStore: dataStore),
+              !isCancelled else {
+            return nil
+        }
+
+        return await stitchSubpages(startingWith: first, dataStore: dataStore)
+    }
+
+    /// Stitches continuation pages (`nextPageUrl`) onto an already-extracted
+    /// first page, e.g., when entering novel mode from a live browser tab.
+    func stitchSubpages(
+        startingWith first: NovelExtraction,
+        dataStore: WKWebsiteDataStore
+    ) async -> NovelExtraction {
+        var combined = first
+        var visited: Set<String> = [first.chapterUrl]
+        var nextSubpage = first.nextPageUrl
+        var pageCount = 0
+
+        while !nextSubpage.isEmpty,
+              !isCancelled,
+              pageCount < Self.maxSubpages,
+              visited.insert(nextSubpage).inserted {
+            pageCount += 1
+            guard let part = await loadSinglePage(urlString: nextSubpage, dataStore: dataStore),
+                  !isCancelled else {
+                break
+            }
+            if !part.contentHtml.isEmpty {
+                combined.contentHtml += "\n" + part.contentHtml
+            }
+            if !part.nextUrl.isEmpty {
+                combined.nextUrl = part.nextUrl
+            }
+            nextSubpage = part.nextPageUrl
+        }
+
+        combined.nextPageUrl = ""
+        if combined.nextUrl.isEmpty {
+            combined.nextUrl = NovelURLRoute.shifted(first.chapterUrl, by: 1) ?? ""
+        }
+        return combined
+    }
+
+    private func loadSinglePage(
         urlString: String,
         dataStore: WKWebsiteDataStore
     ) async -> NovelExtraction? {
@@ -43,9 +89,6 @@ final class NovelChapterLoader: NSObject, WKNavigationDelegate {
             return nil
         }
 
-        // The store is injected: ordinary reading shares the default session,
-        // while a private reader passes the window's private store so the
-        // chapter request cannot write into the regular profile.
         let configuration = NovelLoaderConfiguration.make(dataStore: dataStore)
 
         let webView = WKWebView(
@@ -61,8 +104,6 @@ final class NovelChapterLoader: NSObject, WKNavigationDelegate {
             attachOffscreen(webView)
             webView.load(URLRequest(url: url))
 
-            // A chapter page that hangs must not leave the reader on a spinner
-            // forever. The timeout resolves the same way a failure does.
             self.timeoutTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: 20_000_000_000)
                 guard !Task.isCancelled else { return }
@@ -73,6 +114,7 @@ final class NovelChapterLoader: NSObject, WKNavigationDelegate {
 
     /// Abandons the load in flight, resolving it as a failure.
     func cancel() {
+        isCancelled = true
         finish(nil)
     }
 
@@ -92,10 +134,6 @@ final class NovelChapterLoader: NSObject, WKNavigationDelegate {
 
     // MARK: - Off-screen rendering
 
-    /// A detached web view loads, but a single-page reader often holds its
-    /// first paint until it believes it is visible. Parking the view just
-    /// outside the window keeps it rendering the way it does in a tab without
-    /// showing a pixel.
     private func attachOffscreen(_ webView: WKWebView) {
         guard let scene = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
@@ -121,7 +159,7 @@ final class NovelChapterLoader: NSObject, WKNavigationDelegate {
         renderingHost = nil
     }
 
-// MARK: - WKNavigationDelegate
+    // MARK: - WKNavigationDelegate
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         startExtraction(in: webView)
@@ -136,7 +174,7 @@ final class NovelChapterLoader: NSObject, WKNavigationDelegate {
         pollingTask?.cancel()
         pollingTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            var delay = 150
+            var delay = 80
             while !Task.isCancelled {
                 let url = webView.url?.absoluteString ?? self.targetUrl
                 let extraction = await NovelModeService.extract(from: webView, url: url)
@@ -146,7 +184,7 @@ final class NovelChapterLoader: NSObject, WKNavigationDelegate {
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(delay))
-                delay = min(delay * 2, 750)
+                delay = min(delay * 2, 640)
             }
         }
     }
