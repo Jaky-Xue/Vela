@@ -23,12 +23,14 @@ struct SearchEngineSettingsView: View {
                     Button {
                         env.settings.setDefaultSearchEngine(id: engine.id)
                     } label: {
-                        HStack {
+                        HStack(spacing: 12) {
+                            SearchEngineIconView(engine: engine, size: 28)
                             Text(engine.name)
                                 .foregroundStyle(.primary)
                             Spacer()
                             if env.settings.preferences.searchEngine.defaultSearchEngineId == engine.id {
                                 Image(systemName: "checkmark")
+                                    .font(.footnote.weight(.bold))
                                     .foregroundStyle(.tint)
                             }
                         }
@@ -47,7 +49,10 @@ struct SearchEngineSettingsView: View {
                             env.settings.setSearchEngineEnabled(enabled, id: engine)
                         }
                     )) {
-                        Text(option?.name ?? engine.rawValue)
+                        HStack(spacing: 12) {
+                            SearchEngineIconView(builtIn: engine, size: 28)
+                            Text(option?.name ?? engine.rawValue)
+                        }
                     }
                 }
             } header: {
@@ -59,13 +64,16 @@ struct SearchEngineSettingsView: View {
                     Button {
                         editingEngine = engine
                     } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(engine.name)
-                                .foregroundStyle(.primary)
-                            Text(engine.searchUrlTemplate)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                        HStack(spacing: 12) {
+                            SearchEngineIconView(engine: engine, size: 28)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(engine.name)
+                                    .foregroundStyle(.primary)
+                                Text(engine.searchUrlTemplate)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
                         }
                     }
                 }

@@ -69,6 +69,25 @@ final class UIAndFilterRegressionTests: XCTestCase {
         XCTAssertEqual(Set(tops).count, tops.count)
         for destination in SettingsDestination.allCases {
             XCTAssertNotEqual(destination.iconTopHex, destination.iconBottomHex, destination.rawValue)
+            XCTAssertGreaterThanOrEqual(
+                contrast(.white, Color(velaHex: destination.iconTopHex)),
+                3.0,
+                "top contrast for \(destination.rawValue)"
+            )
+            XCTAssertGreaterThanOrEqual(
+                contrast(.white, Color(velaHex: destination.iconBottomHex)),
+                4.5,
+                "bottom contrast for \(destination.rawValue)"
+            )
+        }
+    }
+
+    func testBuiltInSearchEnginesHaveBundledIconAssets() {
+        for engine in BuiltInSearchEngineId.allCases {
+            XCTAssertNotNil(
+                UIImage(named: engine.iconAssetName),
+                "Missing bundled icon asset \(engine.iconAssetName)"
+            )
         }
     }
 
@@ -172,8 +191,26 @@ final class UIAndFilterRegressionTests: XCTestCase {
             .replacingOccurrences(of: "@grant none", with: "@grant GM_xmlhttpRequest\n// @connect api.example.test")
         let candidate = try XCTUnwrap(UserScriptParser.parse(second).candidate)
         _ = try await env.userScripts.stageUpdate(candidate, for: current)
+        let omniboxPreview = OmniboxViewModel(
+            settings: env.settings,
+            history: env.history,
+            bookmarks: env.bookmarks,
+            searchHistory: env.searchHistory,
+            tabManager: env.tabManager
+        )
+        omniboxPreview.beginEditing()
+        omniboxPreview.setText("SwiftUI")
+
         let screens: [(String, AnyView)] = [
             ("settings-root", AnyView(NavigationStack { SettingsView() })),
+            ("settings-login", AnyView(NavigationStack { LoginSettingsView() })),
+            ("settings-search-engine", AnyView(NavigationStack { SearchEngineSettingsView() })),
+            ("omnibox-search-light", AnyView(OmniboxSearchPageView(
+                viewModel: omniboxPreview,
+                keyboardHeight: 260,
+                cardMaxHeight: 360,
+                topGap: 56
+            ))),
             ("settings-filters", AnyView(NavigationStack { FilterSourcesSettingsView() })),
             ("settings-appearance", AnyView(NavigationStack { AppearanceSettingsView() })),
             ("settings-security", AnyView(NavigationStack { SafeBrowsingSettingsView() })),
@@ -258,7 +295,24 @@ final class UIAndFilterRegressionTests: XCTestCase {
             ("private-home",AnyView(NewTabHomeView(settings:env.settings,favoritesService:env.homeFavorites,tabManager:env.tabManager,isPrivate:true,onNavigate:{_ in})),375,.light),
             ("browser-page",AnyView(BrowserShellView(environment:env)),375,.light),
             ("browser-page-dark",AnyView(BrowserShellView(environment:env)),375,.dark),
-            ("settings-root-dark",AnyView(NavigationStack { SettingsView() }),375,.dark)
+            ("settings-root-dark",AnyView(NavigationStack { SettingsView() }),375,.dark),
+            ("omnibox-search-dark",AnyView(OmniboxSearchPageView(
+                viewModel: {
+                    let vm = OmniboxViewModel(
+                        settings: env.settings,
+                        history: env.history,
+                        bookmarks: env.bookmarks,
+                        searchHistory: env.searchHistory,
+                        tabManager: env.tabManager
+                    )
+                    vm.beginEditing()
+                    vm.setText("Vela")
+                    return vm
+                }(),
+                keyboardHeight: 260,
+                cardMaxHeight: 360,
+                topGap: 56
+            )),375,.dark)
         ]
         let capturesPad = UIDevice.current.userInterfaceIdiom == .pad
         if capturesPad {

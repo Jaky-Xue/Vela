@@ -18,6 +18,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct LoginSettingsView: View {
     @Environment(AppEnvironment.self) private var env
@@ -156,22 +157,12 @@ struct LoginSettingsView: View {
     /// subject — 「登录」 — rather than a blank space above a list.
     private var hero: some View {
         VStack(spacing: 10) {
-            ZStack {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: heroTint,
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .frame(width: 76, height: 76)
-                    .shadow(color: heroTint[0].opacity(0.35), radius: 16, y: 7)
-
-                Image(systemName: "person.fill")
-                    .font(.system(size: 32, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.94))
-            }
+            UserAvatarView(
+                isSignedIn: !signedInProviders.isEmpty,
+                size: 76,
+                showsOnlineBadge: true,
+                badgeRingColor: Color(uiColor: .systemGroupedBackground)
+            )
             .padding(.top, 10)
 
             HStack(spacing: 6) {
@@ -218,18 +209,6 @@ struct LoginSettingsView: View {
             return "\(signed[0]) 已登录 · 另一个服务商未登录"
         }
         return "尚未登录任何服务商"
-    }
-
-    /// The avatar's colour follows the state: blue when something is signed
-    /// in, quiet graphite when nothing is.
-    private var heroTint: [Color] {
-        guard !signedInProviders.isEmpty else {
-            return [Color(white: 0.42), Color(white: 0.28)]
-        }
-        return [
-            Color(red: 0.36, green: 0.58, blue: 0.98),
-            Color(red: 0.20, green: 0.40, blue: 0.94)
-        ]
     }
 
     private var signedInGreen: Color {
@@ -279,24 +258,26 @@ struct LoginSettingsView: View {
         .accessibilityLabel("\(provider.displayName)，\(sessionLabel(session))")
     }
 
-    /// The provider's own mark: a rounded tile in the brand's colour with its
-    /// glyph, the way a sign-in list names its services.
+    /// The provider's own mark: Google uses its full-color brand emblem and
+    /// Apple uses a high-contrast dark emblem.
+    @ViewBuilder
     private func providerMark(_ provider: WebAccountProvider) -> some View {
-        let colors: [Color] = provider == .google
-            ? [Color(red: 0.26, green: 0.52, blue: 0.96), Color(red: 0.10, green: 0.45, blue: 0.91)]
-            : [Color(white: 0.30), Color(white: 0.12)]
-        return RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
-            .frame(width: 36, height: 36)
-            .overlay {
-                Image(systemName: provider == .google ? "g.circle" : "apple.logo")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(.white)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5)
-            }
+        if provider == .google {
+            SearchEngineIconView(builtIn: .google, size: 36)
+        } else {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(LinearGradient(colors: [Color(white: 0.28), Color(white: 0.10)], startPoint: .top, endPoint: .bottom))
+                .frame(width: 36, height: 36)
+                .overlay {
+                    Image(systemName: "apple.logo")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
+                }
+        }
     }
 
     private func sessionLabel(_ session: WebAccountService.BrowserSession) -> String {

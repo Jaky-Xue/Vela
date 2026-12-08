@@ -18,8 +18,7 @@ extension BrowserShellView {
     }
 
     var omniboxPlaceholder: String {
-        let engine = env.settings.preferences.searchEngine.activeEngine.name
-        return "用 \(engine) 搜索或输入网址"
+        "搜索或输入网址"
     }
 
     var displayUrl: String {

@@ -343,6 +343,23 @@ public final class OmniboxViewModel {
     public private(set) var availableEngines: [SearchEngineRecord] = []
     public private(set) var activeEngineName: String = ""
 
+    /// The live active search engine, observed directly from settings so the
+    /// resting search bar icon updates immediately after changes in Settings.
+    public var activeEngine: SearchEngineRecord {
+        settings.preferences.searchEngine.activeEngine
+    }
+
+    /// All currently enabled search engines in display order.
+    public var selectableEngines: [SearchEngineRecord] {
+        settings.preferences.searchEngine.selectableEngines
+    }
+
+    /// Resolves an engine record by id for rendering its brand or site icon.
+    public func engine(for id: SearchEngineId) -> SearchEngineRecord? {
+        selectableEngines.first(where: { $0.id == id })
+            ?? searchEngineOptions.first(where: { $0.id == id }).map { SearchEngineRecord(option: $0, position: 0) }
+    }
+
     // MARK: Wiring
 
     /// Called when the user picks a row.

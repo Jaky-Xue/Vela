@@ -601,55 +601,56 @@ extension EnvironmentValues {
     }
 }
 
-// Destination colors give settings icons a consistent identity across app themes.
+// Vibrant, high-contrast gradient colors give settings icons clear visual
+// separation against pure white glyphs across all app themes.
 extension SettingsDestination {
     var iconTopHex: UInt32 {
         switch self {
-        case .login: return 0x5B8DEF
-        case .general: return 0x8E8E93
-        case .appearance: return 0xC936F0
-        case .toolbar: return 0x21C7E8
-        case .menuPanel: return 0x6C5CE7
-        case .downloads: return 0x0A7BF5
-        case .searchEngine: return 0x18A0F8
-        case .userAgent: return 0xF5A000
-        case .userScripts: return 0x2BC35B
-        case .contentBlocker: return 0x12B98A
-        case .elementHide: return 0xF0509A
-        case .passwords: return 0xF5B301
-        case .privateBrowsing: return 0x9B5DE5
-        case .safeBrowsing: return 0x34A853
-        case .sitePermissions: return 0x2F7BF6
-        case .externalNavigation: return 0xF5413A
-        case .webrtc: return 0x0FA3B1
-        case .clearData: return 0xE5342C
-        case .dataTransfer: return 0x2BB673
-        case .about: return 0x5A7FD0
+        case .login: return 0x2F7BF6
+        case .general: return 0x636B78
+        case .appearance: return 0xC026D3
+        case .toolbar: return 0x0284C7
+        case .menuPanel: return 0x6366F1
+        case .downloads: return 0x0276D8
+        case .searchEngine: return 0x2563EB
+        case .userAgent: return 0xEA580C
+        case .userScripts: return 0x16A34A
+        case .contentBlocker: return 0x059669
+        case .elementHide: return 0xE11D48
+        case .passwords: return 0xD97706
+        case .privateBrowsing: return 0x7C3AED
+        case .safeBrowsing: return 0x0D9488
+        case .sitePermissions: return 0x1D4ED8
+        case .externalNavigation: return 0xDC2626
+        case .webrtc: return 0x0891B2
+        case .clearData: return 0xE02424
+        case .dataTransfer: return 0x108A54
+        case .about: return 0x3B5BDB
         }
     }
 
     var iconBottomHex: UInt32 {
         switch self {
-        case .login: return 0x2F5FD0
-        case .general: return 0x6C6C72
-        case .appearance: return 0xA21CD6
-        case .toolbar: return 0x0FA8CC
-        case .menuPanel: return 0x4F41C8
-        case .downloads: return 0x0060D2
-        case .searchEngine: return 0x0B7FD1
-        case .userAgent: return 0xD07E00
-        case .userScripts: return 0x1AA046
-        case .contentBlocker: return 0x0A946C
-        case .elementHide: return 0xD12C78
-        case .passwords: return 0xD29400
-        case .privateBrowsing: return 0x7D3FC8
-        case .safeBrowsing: return 0x1E7E34
-        case .sitePermissions: return 0x1B5FD0
-        case .externalNavigation: return 0xD32720
-        case .webrtc: return 0x0A8290
-        case .clearData: return 0xC4241D
-        case .dataTransfer: return 0x1A935A
-        case .about: return 0x3F62AC
+        case .login: return 0x1A52CC
+        case .general: return 0x434A54
+        case .appearance: return 0x86198F
+        case .toolbar: return 0x0369A1
+        case .menuPanel: return 0x4338CA
+        case .downloads: return 0x0052A3
+        case .searchEngine: return 0x1D4ED8
+        case .userAgent: return 0xC2410C
+        case .userScripts: return 0x15803D
+        case .contentBlocker: return 0x047857
+        case .elementHide: return 0xBE123C
+        case .passwords: return 0xB45309
+        case .privateBrowsing: return 0x5B21B6
+        case .safeBrowsing: return 0x0F766E
+        case .sitePermissions: return 0x1E3A8A
+        case .externalNavigation: return 0xB91C1C
+        case .webrtc: return 0x0E7490
+        case .clearData: return 0xB01818
+        case .dataTransfer: return 0x0B6B40
+        case .about: return 0x2B44B0
         }
     }
 }

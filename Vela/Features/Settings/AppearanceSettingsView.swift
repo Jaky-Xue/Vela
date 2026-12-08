@@ -24,15 +24,31 @@ struct AppearanceSettingsView: View {
     @AppStorage("org.vela.browser.appearance-palette-expanded") private var paletteExpanded = false
     @AppStorage("org.vela.browser.appearance-background-expanded") private var backgroundExpanded = false
 
-    /// One folded section's row: its name and the choice in force, so the
-    /// current setting is readable without opening the list.
-    private func foldingLabel(_ title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .foregroundStyle(palette.primaryText)
-            Text(value)
-                .font(.footnote)
-                .foregroundStyle(palette.secondaryText)
+    /// One folded section's row: its icon badge, name and current choice so
+    /// the current setting is readable without opening the list.
+    private func foldingLabel(
+        _ title: String,
+        value: String,
+        symbol: String,
+        topHex: UInt32,
+        bottomHex: UInt32
+    ) -> some View {
+        HStack(spacing: BrowserSpacing.row) {
+            VibrantIconBadge(
+                symbolName: symbol,
+                topHex: topHex,
+                bottomHex: bottomHex,
+                size: BrowserControlSize.iconTile,
+                symbolSize: BrowserControlSize.tileSymbol,
+                cornerRadius: BrowserRadius.chip
+            )
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .foregroundStyle(palette.primaryText)
+                Text(value)
+                    .font(.footnote)
+                    .foregroundStyle(palette.secondaryText)
+            }
         }
     }
 
@@ -81,7 +97,13 @@ struct AppearanceSettingsView: View {
                         }
                     }
                 } label: {
-                    foldingLabel("配色", value: palette.displayName)
+                    foldingLabel(
+                        "配色",
+                        value: palette.displayName,
+                        symbol: "paintpalette",
+                        topHex: 0xC026D3,
+                        bottomHex: 0x86198F
+                    )
                 }
             }
 
@@ -148,7 +170,10 @@ struct AppearanceSettingsView: View {
                         "背景",
                         value: backgroundImageStamp != nil
                             ? "自定义图片"
-                            : env.settings.backgroundStyle.displayName
+                            : env.settings.backgroundStyle.displayName,
+                        symbol: "photo",
+                        topHex: 0x0284C7,
+                        bottomHex: 0x0369A1
                     )
                 }
             }

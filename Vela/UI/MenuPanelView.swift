@@ -31,6 +31,7 @@ import UIKit
 struct MenuPanelView: View {
     var settings: SettingsService
     @Environment(\.browserPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
 
     /// Whether the panel's target is a loaded page — `false` greys out every
     /// action that needs one.
@@ -349,30 +350,42 @@ struct MenuPanelView: View {
     /// in its slot, and the floating copy draws the same view at the finger,
     /// so what the user carries is exactly what they lifted.
     private func menuTileLabel(_ tile: MenuTile, enabled: Bool) -> some View {
-        // The two switches draw their state on the tile: a filled accent
-        // square and its inverted glyph, with no badge to read around.
+        // Vibrant semantic colors keep every action immediately scannable;
+        // active switches invert to a full-saturation gradient tile with a pure
+        // white glyph.
         let isModeOn = modeIsOn(tile)
+        let colors = tile.iconColors
+        let tileShape = RoundedRectangle(cornerRadius: BrowserRadius.card, style: .continuous)
         return VStack(spacing: BrowserSpacing.inline) {
             Image(systemName: tile.symbolName)
-                .font(.system(size: BrowserControlSize.toolbarSymbol, weight: .semibold))
+                .font(.system(size: BrowserControlSize.toolbarSymbol + 1, weight: .semibold))
+                .symbolVariant(.fill)
                 .symbolRenderingMode(.monochrome)
-                .foregroundStyle(isModeOn ? palette.onAccent : palette.primaryText)
+                .foregroundStyle(isModeOn ? Color.white : colors.glyphColor(for: colorScheme))
                 // Capped rather than fixed: a five-column grid on a
                 // 320-point phone gives a cell a little under 54 points,
                 // and a hard 54 would push neighbouring tiles apart.
                 .frame(maxWidth: 54, minHeight: 54, maxHeight: 54)
-                .background(
-                    isModeOn ? palette.accent : palette.primaryText.opacity(BrowserFeedbackStyle.menuTileOpacity),
-                    in: RoundedRectangle(cornerRadius: BrowserRadius.card, style: .continuous)
-                )
+                .background {
+                    if isModeOn {
+                        tileShape.fill(colors.gradient)
+                    } else {
+                        tileShape.fill(colors.tintSurface(for: colorScheme))
+                    }
+                }
                 .overlay {
-                    RoundedRectangle(cornerRadius: BrowserRadius.card, style: .continuous)
+                    tileShape
                         .strokeBorder(
-                            isModeOn ? palette.accent : palette.cardStroke,
-                            lineWidth: isModeOn ? BrowserControlSize.selectedStroke : BrowserControlSize.hairline
+                            isModeOn ? Color.white.opacity(0.28) : colors.tintBorder(for: colorScheme),
+                            lineWidth: isModeOn ? BrowserControlSize.stroke : 0.75
                         )
                         .allowsHitTesting(false)
                 }
+                .shadow(
+                    color: isModeOn ? Color(velaHex: colors.bottomHex).opacity(0.35) : .clear,
+                    radius: 6,
+                    y: 3
+                )
 
             Text(tile.menuTitle)
                 .font(BrowserTypography.caption.weight(.medium))
@@ -492,12 +505,16 @@ struct MenuPanelView: View {
         List {
             Section {
                 ForEach(layout.visibleTiles) { tile in
+                    let colors = tile.iconColors
                     HStack(spacing: 12) {
-                        Image(systemName: tile.symbolName)
-                            .font(.subheadline.weight(.semibold))
-                            .symbolRenderingMode(.monochrome)
-                            .foregroundStyle(palette.primaryText)
-                            .frame(width: 26)
+                        VibrantIconBadge(
+                            symbolName: tile.symbolName,
+                            topHex: colors.topHex,
+                            bottomHex: colors.bottomHex,
+                            size: 28,
+                            symbolSize: 13,
+                            cornerRadius: 8
+                        )
                         Text(tile.title)
                             .foregroundStyle(palette.primaryText)
                         Spacer(minLength: 8)

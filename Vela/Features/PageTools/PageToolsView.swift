@@ -48,17 +48,17 @@ struct PageToolsView: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: BrowserSpacing.row),
                                               count: dynamicTypeSize.isAccessibilitySize ? 1 : 2),
                               spacing: BrowserSpacing.row) {
-                        toolCard("阅读模式", symbol: "doc.plaintext") { showsReader = true }
-                        toolCard("整页导出为 PDF", symbol: "doc.richtext", action: exportPDF)
-                        toolCard("打印", symbol: "printer", action: printPage)
-                        toolCard("截取可见区域", symbol: "camera.viewfinder", action: captureScreenshot)
+                        toolCard("阅读模式", symbol: "doc.plaintext", topHex: 0x6366F1, bottomHex: 0x4338CA) { showsReader = true }
+                        toolCard("整页导出为 PDF", symbol: "doc.richtext", topHex: 0xE11D48, bottomHex: 0xBE123C, action: exportPDF)
+                        toolCard("打印", symbol: "printer", topHex: 0x0D9488, bottomHex: 0x0F766E, action: printPage)
+                        toolCard("截取可见区域", symbol: "camera.viewfinder", topHex: 0x7C3AED, bottomHex: 0x5B21B6, action: captureScreenshot)
                     }
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                 }
 
                 Section {
-                    toolButton("复制链接", symbol: "link") {
+                    toolButton("复制链接", symbol: "link", topHex: 0x2563EB, bottomHex: 0x1D4ED8) {
                         copyLink()
                     }
                 } header: {
@@ -69,14 +69,16 @@ struct PageToolsView: View {
                     NavigationLink {
                         PageSecurityView(webView: webView, pageURL: pageURL)
                     } label: {
-                        toolLabel("连接与证书", symbol: "lock.shield", detail: securitySummary)
+                        toolLabel("连接与证书", symbol: "lock.shield", topHex: 0x059669, bottomHex: 0x047857, detail: securitySummary)
                     }
                     NavigationLink {
                         PageSourceView(webView: webView, pageTitle: displayTitle)
                     } label: {
                         toolLabel(
                             "查看源代码",
-                            symbol: "chevron.left.forwardslash.chevron.right"
+                            symbol: "chevron.left.forwardslash.chevron.right",
+                            topHex: 0xEA580C,
+                            bottomHex: 0xC2410C
                         )
                     }
                 } header: {
@@ -129,15 +131,25 @@ struct PageToolsView: View {
 
     // MARK: - Rows
 
-    private func toolCard(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+    private func toolCard(
+        _ title: String,
+        symbol: String,
+        topHex: UInt32,
+        bottomHex: UInt32,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: BrowserSpacing.inline) {
-                Image(systemName: symbol)
-                    .font(BrowserTypography.title)
-                    .foregroundStyle(palette.accent)
-                    .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: BrowserSpacing.compact) {
+                VibrantIconBadge(
+                    symbolName: symbol,
+                    topHex: topHex,
+                    bottomHex: bottomHex,
+                    size: 38,
+                    symbolSize: 18,
+                    cornerRadius: 11
+                )
                 Text(title)
-                    .font(BrowserTypography.callout.weight(.medium))
+                    .font(BrowserTypography.callout.weight(.semibold))
                     .foregroundStyle(palette.primaryText)
             }
             .frame(maxWidth: .infinity, minHeight: BrowserControlSize.touchTarget, alignment: .leading)
@@ -152,22 +164,32 @@ struct PageToolsView: View {
     private func toolButton(
         _ title: String,
         symbol: String,
+        topHex: UInt32,
+        bottomHex: UInt32,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            toolLabel(title, symbol: symbol)
+            toolLabel(title, symbol: symbol, topHex: topHex, bottomHex: bottomHex)
         }
         .buttonStyle(.plain)
     }
 
-    private func toolLabel(_ title: String, symbol: String, detail: String = "") -> some View {
+    private func toolLabel(
+        _ title: String,
+        symbol: String,
+        topHex: UInt32,
+        bottomHex: UInt32,
+        detail: String = ""
+    ) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(palette.accent)
-                .frame(width: 34, height: 34)
-                .background(palette.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .accessibilityHidden(true)
+            VibrantIconBadge(
+                symbolName: symbol,
+                topHex: topHex,
+                bottomHex: bottomHex,
+                size: 32,
+                symbolSize: 15,
+                cornerRadius: 9
+            )
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .foregroundStyle(palette.primaryText)

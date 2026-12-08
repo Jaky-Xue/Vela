@@ -130,11 +130,16 @@ struct ToolbarSettingsView: View {
                 .foregroundStyle(palette.secondaryText)
         } else {
             ForEach(items) { control in
+                let colors = control.iconColors
                 HStack(spacing: 12) {
-                    Image(systemName: control.symbolName)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(palette.accent)
-                        .frame(width: 26)
+                    VibrantIconBadge(
+                        symbolName: control.symbolName,
+                        topHex: colors.topHex,
+                        bottomHex: colors.bottomHex,
+                        size: 28,
+                        symbolSize: 13,
+                        cornerRadius: 8
+                    )
                     Text(control.title)
                         .foregroundStyle(palette.primaryText)
                     Spacer()

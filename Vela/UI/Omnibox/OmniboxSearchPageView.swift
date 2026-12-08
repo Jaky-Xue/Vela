@@ -144,34 +144,45 @@ struct OmniboxSearchPageView: View {
         .animation(BrowserMotion.hint(reduceMotion), value: viewModel.text.isEmpty)
     }
 
-    /// The active engine's initial on a disc; tapping it opens the engine menu.
+    /// The active engine's brand icon; tapping it opens the engine menu.
     /// Switching here re-aims the query the user is about to type, which is the
     /// moment the choice actually matters.
     private var engineSwitcher: some View {
-        Menu {
-            ForEach(viewModel.availableEngines) { engine in
-                Button {
-                    viewModel.switchEngine(to: engine)
-                } label: {
-                    if engine.name == viewModel.activeEngineName {
-                        Label(engine.name, systemImage: "checkmark")
-                    } else {
-                        Text(engine.name)
-                    }
+        let engines = viewModel.selectableEngines
+        let active = viewModel.activeEngine
+        return Menu {
+            ForEach(engines) { engine in
+                Toggle(isOn: Binding(
+                    get: { engine.id == active.id },
+                    set: { _ in viewModel.switchEngine(to: engine) }
+                )) {
+                    SearchEngineMenuLabel(engine: engine)
                 }
             }
         } label: {
-            ZStack {
-                Circle()
-                    .fill(palette.matchHighlight)
-                Text(String(viewModel.activeEngineName.prefix(1)))
-                    .font(BrowserTypography.subheadline.weight(.bold))
-                    .foregroundStyle(palette.accent)
+            ZStack(alignment: .bottomTrailing) {
+                SearchEngineIconView(
+                    engine: active,
+                    size: 28,
+                    allowsThirdPartyLookup: viewModel.activePrivacyMode != .private
+                )
+
+                if engines.count > 1 {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 6.5, weight: .bold))
+                        .foregroundStyle(palette.primaryText)
+                        .frame(width: 13, height: 13)
+                        .background(palette.card, in: Circle())
+                        .overlay {
+                            Circle()
+                                .strokeBorder(palette.cardStroke, lineWidth: 0.5)
+                        }
+                        .offset(x: 3, y: 2)
+                }
             }
-            .frame(width: BrowserControlSize.iconTile, height: BrowserControlSize.iconTile)
             .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
             .contentShape(Rectangle())
         }
-        .accessibilityLabel("搜索引擎，当前 \(viewModel.activeEngineName)")
+        .accessibilityLabel("搜索引擎，当前 \(active.name)")
     }
 }

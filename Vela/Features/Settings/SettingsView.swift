@@ -19,6 +19,7 @@ struct SettingsView: View {
     @State private var pushedDestination: SettingsDestination?
     /// What the search field holds. Empty means the whole map.
     @State private var searchText = ""
+    @ScaledMetric(relativeTo: .body) private var accountAvatarSize: CGFloat = 54
 
     init(initialDestination: SettingsDestination? = nil) {
         _pushedDestination = State(initialValue: initialDestination)
@@ -26,6 +27,16 @@ struct SettingsView: View {
 
     var body: some View {
         List {
+            if showsAccountSection {
+                Section {
+                    NavigationLink {
+                        LoginSettingsView()
+                    } label: {
+                        accountModuleCard
+                    }
+                }
+            }
+
             ForEach(visibleSections) { section in
                 Section {
                     ForEach(section.rows) { row in
@@ -45,7 +56,7 @@ struct SettingsView: View {
                 }
             }
 
-            if visibleSections.isEmpty {
+            if !showsAccountSection && visibleSections.isEmpty {
                 Section {
                     ContentUnavailableView.search(text: searchText)
                         .listRowBackground(Color.clear)
@@ -55,6 +66,9 @@ struct SettingsView: View {
         }
         .settingsList()
         .scrollDismissesKeyboard(.immediately)
+        .task {
+            await env.services.webAccounts.refreshSessions()
+        }
         // A safe-area inset rather than a sibling above the list: the bar then
         // shares the list's own background instead of stacking a second veil
         // over the sheet, and it stays put while the rows scroll under it.
@@ -83,6 +97,98 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - Account module
+
+    private var signedInProviders: [WebAccountProvider] {
+        WebAccountProvider.allCases.filter { env.services.webAccounts.session(for: $0) == .signedIn }
+    }
+
+    private var savedAccounts: [WebAccount] {
+        WebAccountProvider.allCases.flatMap { env.services.webAccounts.accounts(for: $0) }
+    }
+
+    private var showsAccountSection: Bool {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return true }
+        return SettingsDestination.login.title.localizedCaseInsensitiveContains(query)
+            || SettingsDestination.login.searchKeywords.localizedCaseInsensitiveContains(query)
+            || accountTitle.localizedCaseInsensitiveContains(query)
+            || accountSubtitle.localizedCaseInsensitiveContains(query)
+    }
+
+    private var accountTitle: String {
+        if let first = savedAccounts.first {
+            if !first.label.isEmpty { return first.label }
+            return maskedAddress(first.email)
+        }
+        return signedInProviders.isEmpty ? "用户登录" : "已登录账号"
+    }
+
+    private var accountSubtitle: String {
+        let signed = signedInProviders.map(\.displayName)
+        if signed.count == WebAccountProvider.allCases.count {
+            return "Google 与 Apple 均已登录"
+        }
+        if signed.count == 1 {
+            return "\(signed[0]) 已登录 · 管理本机账号"
+        }
+        if !savedAccounts.isEmpty {
+            return "已保存 \(savedAccounts.count) 个本机账号 · 点击登录"
+        }
+        return "登录 Google、Apple 账号，管理本机账号"
+    }
+
+    private func maskedAddress(_ email: String) -> String {
+        let parts = email.split(separator: "@", maxSplits: 1)
+        guard parts.count == 2, let head = parts[0].first else { return "•••" }
+        return "\(head)•••@\(parts[1])"
+    }
+
+    private var accountModuleCard: some View {
+        let highlightedTitle = OmniboxTextHighlighter.highlighted(
+            accountTitle,
+            query: searchText,
+            accent: palette.accent,
+            base: palette.primaryText,
+            font: BrowserTypography.headline,
+            highlight: palette.matchHighlight
+        )
+        return HStack(spacing: BrowserSpacing.regular - 2) {
+            UserAvatarView(
+                isSignedIn: !signedInProviders.isEmpty,
+                size: accountAvatarSize
+            )
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(highlightedTitle)
+                        .lineLimit(1)
+
+                    if !signedInProviders.isEmpty {
+                        Text("在线")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color(velaHex: 0x16A34A))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(
+                                Color(velaHex: 0x22C55E).opacity(0.14),
+                                in: Capsule()
+                            )
+                    }
+                }
+
+                Text(accountSubtitle)
+                    .font(BrowserTypography.footnote)
+                    .foregroundStyle(palette.secondaryText)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
     // MARK: - Search
 
     /// The field above the list. It stays put while the rows scroll: the
@@ -91,7 +197,7 @@ struct SettingsView: View {
     private var searchField: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 17, weight: .medium))
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(palette.secondaryText)
                 .accessibilityHidden(true)
 
@@ -119,10 +225,13 @@ struct SettingsView: View {
         }
         .padding(.horizontal, 14)
         .frame(minHeight: 44)
-        .background(palette.controlFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(
+            Color(uiColor: .secondarySystemGroupedBackground),
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+        )
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(palette.cardStroke, lineWidth: 0.5)
+                .strokeBorder(palette.cardStroke, lineWidth: 0.75)
                 .allowsHitTesting(false)
         }
     }
@@ -153,8 +262,7 @@ struct SettingsView: View {
                 SettingsRowSpec(destination: .externalNavigation),
                 SettingsRowSpec(destination: .webrtc)
             ]),
-            SettingsSectionSpec(title: "账户与数据", rows: [
-                SettingsRowSpec(destination: .login, detail: loginDetail),
+            SettingsSectionSpec(title: "密码与数据", rows: [
                 SettingsRowSpec(destination: .passwords),
                 SettingsRowSpec(destination: .downloads, detail: env.downloads.activeCount > 0
                     ? "\(env.downloads.activeCount) 项正在下载" : ""),
@@ -185,11 +293,6 @@ struct SettingsView: View {
             ?? BrowserPalette.default.displayName
     }
 
-    private var loginDetail: String {
-        WebAccountProvider.allCases.contains { env.services.webAccounts.session(for: $0) == .signedIn }
-            ? "已登录" : ""
-    }
-
     private func settingsRow(_ row: SettingsRowSpec) -> some View {
         let highlightedTitle = OmniboxTextHighlighter.highlighted(
             row.title, query: searchText, accent: palette.primaryText, base: palette.primaryText,
@@ -198,10 +301,15 @@ struct SettingsView: View {
         return BrowserListRow(title: row.title, subtitle: row.detail, highlightedTitle: highlightedTitle) {
             SettingsRowIcon(
                 destination: row.destination,
-                filled: palette.visualStyle.icons == .filled
+                filled: true
             )
         } trailing: {
-            EmptyView()
+            if row.destination == .searchEngine {
+                SearchEngineIconView(
+                    engine: env.settings.preferences.searchEngine.activeEngine,
+                    size: 22
+                )
+            }
         }
     }
 }

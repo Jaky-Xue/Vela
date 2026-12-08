@@ -43,18 +43,24 @@ struct MenuSettingsView: View {
             if !layout.hiddenTiles.isEmpty {
                 Section {
                     ForEach(layout.hiddenTiles) { tile in
+                        let colors = tile.iconColors
                         Button {
                             env.settings.menuLayout = layout.settingVisible(true, id: tile.id)
                         } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: tile.symbolName)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundStyle(palette.secondaryText)
-                                    .frame(width: 26)
+                                VibrantIconBadge(
+                                    symbolName: tile.symbolName,
+                                    topHex: colors.topHex,
+                                    bottomHex: colors.bottomHex,
+                                    size: 28,
+                                    symbolSize: 13,
+                                    cornerRadius: 8
+                                )
+                                .opacity(0.65)
                                 Text(tile.title)
                                     .foregroundStyle(palette.primaryText)
                                 Spacer()
-                                Image(systemName: "plus.circle")
+                                Image(systemName: "plus.circle.fill")
                                     .foregroundStyle(palette.accent)
                             }
                         }
@@ -145,11 +151,16 @@ struct MenuSettingsView: View {
     }
 
     private func tileRow(_ tile: MenuTile) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: tile.symbolName)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(palette.accent)
-                .frame(width: 26)
+        let colors = tile.iconColors
+        return HStack(spacing: 12) {
+            VibrantIconBadge(
+                symbolName: tile.symbolName,
+                topHex: colors.topHex,
+                bottomHex: colors.bottomHex,
+                size: 28,
+                symbolSize: 13,
+                cornerRadius: 8
+            )
             Text(tile.title)
                 .foregroundStyle(palette.primaryText)
             Spacer()

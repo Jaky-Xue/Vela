@@ -2,41 +2,82 @@
 //  SettingsIconStyle.swift
 //  Vela
 //
-//  Destination tiles retain recognizable colors across palettes while their
-//  symbols use the active text color for legibility.
+//  Vibrant, high-contrast icon badges shared by Settings and auxiliary surfaces.
+//  Full-saturation gradients paired with pure white glyphs keep every icon
+//  unmistakable in both light and dark appearances.
+//
+
 import SwiftUI
+
+/// A vibrant rounded-square gradient badge carrying a crisp pure-white SF Symbol.
+struct VibrantIconBadge: View {
+    let symbolName: String
+    let topHex: UInt32
+    let bottomHex: UInt32
+    var size: CGFloat = BrowserControlSize.iconTile
+    var symbolSize: CGFloat = BrowserControlSize.tileSymbol
+    var cornerRadius: CGFloat = BrowserRadius.chip
+    var filled: Bool = true
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        ZStack {
+            shape
+                .fill(
+                    LinearGradient(
+                        colors: [Color(velaHex: topHex), Color(velaHex: bottomHex)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+
+            Image(systemName: symbolName)
+                .symbolVariant(filled ? .fill : .none)
+                .symbolRenderingMode(.monochrome)
+                .font(.system(size: symbolSize, weight: .semibold))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.16), radius: 0.6, y: 0.5)
+        }
+        .frame(width: size, height: size)
+        .overlay {
+            shape
+                .strokeBorder(
+                    Color.white.opacity(colorScheme == .dark ? 0.22 : 0.28),
+                    lineWidth: 0.5
+                )
+                .allowsHitTesting(false)
+        }
+        .shadow(
+            color: Color(velaHex: bottomHex).opacity(colorScheme == .dark ? 0.34 : 0.24),
+            radius: 3,
+            y: 1.5
+        )
+        .accessibilityHidden(true)
+    }
+}
 
 struct SettingsRowIcon: View {
     let destination: SettingsDestination
     let filled: Bool
-    @Environment(\.browserPalette) private var palette
     @ScaledMetric(relativeTo: .body) private var size = BrowserControlSize.iconTile
 
-    init(destination: SettingsDestination, filled: Bool) {
+    init(destination: SettingsDestination, filled: Bool = true) {
         self.destination = destination
         self.filled = filled
     }
 
     var body: some View {
-        Image(systemName: destination.symbolName)
-            .symbolVariant(filled ? .fill : .none)
-            .symbolRenderingMode(.monochrome)
-            .font(.system(size: BrowserControlSize.tileSymbol, weight: .semibold))
-            .foregroundStyle(palette.primaryText)
-            .frame(width: size, height: size)
-            .background {
-                RoundedRectangle(cornerRadius: BrowserRadius.chip, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color(velaHex: destination.iconTopHex).opacity(BrowserFeedbackStyle.badgeStart),
-                                Color(velaHex: destination.iconBottomHex).opacity(BrowserFeedbackStyle.badgeEnd)
-                            ],
-                            startPoint: .topLeading, endPoint: .bottomTrailing
-                        )
-                    )
-            }
-            .accessibilityHidden(true)
+        VibrantIconBadge(
+            symbolName: destination.symbolName,
+            topHex: destination.iconTopHex,
+            bottomHex: destination.iconBottomHex,
+            size: size,
+            symbolSize: max(BrowserControlSize.tileSymbol, size * 0.48),
+            cornerRadius: max(BrowserRadius.chip, size * 0.28),
+            filled: true
+        )
     }
 }
 
@@ -70,7 +111,7 @@ extension SettingsDestination {
 
     var symbolName: String {
         switch self {
-        case .login: return "person.badge.key"
+        case .login: return "person.crop.circle.fill"
         case .general: return "gearshape"
         case .appearance: return "paintpalette"
         case .toolbar: return "dock.rectangle"
@@ -98,7 +139,7 @@ extension SettingsDestination {
     var searchKeywords: String {
         switch self {
         case .login:
-            return "登录 账号 账户 谷歌 苹果 google apple account login sign in gmail icloud"
+            return "登录 账号 账户 头像 用户 谷歌 苹果 google apple account login sign in gmail icloud"
         case .general:
             return "通用 基础 启动 默认 阅后即焚 自动关闭标签页 general startup basic"
         case .appearance:

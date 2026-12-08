@@ -144,7 +144,8 @@ struct OmniboxSuggestionListView: View {
                 query: viewModel.text,
                 isHighlighted: viewModel.highlightedId == suggestion.id,
                 rowHeight: rowHeight,
-                allowsThirdPartyLookup: allowsThirdPartyLookup
+                allowsThirdPartyLookup: allowsThirdPartyLookup,
+                engineLookup: { viewModel.engine(for: $0) }
             )
         }
         .buttonStyle(OmniboxSuggestionPressStyle(isHighlighted: viewModel.highlightedId == suggestion.id))
@@ -184,15 +185,13 @@ struct OmniboxSuggestionListView: View {
 
     @ViewBuilder
     private func engineMenu(for suggestion: OmniboxSuggestion) -> some View {
-        ForEach(viewModel.availableEngines) { engine in
-            Button {
-                viewModel.switchEngine(to: engine)
-            } label: {
-                if engine.name == suggestion.accessoryText {
-                    Label(engine.name, systemImage: "checkmark")
-                } else {
-                    Text(engine.name)
-                }
+        let activeId = viewModel.activeEngine.id
+        ForEach(viewModel.selectableEngines) { engine in
+            Toggle(isOn: Binding(
+                get: { engine.id == activeId },
+                set: { _ in viewModel.switchEngine(to: engine) }
+            )) {
+                SearchEngineMenuLabel(engine: engine)
             }
         }
     }
@@ -314,6 +313,7 @@ struct OmniboxSuggestionRow: View {
     var isHighlighted: Bool
     var rowHeight: CGFloat
     var allowsThirdPartyLookup: Bool = true
+    var engineLookup: (SearchEngineId) -> SearchEngineRecord? = { _ in nil }
 
     @Environment(\.browserPalette) private var palette
 
@@ -361,6 +361,20 @@ struct OmniboxSuggestionRow: View {
                 size: 26,
                 allowsThirdPartyLookup: allowsThirdPartyLookup
             )
+        } else if case let .search(engineId) = suggestion.kind {
+            if let engine = engineLookup(engineId) {
+                SearchEngineIconView(
+                    engine: engine,
+                    size: 26,
+                    allowsThirdPartyLookup: allowsThirdPartyLookup
+                )
+            } else {
+                SearchEngineIconView(
+                    engineId: engineId,
+                    size: 26,
+                    allowsThirdPartyLookup: allowsThirdPartyLookup
+                )
+            }
         } else if case .remote = suggestion.kind {
             // The remote group already says which engine it came from; a
             // filled square on every recommendation read as a block of

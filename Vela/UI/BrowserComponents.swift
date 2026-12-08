@@ -48,19 +48,46 @@ struct OptionCardRow: View {
     let symbol: String
     let isSelected: Bool
     @Environment(\.browserPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: BrowserRadius.chip, style: .continuous)
         BrowserListRow(title: title, subtitle: subtitle) {
             Image(systemName: symbol)
+                .symbolVariant(isSelected ? .fill : .none)
                 .symbolRenderingMode(.monochrome)
                 .font(.system(size: BrowserControlSize.tileSymbol, weight: .semibold))
                 .foregroundStyle(isSelected ? palette.onAccent : palette.accent)
                 .frame(width: BrowserControlSize.iconTile, height: BrowserControlSize.iconTile)
-                .background(isSelected ? palette.accent : palette.controlFill,
-                            in: RoundedRectangle(cornerRadius: BrowserRadius.chip, style: .continuous))
+                .background {
+                    if isSelected {
+                        shape.fill(
+                            LinearGradient(
+                                colors: [palette.accent, palette.accent.opacity(0.84)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                    } else {
+                        shape.fill(palette.accent.opacity(colorScheme == .dark ? 0.18 : 0.11))
+                    }
+                }
+                .overlay {
+                    shape
+                        .strokeBorder(
+                            isSelected ? Color.white.opacity(0.24) : palette.accent.opacity(0.22),
+                            lineWidth: 0.5
+                        )
+                        .allowsHitTesting(false)
+                }
+                .shadow(
+                    color: isSelected ? palette.accent.opacity(0.28) : .clear,
+                    radius: 3,
+                    y: 1.5
+                )
         } trailing: {
             Image(systemName: "checkmark")
-                .font(BrowserTypography.footnote.weight(.semibold))
+                .font(BrowserTypography.footnote.weight(.bold))
                 .foregroundStyle(palette.accent)
                 .opacity(isSelected ? 1 : 0)
                 .accessibilityHidden(true)
@@ -146,19 +173,21 @@ struct AccentGlyphBadge: View {
     var iconSize: CGFloat = BrowserControlSize.emptySymbol
 
     @Environment(\.browserPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Image(systemName: systemImage)
-            .font(.system(size: iconSize, weight: .light))
-            .foregroundStyle(palette.accent)
+            .font(.system(size: iconSize, weight: .semibold))
+            .symbolVariant(.fill)
+            .foregroundStyle(palette.onAccent)
             .frame(width: size, height: size)
             .background {
                 Circle()
                     .fill(
                         LinearGradient(
                             colors: [
-                                palette.accent.opacity(BrowserFeedbackStyle.badgeStart),
-                                palette.accent.opacity(BrowserFeedbackStyle.badgeEnd)
+                                palette.accent,
+                                palette.accent.opacity(0.78)
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
@@ -167,9 +196,16 @@ struct AccentGlyphBadge: View {
             }
             .overlay {
                 Circle()
-                    .strokeBorder(palette.accent.opacity(BrowserFeedbackStyle.badgeStroke),
-                                  lineWidth: BrowserControlSize.hairline)
+                    .strokeBorder(
+                        Color.white.opacity(colorScheme == .dark ? 0.24 : 0.34),
+                        lineWidth: 1
+                    )
             }
+            .shadow(
+                color: palette.accent.opacity(colorScheme == .dark ? 0.42 : 0.28),
+                radius: 12,
+                y: 6
+            )
             .accessibilityHidden(true)
     }
 }

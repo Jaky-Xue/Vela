@@ -75,14 +75,7 @@ struct OmniboxView: View {
 
     private var fieldContent: some View {
         HStack(spacing: BrowserSpacing.tight) {
-            Button { onSiteInfo?() } label: {
-                securityBadge
-                    .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
-                    .contentShape(Rectangle())
-            }
-                .buttonStyle(.plain).disabled(viewModel.currentPageUrl.isEmpty)
-                .accessibilityLabel("站点详情")
-                .accessibilityValue(connectionLabel)
+            leadingAccessory
 
             fieldArea
 
@@ -219,6 +212,54 @@ struct OmniboxView: View {
 
     // MARK: - Accessories
 
+    /// Leading badge inside the address bar: displays the active search engine
+    /// emblem (with one-tap engine switching) on the home search surface, and
+    /// the connection security indicator when viewing a loaded web page.
+    @ViewBuilder
+    private var leadingAccessory: some View {
+        if viewModel.currentPageUrl.isEmpty {
+            let engines = viewModel.selectableEngines
+            let active = viewModel.activeEngine
+            if engines.count > 1 {
+                Menu {
+                    ForEach(engines) { engine in
+                        Toggle(isOn: Binding(
+                            get: { engine.id == active.id },
+                            set: { _ in viewModel.switchEngine(to: engine) }
+                        )) {
+                            SearchEngineMenuLabel(engine: engine)
+                        }
+                    }
+                } label: {
+                    SearchEngineIconView(
+                        engine: active,
+                        size: 24,
+                        allowsThirdPartyLookup: viewModel.activePrivacyMode != .private
+                    )
+                    .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("搜索引擎，当前 \(active.name)")
+            } else {
+                SearchEngineIconView(
+                    engine: active,
+                    size: 24,
+                    allowsThirdPartyLookup: viewModel.activePrivacyMode != .private
+                )
+                .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
+            }
+        } else {
+            Button { onSiteInfo?() } label: {
+                securityBadge
+                    .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("站点详情")
+            .accessibilityValue(connectionLabel)
+        }
+    }
+
     /// The lock is the only security indicator iOS exposes; WebKit reports it
     /// through the page's URL scheme, so the badge is derived from the URL
     /// rather than from a certificate inspection.
@@ -235,17 +276,16 @@ struct OmniboxView: View {
             .accessibilityHidden(true)
     }
 
-    /// The badge's glyph. On the home surface there is no page and so no origin
-    /// to report, and a globe would be a claim about a document that is not
-    /// there — a magnifier says what the field does instead.
+    /// The badge's glyph.
     private var securitySymbol: String {
-        guard !viewModel.currentPageUrl.isEmpty else { return "magnifyingglass" }
         if isSecure { return "lock.fill" }
         return isCleartext ? "lock.open" : "globe"
     }
 
     private var securityTint: Color {
-        guard !viewModel.currentPageUrl.isEmpty else { return resolvedForeground ?? palette.secondaryText }
+        if isSecure {
+            return Color(velaHex: colorScheme == .dark ? 0x34D399 : 0x16A34A)
+        }
         return isCleartext ? BrowserAddressStyle.httpWarning : (resolvedForeground ?? palette.secondaryText)
     }
 
