@@ -1,4 +1,11 @@
-// The guide shows simulator screenshots with animated touch indicators.
+//
+//  BrowserWelcomeView.swift
+//  Vela
+//
+//  Interactive onboarding tour showcasing crisp iPhone and iPad captures with
+//  choreographed touch-ripple, swipe-trail and crossfade animations.
+//
+
 import SwiftUI
 import UIKit
 
@@ -14,6 +21,7 @@ struct BrowserWelcomeView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var step = 0
+    @State private var transitionDirection: Int = 1
     private let layout: InterfaceLayoutMode
 
     init(initialStep: Int = 0, layout: InterfaceLayoutMode = .automatic, onFinish: @escaping () -> Void) {
@@ -22,7 +30,17 @@ struct BrowserWelcomeView: View {
         _step = State(initialValue: min(Self.stepCount - 1, max(0, initialStep)))
     }
 
-    private let titles = ["从一次搜索开始", "让标签页井井有条", "把喜欢的网站留下", "按你的习惯浏览", "把 Vela 调成你的样子", "收起和唤回工具栏", "从工具栏返回主页", "从左边缘侧滑返回"]
+    private let titles = [
+        "从一次搜索开始",
+        "让标签页井井有条",
+        "把喜欢的网站留下",
+        "按你的习惯浏览",
+        "把 Vela 调成你的样子",
+        "收起和唤回工具栏",
+        "从工具栏返回主页",
+        "从左边缘侧滑返回"
+    ]
+
     private var descriptions: [String] { [
         "轻点地址栏，输入关键词或网址。点搜索引擎图标，可以切换本次搜索使用的引擎。",
         "点工具栏的标签页按钮查看、切换或关闭页面，也可以新建一个标签页继续探索。",
@@ -32,6 +50,17 @@ struct BrowserWelcomeView: View {
         "在\(usesTopToolbar ? "顶部工具栏向上拖" : "底部工具栏向下拖")，松手收起工具栏。浏览网页时，向页面顶部滚动即可重新显示。",
         "在\(usesTopToolbar ? "顶部工具栏向下拖" : "底部工具栏向上拖")，看到返回首页的提示后松手，即可打开主页标签页。",
         "手指从屏幕左边缘向右滑，返回上一网页。在没有网页历史时，还可以返回来源标签页或主页。"
+    ] }
+
+    private var actionBadges: [(symbol: String, label: String)] { [
+        ("magnifyingglass", "轻点地址栏"),
+        ("plus", "新建标签页"),
+        ("bookmark", "添加书签"),
+        ("eyeglasses", "开启无痕"),
+        ("paintpalette", "个性外观"),
+        (usesTopToolbar ? "arrow.up" : "arrow.down", usesTopToolbar ? "向上轻拖" : "向下轻拖"),
+        (usesTopToolbar ? "arrow.down" : "arrow.up", usesTopToolbar ? "向下轻拖" : "向上轻拖"),
+        ("arrow.right", "左边缘右滑")
     ] }
 
     private var usesTopToolbar: Bool {
@@ -52,7 +81,7 @@ struct BrowserWelcomeView: View {
                 if compact {
                     compactLayout
                 } else {
-                    regularLayout
+                    regularLayout(viewportHeight: proxy.size.height)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -60,25 +89,31 @@ struct BrowserWelcomeView: View {
         .background { AmbientBackgroundView() }
         .foregroundStyle(palette.primaryText)
         .tint(palette.accent)
+        .simultaneousGesture(stepSwipeGesture)
     }
 
-    private var regularLayout: some View {
-        VStack(spacing: 0) {
+    private func regularLayout(viewportHeight: CGFloat) -> some View {
+        let stageHeight = min(
+            usesTopToolbar ? 440 : 350,
+            max(240, viewportHeight * (usesTopToolbar ? 0.43 : 0.41))
+        )
+        return VStack(spacing: 0) {
             header
 
             ScrollView {
-                VStack(spacing: 28) {
-                    illustration(compact: false)
-                        .frame(maxWidth: 340)
-                        .padding(.top, 28)
+                VStack(spacing: 24) {
+                    illustration(compact: false, height: stageHeight)
+                        .frame(maxWidth: usesTopToolbar ? 560 : 356)
+                        .padding(.top, 12)
                         .accessibilityHidden(true)
 
                     copy(compact: false)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, 28)
-                .padding(.bottom, 28)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 24)
             }
+            .scrollIndicators(.hidden)
 
             footer
         }
@@ -90,61 +125,77 @@ struct BrowserWelcomeView: View {
             header
 
             HStack(alignment: .center, spacing: 24) {
-                ScrollView {
-                    illustration(compact: true)
-                        .padding(.vertical, 8)
-                        .accessibilityHidden(true)
-                }
-                .scrollIndicators(.hidden)
-                .frame(maxWidth: 300)
+                illustration(compact: true, height: 220)
+                    .frame(maxWidth: 320)
+                    .accessibilityHidden(true)
 
                 VStack(spacing: 12) {
                     Spacer(minLength: 0)
                     copy(compact: true)
                     Spacer(minLength: 8)
                     pager
-                    primaryButton(minHeight: 46)
+                    primaryButton(minHeight: 44)
                     backButton
                 }
                 .frame(maxWidth: 400)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.horizontal, 24)
-            .padding(.bottom, 6)
+            .padding(.bottom, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var header: some View {
-        HStack {
-            Text("Vela · 使用指南")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(palette.secondaryText)
+        HStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.accent)
+                Text("Vela · 使用指南")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.secondaryText)
+            }
             Spacer()
             Button("跳过", action: onFinish)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(palette.secondaryText)
                 .frame(minWidth: 44, minHeight: 44)
         }
         .padding(.horizontal, 24)
     }
 
     private func copy(compact: Bool) -> some View {
-        VStack(spacing: compact ? 10 : 14) {
+        let badge = actionBadges[step]
+        return VStack(spacing: compact ? 8 : 12) {
+            HStack(spacing: 6) {
+                Image(systemName: badge.symbol)
+                    .font(.caption2.weight(.bold))
+                Text(badge.label)
+                    .font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(palette.accent)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(palette.accent.opacity(0.12), in: Capsule())
+
             Text(titles[step])
-                .font(compact ? .title2.bold() : .largeTitle.bold())
+                .font(compact ? .title3.bold() : .title.bold())
                 .accessibilityAddTraits(.isHeader)
+
             Text(descriptions[step])
-                .font(compact ? .footnote : .body)
+                .font(compact ? .footnote : .subheadline)
                 .foregroundStyle(palette.secondaryText)
                 .lineSpacing(compact ? 3 : 5)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: compact ? 400 : 440)
         .id(step)
-        .transition(.opacity)
+        .transition(stepTransition)
     }
 
     private var footer: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 14) {
             pager
             primaryButton(minHeight: 52)
             backButton
@@ -157,11 +208,17 @@ struct BrowserWelcomeView: View {
     private var pager: some View {
         HStack(spacing: 8) {
             ForEach(0..<titles.count, id: \.self) { index in
-                Capsule()
-                    .fill(index == step ? palette.accent : palette.secondaryText.opacity(0.2))
-                    .frame(width: index == step ? 24 : 6, height: 6)
+                Button {
+                    jumpToStep(index)
+                } label: {
+                    Capsule()
+                        .fill(index == step ? palette.accent : palette.secondaryText.opacity(0.22))
+                        .frame(width: index == step ? 26 : 7, height: 7)
+                }
+                .buttonStyle(.plain)
             }
         }
+        .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.8), value: step)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("第 \(step + 1) 步，共 \(titles.count) 步")
     }
@@ -181,64 +238,140 @@ struct BrowserWelcomeView: View {
 
     private var backButton: some View {
         Button("上一步") { changeStep(by: -1) }
-            .frame(minHeight: 36)
+            .font(.subheadline.weight(.medium))
+            .frame(minHeight: 34)
             .disabled(step == 0)
             .opacity(step == 0 ? 0 : 1)
             .accessibilityHidden(step == 0)
     }
 
+    private var stepTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        let insertionEdge: Edge = transitionDirection >= 0 ? .trailing : .leading
+        let removalEdge: Edge = transitionDirection >= 0 ? .leading : .trailing
+        return .asymmetric(
+            insertion: .move(edge: insertionEdge)
+                .combined(with: .opacity)
+                .combined(with: .scale(scale: 0.97)),
+            removal: .move(edge: removalEdge)
+                .combined(with: .opacity)
+        )
+    }
+
+    private var stepSwipeGesture: some Gesture {
+        DragGesture(minimumDistance: 36, coordinateSpace: .local)
+            .onEnded { value in
+                guard abs(value.translation.width) > abs(value.translation.height) * 1.2 else { return }
+                if value.translation.width < -48, step < titles.count - 1 {
+                    changeStep(by: 1)
+                } else if value.translation.width > 48, step > 0 {
+                    changeStep(by: -1)
+                }
+            }
+    }
+
     private func changeStep(by delta: Int) {
-        withAnimation(BrowserMotion.backdrop(reduceMotion)) {
-            step = min(titles.count - 1, max(0, step + delta))
+        let next = min(titles.count - 1, max(0, step + delta))
+        guard next != step else { return }
+        transitionDirection = delta >= 0 ? 1 : -1
+        withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86)) {
+            step = next
         }
     }
 
-    private func illustration(compact: Bool) -> some View {
+    private func jumpToStep(_ index: Int) {
+        let clamped = min(titles.count - 1, max(0, index))
+        guard clamped != step else { return }
+        transitionDirection = clamped > step ? 1 : -1
+        withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86)) {
+            step = clamped
+        }
+    }
+
+    private func illustration(compact: Bool, height: CGFloat) -> some View {
         WelcomeScreenshot(
             frame: screenshot,
             animates: !reduceMotion && scenePhase == .active
         )
-        .frame(height: compact ? 160 : 240)
+        .frame(height: height)
         .id(step)
-        .transition(.opacity)
+        .transition(stepTransition)
     }
 
     private var screenshot: WelcomeScreenshot.Frame {
         let device = usesTopToolbar ? "pad" : "phone"
         switch step {
         case 0:
-            return .init(name: "guide-\(device)-home", top: usesTopToolbar ? 0 : 0.70,
-                         height: usesTopToolbar ? 0.32 : 0.30,
-                         start: CGPoint(x: 0.48, y: toolbarY))
+            // Home + search bar with brand engine icon
+            return .init(
+                name: "guide-\(device)-home",
+                top: usesTopToolbar ? 0 : 0.0,
+                height: usesTopToolbar ? 0.46 : 1.0,
+                start: CGPoint(x: usesTopToolbar ? 0.42 : 0.42, y: usesTopToolbar ? 0.068 : 0.946)
+            )
         case 1:
-            return .init(name: "guide-\(device)-tabs", top: 0.04, height: 0.56,
-                         start: CGPoint(x: usesTopToolbar ? 0.80 : 0.60, y: usesTopToolbar ? 0.085 : 0.123))
+            // Tabs overview + create tab button
+            return .init(
+                name: "guide-\(device)-tabs",
+                top: usesTopToolbar ? 0.01 : 0.03,
+                height: usesTopToolbar ? 0.56 : 0.68,
+                start: CGPoint(x: usesTopToolbar ? 0.818 : 0.618, y: usesTopToolbar ? 0.072 : 0.114)
+            )
         case 2:
-            return .init(name: "guide-\(device)-menu", top: 0.06, height: 0.70,
-                         start: CGPoint(x: usesTopToolbar ? 0.285 : 0.124, y: usesTopToolbar ? 0.196 : 0.218),
-                         horizontalCrop: usesTopToolbar ? 0.23...0.77 : 0...1)
+            // Clean unified menu panel -> 添加书签 tile
+            return .init(
+                name: "guide-\(device)-menu",
+                top: usesTopToolbar ? 0.04 : 0.06,
+                height: usesTopToolbar ? 0.72 : 0.78,
+                start: CGPoint(x: usesTopToolbar ? 0.305 : 0.123, y: usesTopToolbar ? 0.195 : 0.252),
+                horizontalCrop: usesTopToolbar ? 0.20...0.80 : 0...1
+            )
         case 3:
-            return .init(name: "guide-\(device)-menu", top: 0.06, height: 0.70,
-                         start: CGPoint(x: usesTopToolbar ? 0.392 : 0.314, y: usesTopToolbar ? 0.62 : 0.64),
-                         result: .init(name: "guide-phone-private", top: 0.07, height: 0.45),
-                         horizontalCrop: usesTopToolbar ? 0.23...0.77 : 0...1)
+            // Clean unified menu panel -> 无痕模式 tile -> dark Private Home
+            return .init(
+                name: "guide-\(device)-menu",
+                top: usesTopToolbar ? 0.04 : 0.06,
+                height: usesTopToolbar ? 0.72 : 0.78,
+                start: CGPoint(x: usesTopToolbar ? 0.402 : 0.311, y: usesTopToolbar ? 0.578 : 0.668),
+                result: .init(name: "guide-phone-private", top: 0.06, height: 0.52),
+                horizontalCrop: usesTopToolbar ? 0.20...0.80 : 0...1
+            )
         case 4:
-            return .init(name: "guide-\(device)-settings", top: 0.08, height: 0.53,
-                         start: CGPoint(x: 0.26, y: 0.34))
+            // Upgraded Settings with User Avatar + vibrant icons -> 外观 row
+            return .init(
+                name: "guide-\(device)-settings",
+                top: usesTopToolbar ? 0.02 : 0.04,
+                height: usesTopToolbar ? 0.74 : 0.78,
+                start: CGPoint(x: usesTopToolbar ? 0.20 : 0.28, y: usesTopToolbar ? 0.478 : 0.568)
+            )
         case 5:
-            return browserScreenshot(device: device, start: CGPoint(x: 0.55, y: toolbarY),
-                                     end: CGPoint(x: 0.55, y: toolbarY + (usesTopToolbar ? -0.07 : 0.027)))
+            // Drag toolbar to collapse
+            return browserScreenshot(
+                device: device,
+                start: CGPoint(x: 0.50, y: toolbarY),
+                end: CGPoint(x: 0.50, y: toolbarY + (usesTopToolbar ? -0.055 : 0.036))
+            )
         case 6:
-            return browserScreenshot(device: device, start: CGPoint(x: 0.55, y: toolbarY),
-                                     end: CGPoint(x: 0.55, y: toolbarY + (usesTopToolbar ? 0.22 : -0.22)),
-                                     result: .init(name: "guide-\(device)-home", top: 0.03, height: 0.40))
+            // Drag toolbar toward center to return Home
+            return browserScreenshot(
+                device: device,
+                start: CGPoint(x: 0.50, y: toolbarY),
+                end: CGPoint(x: 0.50, y: toolbarY + (usesTopToolbar ? 0.22 : -0.22)),
+                result: .init(name: "guide-\(device)-home", top: usesTopToolbar ? 0.0 : 0.04, height: usesTopToolbar ? 0.46 : 0.52)
+            )
         default:
-            return .init(name: "guide-\(device)-browser", top: 0.04, height: 0.52,
-                         start: CGPoint(x: 0.025, y: 0.43), end: CGPoint(x: 0.50, y: 0.43))
+            // Left-edge swipe back on editorial webpage
+            return .init(
+                name: "guide-\(device)-browser",
+                top: usesTopToolbar ? 0.05 : 0.08,
+                height: usesTopToolbar ? 0.60 : 0.60,
+                start: CGPoint(x: 0.028, y: 0.38),
+                end: CGPoint(x: usesTopToolbar ? 0.48 : 0.56, y: 0.38)
+            )
         }
     }
 
-    private var toolbarY: CGFloat { usesTopToolbar ? 0.09 : 0.96 }
+    private var toolbarY: CGFloat { usesTopToolbar ? 0.068 : 0.948 }
 
     private func browserScreenshot(
         device: String,
@@ -246,11 +379,18 @@ struct BrowserWelcomeView: View {
         end: CGPoint? = nil,
         result: WelcomeScreenshot.Page? = nil
     ) -> WelcomeScreenshot.Frame {
-        .init(name: "guide-\(device)-\(usesTopToolbar ? "home" : "browser")",
-              top: usesTopToolbar ? 0 : 0.58, height: 0.42,
-              start: start, end: end, result: result)
+        .init(
+            name: "guide-\(device)-\(usesTopToolbar ? "home" : "browser")",
+            top: usesTopToolbar ? 0.0 : 0.44,
+            height: usesTopToolbar ? 0.46 : 0.56,
+            start: start,
+            end: end,
+            result: result
+        )
     }
 }
+
+// MARK: - Animated Screenshot Showcase
 
 private struct WelcomeScreenshot: View {
     struct Page {
@@ -280,21 +420,30 @@ private struct WelcomeScreenshot: View {
     let frame: Frame
     let animates: Bool
     @Environment(\.browserPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
     @State private var started = Date()
 
+    private static let cycleDuration: Double = 3.8
+    private static let cardCornerRadius: CGFloat = 24
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animates)) { context in
-            let phase = animates ? max(0, context.date.timeIntervalSince(started))
-                .truncatingRemainder(dividingBy: 3.6) : 1
-            let blend = min(1, max(0, min(phase - 1.55, 3.35 - phase) / 0.2))
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !animates)) { context in
+            let phase = animates
+                ? max(0, context.date.timeIntervalSince(started)).truncatingRemainder(dividingBy: Self.cycleDuration)
+                : 1.25
+            let rawBlend = min(1, max(0, min(phase - 1.65, 3.45 - phase) / 0.28))
+            let blend = easeInOutCubic(rawBlend)
+
             GeometryReader { geometry in
                 let available = geometry.size
                 ZStack {
-                    if let result = frame.result, blend > 0 {
+                    if let result = frame.result, blend > 0.001 {
                         picture(result, within: available, phase: nil)
+                            .scaleEffect(0.985 + 0.015 * blend)
                             .opacity(blend)
                     }
                     picture(frame.page, within: available, phase: phase)
+                        .scaleEffect(frame.result == nil ? 1 : 1 - 0.015 * blend)
                         .opacity(frame.result == nil ? 1 : 1 - blend)
                 }
                 .frame(width: available.width, height: available.height)
@@ -312,48 +461,118 @@ private struct WelcomeScreenshot: View {
             let visibleWidth = page.horizontalCrop.upperBound - page.horizontalCrop.lowerBound
             let fullHeight = min(available.width / (ratio * visibleWidth), available.height / page.height)
             let width = fullHeight * ratio
+            let displayWidth = visibleWidth * width
+            let displayHeight = page.height * fullHeight
+
             Image(uiImage: screenshot)
                 .resizable()
+                .interpolation(.high)
                 .frame(width: width, height: fullHeight)
                 .offset(x: -page.horizontalCrop.lowerBound * width, y: -page.top * fullHeight)
-                .frame(width: visibleWidth * width, height: page.height * fullHeight, alignment: .topLeading)
+                .frame(width: displayWidth, height: displayHeight, alignment: .topLeading)
                 .overlay(alignment: .topLeading) {
                     if let phase {
-                        marker(phase: phase, width: width, height: fullHeight)
+                        gestureIndicator(phase: phase, width: width, height: fullHeight)
                     }
                 }
-                .clipShape(.rect(cornerRadius: BrowserRadius.card))
+                .clipShape(.rect(cornerRadius: Self.cardCornerRadius, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: BrowserRadius.card)
-                        .strokeBorder(palette.secondaryText.opacity(0.2))
+                    RoundedRectangle(cornerRadius: Self.cardCornerRadius, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(colorScheme == .dark ? 0.24 : 0.85),
+                                    palette.secondaryText.opacity(colorScheme == .dark ? 0.22 : 0.16)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1.25
+                        )
                 }
+                .shadow(
+                    color: Color.black.opacity(colorScheme == .dark ? 0.42 : 0.14),
+                    radius: 22,
+                    y: 11
+                )
         }
     }
 
-    private func marker(phase: Double, width: CGFloat, height: CGFloat) -> some View {
-        let progress = animates ? CGFloat(min(1, max(0, (phase - 0.55) / 0.85))) : 1
+    private func gestureIndicator(phase: Double, width: CGFloat, height: CGFloat) -> some View {
+        let rawProgress = animates ? min(1, max(0, (phase - 0.48) / 0.92)) : 1
+        let eased = CGFloat(easeInOutCubic(rawProgress))
         let left = frame.page.horizontalCrop.lowerBound
         let origin = CGPoint(x: (frame.start.x - left) * width, y: (frame.start.y - frame.page.top) * height)
         let target = frame.end ?? frame.start
         let end = CGPoint(x: (target.x - left) * width, y: (target.y - frame.page.top) * height)
-        let touch = CGPoint(x: origin.x + (end.x - origin.x) * progress,
-                            y: origin.y + (end.y - origin.y) * progress)
-        let pulse = animates ? 1 + 0.23 * sin(.pi * progress) : 1
+        let touch = CGPoint(
+            x: origin.x + (end.x - origin.x) * eased,
+            y: origin.y + (end.y - origin.y) * eased
+        )
+
+        // Tap ripple wave expands after press contact on tap-only steps.
+        let isDrag = frame.end != nil
+        let tapWave = animates ? min(1, max(0, (phase - 0.62) / 0.88)) : 0.45
+        let pressScale: CGFloat = (!isDrag && animates && phase >= 0.45 && phase <= 0.72) ? 0.84 : 1.0
+        let indicatorOpacity: Double = animates
+            ? min(1, max(0, min((phase - 0.22) / 0.22, (1.72 - phase) / 0.25)))
+            : 1.0
+
         return ZStack(alignment: .topLeading) {
-            if frame.end != nil {
+            // Glowing gradient swipe path for drag/swipe steps.
+            if isDrag, eased > 0.02 {
                 Path { path in
                     path.move(to: origin)
                     path.addLine(to: touch)
                 }
-                .stroke(Color.blue.opacity(0.72), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .stroke(
+                    LinearGradient(
+                        colors: [palette.accent.opacity(0.15), palette.accent.opacity(0.85)],
+                        startPoint: UnitPoint(x: origin.x / max(width, 1), y: origin.y / max(height, 1)),
+                        endPoint: UnitPoint(x: touch.x / max(width, 1), y: touch.y / max(height, 1))
+                    ),
+                    style: StrokeStyle(lineWidth: 5, lineCap: .round)
+                )
+                .shadow(color: palette.accent.opacity(0.35), radius: 6)
+
+                // Origin anchor dot
+                Circle()
+                    .fill(palette.accent.opacity(0.35))
+                    .frame(width: 9, height: 9)
+                    .position(origin)
             }
-            Circle()
-                .fill(Color.blue.opacity(0.25))
-                .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
-                .overlay { Circle().strokeBorder(Color.blue, lineWidth: 1).padding(-2) }
-                .frame(width: 18, height: 18)
-                .scaleEffect(pulse)
-                .position(touch)
+
+            // Expanding ripple halo
+            if !isDrag, tapWave > 0, tapWave < 1 {
+                Circle()
+                    .stroke(palette.accent.opacity((1 - tapWave) * 0.65), lineWidth: 2.5)
+                    .frame(width: 24 + CGFloat(tapWave) * 34, height: 24 + CGFloat(tapWave) * 34)
+                    .position(touch)
+            }
+
+            // Crisp translucent fingertip puck
+            ZStack {
+                Circle()
+                    .fill(palette.accent.opacity(0.24))
+                    .frame(width: 28, height: 28)
+                Circle()
+                    .fill(palette.accent.opacity(0.45))
+                    .overlay {
+                        Circle().strokeBorder(.white, lineWidth: 2.2)
+                    }
+                    .overlay {
+                        Circle().strokeBorder(palette.accent.opacity(0.85), lineWidth: 1).padding(-1.5)
+                    }
+                    .frame(width: 19, height: 19)
+            }
+            .shadow(color: palette.accent.opacity(0.4), radius: 8, y: 2)
+            .scaleEffect(pressScale)
+            .position(touch)
         }
+        .opacity(isDrag || frame.result != nil ? indicatorOpacity : max(0.35, indicatorOpacity))
+    }
+
+    private func easeInOutCubic(_ t: Double) -> Double {
+        t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
     }
 }

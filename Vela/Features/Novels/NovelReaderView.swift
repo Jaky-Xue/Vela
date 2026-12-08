@@ -159,7 +159,7 @@ struct NovelReaderView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .ignoresSafeArea(edges: .bottom)
+            .ignoresSafeArea()
         }
         .overlay(alignment: .top) {
             if chromeVisible {

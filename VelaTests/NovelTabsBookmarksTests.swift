@@ -68,8 +68,8 @@ final class NovelTabsBookmarksTests: XCTestCase {
         )
     }
 
-    func testNovelModeServiceDecodesShortChapterAndReclassifiesSubpage() {
-        let shortBody = "<p>夜风拂过石阶，灯火在远处的长廊里微微摇曳。他停下脚步，回头望向渐渐隐没在雨幕中的城门，心中忽然生出一阵久违的平静。这一夜比想象中还要漫长，却也终于有了新的起点。</p>"
+    func testNovelModeServiceDecodesShortChapterAndReclassifiesSubpage() throws {
+        let shortBody = "<p>夜风拂过石阶，灯火在远处的长廊里微微摇曳。他停下脚步，回头望向渐渐隐没在雨幕中的城门，心中忽然生出一阵久违的平静。这一夜比想象中还要漫长，却也终于有了新的起点，风声渐歇，星光穿过云层落了下来。</p>"
         let payload: [String: Any] = [
             "bookTitle": "长夜行",
             "author": "林舟",
@@ -78,10 +78,11 @@ final class NovelTabsBookmarksTests: XCTestCase {
             "previousUrl": "https://book.test/100/12344.html",
             "nextUrl": "https://book.test/100/12345_2.html",
             "nextPageUrl": "",
-            "tocUrl": "https://book.test/100/",
-            "textLength": 92
+            "tocUrl": "https://book.test/100/"
         ]
-        let extraction = NovelModeService.decode(payload, url: "https://book.test/100/12345.html")
+        let data = try JSONSerialization.data(withJSONObject: payload)
+        let json = try XCTUnwrap(String(data: data, encoding: .utf8))
+        let extraction = NovelModeService.decode(json, url: "https://book.test/100/12345.html")
         XCTAssertNotNil(extraction)
         XCTAssertEqual(extraction?.nextPageUrl, "https://book.test/100/12345_2.html")
         XCTAssertEqual(extraction?.nextUrl, "")
@@ -130,14 +131,12 @@ final class NovelTabsBookmarksTests: XCTestCase {
         manager.persistsSession = false
         manager.singleTabOnly = false
 
-        // Start with 3 open tabs (reusing the harness's initial tab), then enable single-tab retention.
-        let tabA = try XCTUnwrap(manager.tabs.first)
-        let tabB = manager.createTab(privacyMode: .regular)
-        let tabC = manager.createTab(privacyMode: .regular)
-        _ = manager.ensureWebView(for: tabA)
-        _ = manager.ensureWebView(for: tabB)
-        _ = manager.ensureWebView(for: tabC)
-        XCTAssertEqual(manager.tabs.count, 3)
+        // Start with the harness's initial tab + 3 distinct page tabs, then enable single-tab retention.
+        let initialTab = try XCTUnwrap(manager.tabs.first)
+        let tabA = manager.openTab(url: URL(string: "https://example.test/page-a")!, privacyMode: .regular)
+        let tabB = manager.openTab(url: URL(string: "https://example.test/page-b")!, privacyMode: .regular)
+        let tabC = manager.openTab(url: URL(string: "https://example.test/page-c")!, privacyMode: .regular)
+        XCTAssertEqual(manager.tabs.count, 4)
 
         var closedIds: [String] = []
         manager.onWillCloseTab = { closedIds.append($0.id) }
@@ -147,7 +146,7 @@ final class NovelTabsBookmarksTests: XCTestCase {
 
         XCTAssertEqual(manager.tabs.count, 1)
         XCTAssertEqual(manager.activeTabId, tabC.id)
-        XCTAssertEqual(Set(closedIds), Set([tabA.id, tabB.id]))
+        XCTAssertEqual(Set(closedIds), Set([initialTab.id, tabA.id, tabB.id]))
         XCTAssertEqual(manager.displayedTabCount(privacyMode: .regular), 1)
         XCTAssertEqual(manager.displayedTabCount(privacyMode: .private), 0)
         XCTAssertLessThanOrEqual(manager.liveWebViewCount, 1)
@@ -163,7 +162,7 @@ final class NovelTabsBookmarksTests: XCTestCase {
         XCTAssertTrue(closedIds.contains(tabC.id))
         XCTAssertEqual(manager.displayedTabCount(privacyMode: .regular), 1)
 
-        // Creating another blank tab also replaces the previous page.
+        // Creating a home tab also replaces the previous page.
         let tabE = manager.createTab(privacyMode: .regular)
         XCTAssertEqual(manager.tabs.count, 1)
         XCTAssertEqual(manager.activeTabId, tabE.id)

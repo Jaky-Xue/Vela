@@ -81,18 +81,22 @@ final class ShowcaseScreenshotTests: XCTestCase {
         // Start cleanly without leftover initial blank tabs in the overview grid.
         let initialTabs = Array(env.tabManager.tabs)
 
-        // Load 4 richly designed local HTML pages with clean HTTPS base URLs
-        // so both Browser and Tabs Overview look like real-world websites.
+        // Load 4 richly designed local HTML pages with clean HTTPS `.vela.app`
+        // base URLs so WebKit never redirects to an external login wall and all
+        // 4 cards render deterministically.
         let pages: [(url: String, title: String, html: String)] = [
-            ("https://github.com/trending", "GitHub · 开源精选", Self.githubShowcaseHTML),
-            ("https://sspai.com/matrix", "少数派 · 效率指南", Self.sspaiShowcaseHTML),
-            ("https://www.zhihu.com/explore", "知乎 · 发现更大的世界", Self.zhihuShowcaseHTML),
+            ("https://code.vela.app/trending", "GitHub · 开源精选", Self.githubShowcaseHTML),
+            ("https://read.vela.app/matrix", "少数派 · 效率指南", Self.sspaiShowcaseHTML),
+            ("https://discuss.vela.app/explore", "知乎 · 深度圆桌", Self.zhihuShowcaseHTML),
             ("https://vela.app/discover", "Vela · 轻快纯净的移动浏览", Self.velaEditorialHTML)
         ]
 
         var primaryBrowserTab: BrowserTabState?
         for page in pages {
-            let tab = env.tabManager.createTab(privacyMode: .regular)
+            let tab = env.tabManager.openTab(
+                url: URL(string: "about:blank")!,
+                privacyMode: .regular
+            )
             let web = try await loadShowcaseHTML(
                 page.html,
                 baseURLString: page.url,
@@ -251,7 +255,15 @@ final class ShowcaseScreenshotTests: XCTestCase {
                 )
             }
         } else {
-            // iPad Bookmarks modal sheet preview
+            // Seed sample bookmarks so the sort control is active in the iPad sheet preview.
+            let added = [
+                env.bookmarks.addBookmark(url: "https://vela.app", title: "Vela 官网"),
+                env.bookmarks.addBookmark(url: "https://github.com", title: "GitHub"),
+                env.bookmarks.addBookmark(url: "https://sspai.com", title: "少数派")
+            ].compactMap { $0 }
+            defer {
+                for node in added { env.bookmarks.removeNode(id: node.id) }
+            }
             let sheetSize = CGSize(width: 540, height: 640)
             try await capture(
                 name: "showcase-pad-bookmarks-sheet",

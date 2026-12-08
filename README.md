@@ -21,7 +21,8 @@ Vela 用系统 WebKit 渲染网页，不带自己的网络栈，也没有账号�
 ### 手机
 
 <p align="center">
-  <img src="docs/images/iphone-home.png" height="380" alt="手机首页：开始浏览与底部工具栏">
+  <img src="docs/images/iphone-home.png" height="380" alt="手机首页：常用网站与底部工具栏">
+  <img src="docs/images/iphone-browser.png" height="380" alt="手机网页浏览与玻璃地址栏">
   <img src="docs/images/iphone-tabs.png" height="380" alt="手机标签页网格">
 </p>
 
@@ -29,7 +30,7 @@ Vela 用系统 WebKit 渲染网页，不带自己的网络栈，也没有账号�
 
 <p align="center">
   <img src="docs/images/iphone-menu.png" height="380" alt="手机菜单面板">
-  <img src="docs/images/iphone-settings.png" height="380" alt="手机设置：外观模式">
+  <img src="docs/images/iphone-settings.png" height="380" alt="手机设置：用户登录与多彩图标">
   <img src="docs/images/iphone-private.png" height="380" alt="手机无痕浏览">
 </p>
 
@@ -46,6 +47,7 @@ Vela 用系统 WebKit 渲染网页，不带自己的网络栈，也没有账号�
 
 <p align="center">
   <img src="docs/images/ipad-menu.png" height="380" alt="平板菜单面板">
+  <img src="docs/images/ipad-settings.png" height="380" alt="平板设置页面">
 </p>
 
 <p align="center"><sub>菜单 · 设置</sub></p>

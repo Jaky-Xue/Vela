@@ -158,9 +158,6 @@ struct BookmarksView: View {
         .navigationTitle(isSearching ? "搜索结果" : currentTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                MarqueeTitleText(text: isSearching ? "搜索结果" : currentTitle)
-            }
             ToolbarItem(placement: .topBarLeading) {
                 if !path.isEmpty, !isSearching {
                     Button {
@@ -172,7 +169,7 @@ struct BookmarksView: View {
                     Button("完成", action: onClose)
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
                 if listEditMode == .active {
                     Button("完成") {
                         withAnimation {
@@ -181,7 +178,7 @@ struct BookmarksView: View {
                     }
                     .fontWeight(.semibold)
                 } else {
-                    Menu("排序") {
+                    Menu {
                         if canManualReorder {
                             Button("手动拖动排序", systemImage: "line.3.horizontal") {
                                 contentsExpanded = true
@@ -203,11 +200,13 @@ struct BookmarksView: View {
                         Button("按最早添加", systemImage: "clock") {
                             applySort(.oldestFirst)
                         }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
                     }
+                    .accessibilityLabel("排序")
                     .disabled(!canSortCurrentScope)
                 }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
+
                 Menu {
                     if let folderId = currentFolderId {
                         Button("新建文件夹", systemImage: "folder.badge.plus") {
@@ -231,6 +230,7 @@ struct BookmarksView: View {
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
+                .accessibilityLabel("更多操作")
             }
         }
         .environment(\.editMode, $listEditMode)
