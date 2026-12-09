@@ -62,7 +62,7 @@ public final class WebDAVSyncService {
         bookmarks: BookmarkService,
         history: HistoryService,
         homeFavorites: HomeFavoritesService,
-        keychainService: String = WebDAVAccount.keychainService,
+        keychainService: String? = nil,
         defaults: UserDefaults = .standard
     ) {
         self.settings = settings
@@ -71,7 +71,7 @@ public final class WebDAVSyncService {
         self.bookmarks = bookmarks
         self.history = history
         self.homeFavorites = homeFavorites
-        self.keychain = KeychainStore(service: keychainService)
+        self.keychain = KeychainStore(service: keychainService ?? WebDAVAccount.keychainService)
         self.defaults = defaults
 
         self.lastSyncedAt = settings.webdavSyncSettings.lastSyncedAt
