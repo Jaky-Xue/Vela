@@ -32,7 +32,26 @@ public enum AppProxyValidationError: LocalizedError, Equatable, Sendable {
     }
 }
 
+public struct ProxyRoutingRules: Equatable, Sendable {
+    public var matchDomains: [String]
+    public var excludedDomains: [String]
+
+    public init(matchDomains: [String] = [], excludedDomains: [String] = []) {
+        self.matchDomains = matchDomains
+        self.excludedDomains = excludedDomains
+    }
+}
+
 public enum AppProxyBuilder {
+    public static func routingRules(for profile: ProxyProfile) -> ProxyRoutingRules {
+        switch profile.routingMode {
+        case .global:
+            return ProxyRoutingRules(excludedDomains: normalizeDomains(profile.bypassDomains))
+        case .onlyMatchingDomains:
+            return ProxyRoutingRules(matchDomains: normalizeDomains(profile.matchDomains))
+        }
+    }
+
     /// Splits user-entered domain rules separated by newlines, commas,
     /// semicolons, or whitespace into normalized host patterns.
     public static func parseDomainList(_ text: String) -> [String] {
@@ -117,15 +136,12 @@ public enum AppProxyBuilder {
             )
         }
 
-        switch profile.routingMode {
-        case .global:
-            let excluded = normalizeDomains(profile.bypassDomains)
-            if !excluded.isEmpty {
-                configuration.excludedDomains = excluded
-            }
-        case .onlyMatchingDomains:
-            let matched = normalizeDomains(profile.matchDomains)
-            configuration.matchDomains = matched
+        let rules = routingRules(for: profile)
+        if !rules.excludedDomains.isEmpty {
+            configuration.excludedDomains = rules.excludedDomains
+        }
+        if !rules.matchDomains.isEmpty {
+            configuration.matchDomains = rules.matchDomains
         }
 
         return configuration

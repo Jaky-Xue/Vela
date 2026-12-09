@@ -68,8 +68,10 @@ final class AppProxyTests: XCTestCase {
             routingMode: .global,
             bypassDomains: ["localhost", "127.0.0.1"]
         )
+        let httpRules = AppProxyBuilder.routingRules(for: globalHTTP)
+        XCTAssertEqual(httpRules.excludedDomains, ["localhost", "127.0.0.1"])
+        XCTAssertTrue(httpRules.matchDomains.isEmpty)
         let httpConfig = try AppProxyBuilder.makeConfiguration(for: globalHTTP, password: "secret")
-        XCTAssertEqual(httpConfig.excludedDomains, ["localhost", "127.0.0.1"])
         XCTAssertTrue(httpConfig.matchDomains.isEmpty)
 
         let httpsProfile = ProxyProfile(
@@ -79,6 +81,9 @@ final class AppProxyTests: XCTestCase {
             routingMode: .onlyMatchingDomains,
             matchDomains: ["github.com", "*.githubusercontent.com"]
         )
+        let httpsRules = AppProxyBuilder.routingRules(for: httpsProfile)
+        XCTAssertEqual(httpsRules.matchDomains, ["github.com", "*.githubusercontent.com"])
+        XCTAssertTrue(httpsRules.excludedDomains.isEmpty)
         let httpsConfig = try AppProxyBuilder.makeConfiguration(for: httpsProfile, password: "")
         XCTAssertEqual(httpsConfig.matchDomains, ["github.com", "*.githubusercontent.com"])
 
@@ -87,10 +92,12 @@ final class AppProxyTests: XCTestCase {
             host: "127.0.0.1",
             port: 1080,
             routingMode: .global,
-            bypassDomains: ["localhost"]
+            bypassDomains: ["localhost", "*.local"]
         )
+        let socksRules = AppProxyBuilder.routingRules(for: socksProfile)
+        XCTAssertEqual(socksRules.excludedDomains, ["localhost", "*.local"])
         let socksConfig = try AppProxyBuilder.makeConfiguration(for: socksProfile, password: "")
-        XCTAssertEqual(socksConfig.excludedDomains, ["localhost"])
+        XCTAssertTrue(socksConfig.matchDomains.isEmpty)
     }
 
     func testMakeConfigurationsRespectsEnabledFlag() {
