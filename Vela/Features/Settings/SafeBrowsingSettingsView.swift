@@ -35,7 +35,7 @@ struct SafeBrowsingSettingsView: View {
                         }
                     }
                 }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             } header: {

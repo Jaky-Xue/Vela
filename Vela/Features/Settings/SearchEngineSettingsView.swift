@@ -43,7 +43,7 @@ struct SearchEngineSettingsView: View {
                         }
                     }
                 }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             } header: {
@@ -56,7 +56,7 @@ struct SearchEngineSettingsView: View {
                     ForEach(BuiltInSearchEngineId.allCases) { engine in
                         let option = searchEngineOptions.first { $0.id == engine.rawValue }
                         let enabled = env.settings.preferences.searchEngine.enabledBuiltInEngineIds.contains(engine.rawValue)
-                        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
                         Button {
                             BrowserHaptics.selection()
                             env.settings.setSearchEngineEnabled(!enabled, id: engine)
@@ -96,7 +96,7 @@ struct SearchEngineSettingsView: View {
                         .accessibilityAddTraits(enabled ? .isSelected : [])
                     }
                 }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             } header: {

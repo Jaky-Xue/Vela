@@ -213,7 +213,7 @@ struct ExternalNavigationSettingsView: View {
                         }
                     }
                 }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             } header: {
@@ -342,7 +342,7 @@ struct ClearDataView: View {
                     SettingsMetricItem(title: "书签", value: "\(env.bookmarks.allBookmarks.count)"),
                     SettingsMetricItem(title: "下载记录", value: "\(env.downloads.tasks.count)")
                 ])
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             } header: {
@@ -411,7 +411,7 @@ struct ClearDataView: View {
                             .foregroundStyle(Color(uiColor: .systemGreen))
                     }
                 }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }
@@ -530,7 +530,7 @@ struct DownloadSettingsView: View {
                         }
                     }
                 }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             } header: {

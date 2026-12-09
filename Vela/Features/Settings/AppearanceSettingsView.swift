@@ -32,7 +32,7 @@ struct AppearanceSettingsView: View {
             // MARK: 外观模式
             Section {
                 AppearanceModeCardStrip()
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             } header: {
@@ -55,7 +55,7 @@ struct AppearanceSettingsView: View {
                         }
                     }
                 }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             } header: {
@@ -134,7 +134,7 @@ struct AppearanceSettingsView: View {
                         }
                     }
                 }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             } header: {
@@ -155,7 +155,7 @@ struct AppearanceSettingsView: View {
                     shapeChoiceCard(title: "圆形", tag: "circle", radius: 17)
                     shapeChoiceCard(title: "方角", tag: "square", radius: 4)
                 }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }

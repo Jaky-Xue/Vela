@@ -83,9 +83,9 @@ struct SettingsSolidButton: View {
             .padding(.horizontal, 14)
             .background(
                 backgroundColor,
-                in: RoundedRectangle(cornerRadius: compact ? 12 : 14, style: .continuous)
+                in: RoundedRectangle(cornerRadius: compact ? 14 : 16, style: .continuous)
             )
-            .contentShape(RoundedRectangle(cornerRadius: compact ? 12 : 14, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: compact ? 14 : 16, style: .continuous))
         }
         .buttonStyle(SettingsPressButtonStyle())
         .disabled(isLoading)
@@ -147,7 +147,7 @@ struct SettingsChoiceCard<Graphic: View>: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         Button {
             BrowserHaptics.selection()
             action()
@@ -244,7 +244,7 @@ struct SettingsSelectionChip: View {
     var action: () -> Void
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         Button {
             BrowserHaptics.selection()
             action()

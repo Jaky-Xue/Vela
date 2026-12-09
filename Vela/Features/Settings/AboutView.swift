@@ -69,7 +69,7 @@ struct AboutView: View {
                     Color(uiColor: .secondarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 18, style: .continuous)
                 )
-                .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 4, trailing: 0))
+                .listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: 4, trailing: 4))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }
@@ -77,7 +77,7 @@ struct AboutView: View {
             // MARK: Version Check & Update Card
             Section {
                 updateActionCard
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             } header: {
@@ -123,7 +123,7 @@ struct AboutView: View {
                         openURLInBrowser(AppUpdateService.releasesPageURL)
                     }
                 }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             } header: {
