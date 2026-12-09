@@ -1032,7 +1032,14 @@ extension BrowserWebCoordinator: BrowserWebViewConfigurationProviding {
     }
 
     private func syncProxyToPrivateDataStore() {
-        sharedPrivateDataStore?.proxyConfigurations = AppProxyRuntime.shared.webConfigurations
+        let configs = AppProxyRuntime.shared.webConfigurations
+        WKWebsiteDataStore.default().proxyConfigurations = configs
+        sharedPrivateDataStore?.proxyConfigurations = configs
+        if let tabManager {
+            for webView in tabManager.allWebViews() {
+                webView.configuration.websiteDataStore.proxyConfigurations = configs
+            }
+        }
     }
 
     /// Removes the current private store from service and returns it.

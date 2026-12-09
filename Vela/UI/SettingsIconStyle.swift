@@ -31,6 +31,16 @@ struct VibrantIconBadge: View {
                     )
                 )
 
+            shape
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [.white.opacity(0.28), .clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.5
+                )
+
             Image(systemName: symbolName)
                 .symbolVariant(filled ? .fill : .none)
                 .symbolRenderingMode(.monochrome)

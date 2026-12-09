@@ -113,7 +113,11 @@
 	<dict>
 		<key>NSAllowsArbitraryLoadsInWebContent</key>
 		<true/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
 	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Vela 需要访问本地网络以连接你在本机或局域网中配置的代理服务器。</string>
 
 	<!-- External application navigation. Without these entries canOpenURL
 	     always returns false and the prompt never appears. -->

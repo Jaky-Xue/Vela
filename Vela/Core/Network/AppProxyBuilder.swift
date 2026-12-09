@@ -177,7 +177,8 @@ public enum AppProxyBuilder {
 
     public static func makeConfiguration(
         for profile: ProxyProfile,
-        password: String
+        password: String,
+        forProbe: Bool = false
     ) throws -> ProxyConfiguration {
         try validate(profile, password: password)
         guard (1...65_535).contains(profile.port),
@@ -197,6 +198,10 @@ public enum AppProxyBuilder {
             configuration = ProxyConfiguration(socksv5Proxy: endpoint)
         }
 
+        // Explicit user proxies must not silently fail open to direct traffic
+        // when the proxy is unreachable or during connectivity probes.
+        configuration.allowFailover = false
+
         if profile.requiresAuth {
             configuration.applyCredential(
                 username: profile.username.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -204,12 +209,14 @@ public enum AppProxyBuilder {
             )
         }
 
-        let rules = routingRules(for: profile)
-        if !rules.excludedDomains.isEmpty {
-            configuration.excludedDomains = rules.excludedDomains
-        }
-        if !rules.matchDomains.isEmpty {
-            configuration.matchDomains = rules.matchDomains
+        if !forProbe {
+            let rules = routingRules(for: profile)
+            if !rules.excludedDomains.isEmpty {
+                configuration.excludedDomains = rules.excludedDomains
+            }
+            if !rules.matchDomains.isEmpty {
+                configuration.matchDomains = rules.matchDomains
+            }
         }
 
         return configuration
@@ -247,8 +254,17 @@ public final class AppProxyRuntime: @unchecked Sendable {
     private var _webConfigurations: [ProxyConfiguration] = []
     private var _appServiceConfigurations: [ProxyConfiguration] = []
     private var _dohConfiguration: ProxyConfiguration?
+    private var _activeCredential: (username: String, password: String)?
 
     public init() {}
+
+    /// Active proxy credentials for `URLAuthenticationChallenge` fallback when
+    /// WebKit or URLSession issues an `NSURLAuthenticationMethodHTTPProxy` challenge.
+    public var activeCredential: (username: String, password: String)? {
+        lock.lock()
+        defer { lock.unlock() }
+        return _activeCredential
+    }
 
     /// Effective proxy configurations for WebKit data stores: user proxy first,
     /// followed by the local DoH resolver proxy for any non-proxied/bypassed hosts.
@@ -291,11 +307,13 @@ public final class AppProxyRuntime: @unchecked Sendable {
 
     public func update(
         webConfigurations: [ProxyConfiguration],
-        appServiceConfigurations: [ProxyConfiguration]
+        appServiceConfigurations: [ProxyConfiguration],
+        credential: (username: String, password: String)? = nil
     ) {
         lock.lock()
         _webConfigurations = webConfigurations
         _appServiceConfigurations = appServiceConfigurations
+        _activeCredential = credential
         lock.unlock()
     }
 

@@ -48,20 +48,6 @@ struct SettingsView: View {
                 }
             }
 
-            if !isSearching {
-                Section {
-                    quickControlsStrip
-                        .listRowInsets(EdgeInsets(top: 2, leading: 2, bottom: 2, trailing: 2))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                } header: {
-                    Text("快捷控制")
-                        .font(.footnote.weight(.medium))
-                        .textCase(nil)
-                        .foregroundStyle(Color(uiColor: .secondaryLabel))
-                }
-            }
-
             ForEach(visibleSections) { section in
                 Section {
                     ForEach(section.rows) { row in
@@ -107,10 +93,11 @@ struct SettingsView: View {
         // including the Appearance screen pushed from it — re-resolves its
         // colours without a per-sheet preference pin.
         .navigationTitle("设置")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("完成") { dismiss() }
+                    .fontWeight(.semibold)
             }
         }
     }
@@ -194,65 +181,6 @@ struct SettingsView: View {
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: - Quick controls
-
-    private var isDarkAppearanceActive: Bool {
-        switch env.settings.appearanceMode {
-        case .dark: return true
-        case .light: return false
-        case .system: return colorScheme == .dark
-        }
-    }
-
-    private var quickControlsStrip: some View {
-        let isPrivate = env.settings.preferences.privateBrowsingMode ?? false
-        let isAdBlockOn = env.settings.contentBlocker.enabled
-        let isDnsOn = env.secureDns.isEnabled
-        return HStack(spacing: 8) {
-            SettingsQuickSwitchPill(
-                title: isDarkAppearanceActive ? "深色" : "浅色",
-                symbol: isDarkAppearanceActive ? "moon.fill" : "sun.max.fill",
-                isOn: isDarkAppearanceActive,
-                activeColor: Color(velaHex: 0x4F46E5)
-            ) {
-                env.settings.setAppearanceMode(isDarkAppearanceActive ? .light : .dark)
-            }
-            .contextMenu {
-                Button("跟随系统", systemImage: "circle.lefthalf.filled") {
-                    env.settings.setAppearanceMode(.system)
-                }
-            }
-
-            SettingsQuickSwitchPill(
-                title: "广告拦截",
-                symbol: "shield.lefthalf.filled",
-                isOn: isAdBlockOn,
-                activeColor: Color(uiColor: .systemGreen)
-            ) {
-                env.settings.updateContentBlocker { $0.enabled.toggle() }
-                env.applyContentBlockerSettings()
-            }
-
-            SettingsQuickSwitchPill(
-                title: "安全 DNS",
-                symbol: "bolt.shield.fill",
-                isOn: isDnsOn,
-                activeColor: Color(velaHex: 0x0284C7)
-            ) {
-                env.secureDns.toggleQuickMode()
-            }
-
-            SettingsQuickSwitchPill(
-                title: "无痕模式",
-                symbol: "eyeglasses",
-                isOn: isPrivate,
-                activeColor: Color(velaHex: 0x7C3AED)
-            ) {
-                Task { await env.requestPrivateBrowsingToggle() }
-            }
-        }
-    }
-
     // MARK: - The map
 
     /// Every row, in the order the root shows them. The details are the values
@@ -274,7 +202,7 @@ struct SettingsView: View {
         let syncOn = env.webdavSync.syncSettings.enabled
 
         return [
-            SettingsSectionSpec(title: "浏览器", rows: [
+            SettingsSectionSpec(title: "常规与外观", rows: [
                 SettingsRowSpec(
                     destination: .general,
                     detail: env.settings.interfaceLayout == .automatic ? "" : env.settings.interfaceLayout.displayName
@@ -286,7 +214,7 @@ struct SettingsView: View {
                     detail: "\(env.settings.menuLayout.visibleTiles.count) 项"
                 )
             ]),
-            SettingsSectionSpec(title: "网页与内容", rows: [
+            SettingsSectionSpec(title: "浏览与内容", rows: [
                 SettingsRowSpec(destination: .searchEngine, detail: env.settings.preferences.searchEngine.activeEngine.name),
                 SettingsRowSpec(destination: .userAgent, detail: userAgentSummary),
                 SettingsRowSpec(
@@ -300,27 +228,18 @@ struct SettingsView: View {
                 ),
                 SettingsRowSpec(
                     destination: .userScripts,
-                    detail: scriptDetail,
-                    statusColor: scriptsOn ? Color(uiColor: .systemGreen) : nil
+                    detail: scriptDetail
                 )
             ]),
             SettingsSectionSpec(title: "隐私与安全", rows: [
                 SettingsRowSpec(
                     destination: .privateBrowsing,
                     detail: privateOn ? "已开启" : "",
-                    statusColor: privateOn ? Color(velaHex: 0x7C3AED) : nil
+                    statusColor: privateOn ? Color(velaHex: 0x6E56CF) : nil
                 ),
                 SettingsRowSpec(
                     destination: .safeBrowsing,
-                    detail: trackingLevel.displayName,
-                    statusColor: trackingLevel == .off ? nil : Color(uiColor: .systemGreen)
-                ),
-                SettingsRowSpec(
-                    destination: .secureDns,
-                    detail: env.secureDns.statusDetail,
-                    statusColor: env.secureDns.isEnabled
-                        ? (env.secureDns.lastError == nil ? Color(uiColor: .systemGreen) : Color(uiColor: .systemOrange))
-                        : nil
+                    detail: trackingLevel.displayName
                 ),
                 SettingsRowSpec(
                     destination: .sitePermissions,
@@ -332,12 +251,20 @@ struct SettingsView: View {
                 ),
                 SettingsRowSpec(
                     destination: .webrtc,
-                    detail: webrtcOn ? env.settings.webRTCProtectionSelection.displayName : "已关闭",
-                    statusColor: webrtcOn ? Color(uiColor: .systemTeal) : nil
+                    detail: webrtcOn ? env.settings.webRTCProtectionSelection.displayName : "已关闭"
+                )
+            ]),
+            SettingsSectionSpec(title: "网络", rows: [
+                SettingsRowSpec(
+                    destination: .secureDns,
+                    detail: env.secureDns.statusDetail,
+                    statusColor: env.secureDns.isEnabled
+                        ? (env.secureDns.lastError == nil ? Color(uiColor: .systemGreen) : Color(uiColor: .systemOrange))
+                        : nil
                 ),
                 SettingsRowSpec(
                     destination: .proxy,
-                    detail: env.proxy.statusDetail,
+                    detail: env.proxy.statusDetail.isEmpty ? "已关闭" : env.proxy.statusDetail,
                     statusColor: proxyOn ? Color(uiColor: .systemGreen) : nil
                 )
             ]),
@@ -347,8 +274,7 @@ struct SettingsView: View {
                     ? "\(env.downloads.activeCount) 项下载" : ""),
                 SettingsRowSpec(
                     destination: .dataTransfer,
-                    detail: syncOn ? "自动同步" : "",
-                    statusColor: syncOn ? Color(uiColor: .systemGreen) : nil
+                    detail: syncOn ? "自动同步" : ""
                 ),
                 SettingsRowSpec(destination: .clearData)
             ]),

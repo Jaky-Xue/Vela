@@ -95,17 +95,44 @@ public struct ProxyProfile: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var cleanedHost: String {
-        var value = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        Self.extractHostAndPort(from: host).host
+    }
+
+    /// Extracts a normalized host and optional port from user input such as
+    /// `"http://192.168.1.5:7890/path"`, `"[::1]:1080"`, or `"proxy.example.com"`.
+    public static func extractHostAndPort(from raw: String) -> (host: String, port: Int?) {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if let range = value.range(of: "://") {
             value = String(value[range.upperBound...])
         }
         if let slash = value.firstIndex(of: "/") {
             value = String(value[..<slash])
         }
-        if value.hasPrefix("["), value.hasSuffix("]"), value.count > 2 {
-            value = String(value.dropFirst().dropLast())
+        if let at = value.lastIndex(of: "@") {
+            value = String(value[value.index(after: at)...])
         }
-        return value
+        if value.hasPrefix("["), let closeBracket = value.firstIndex(of: "]") {
+            let ipv6 = String(value[value.index(after: value.startIndex)..<closeBracket])
+            let remainder = value[value.index(after: closeBracket)...]
+            if remainder.hasPrefix(":"),
+               let parsedPort = Int(remainder.dropFirst()),
+               (1...65_535).contains(parsedPort) {
+                return (ipv6, parsedPort)
+            }
+            return (ipv6, nil)
+        }
+        // Single colon indicates host:port (multiple colons indicate raw IPv6).
+        let colonIndices = value.indices.filter { value[$0] == ":" }
+        if colonIndices.count == 1, let colon = colonIndices.first {
+            let hostPart = String(value[..<colon])
+            let portPart = String(value[value.index(after: colon)...])
+            if !hostPart.isEmpty,
+               let parsedPort = Int(portPart),
+               (1...65_535).contains(parsedPort) {
+                return (hostPart, parsedPort)
+            }
+        }
+        return (value, nil)
     }
 
     public var displayName: String {

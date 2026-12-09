@@ -121,39 +121,47 @@ struct ProxySettingsView: View {
                     }
                 }
 
-                SettingsSolidButton(
-                    title: "添加代理配置",
-                    symbol: "plus",
-                    tone: .tinted,
-                    compact: true
-                ) {
+                Button {
                     showingNewProfile = true
+                } label: {
+                    Label("添加代理配置", systemImage: "plus.circle.fill")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(palette.accent)
                 }
-                .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
             } header: {
                 Text("代理配置")
             }
 
             if let active = proxySettings.activeProfile {
                 Section {
-                    SettingsSolidButton(
-                        title: isTestingActive ? "正在测试连通性…" : "测试当前配置连通性",
-                        symbol: "bolt.horizontal.circle",
-                        tone: .accent,
-                        isLoading: isTestingActive,
-                        compact: true
-                    ) {
+                    Button {
                         testActiveProfile(active)
+                    } label: {
+                        HStack(spacing: 10) {
+                            if isTestingActive {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Image(systemName: "bolt.horizontal.circle.fill")
+                                    .foregroundStyle(palette.accent)
+                            }
+                            Text(isTestingActive ? "正在测试连通性…" : "测试当前配置连通性")
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(isTestingActive ? palette.secondaryText : palette.accent)
+                            Spacer()
+                        }
                     }
-                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                    .disabled(isTestingActive)
 
                     if let testFeedback {
-                        HStack(spacing: 8) {
+                        HStack(alignment: .top, spacing: 8) {
                             Image(systemName: testFeedback.isSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                                 .foregroundStyle(testFeedback.isSuccess ? Color(uiColor: .systemGreen) : Color(uiColor: .systemRed))
+                                .padding(.top, 1)
                             Text(testFeedback.summaryText)
                                 .font(.footnote)
                                 .foregroundStyle(testFeedback.isSuccess ? palette.primaryText : Color(uiColor: .systemRed))
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 } header: {
@@ -270,13 +278,15 @@ private struct ProxyProfileEditorView: View {
     }
 
     private func buildCandidate() -> ProxyProfile {
+        let extracted = ProxyProfile.extractHostAndPort(from: host)
         let cleanedPort = AppProxyBuilder.sanitizePortInput(portText)
+        let resolvedPort = Int(cleanedPort) ?? extracted.port ?? 0
         return ProxyProfile(
             id: initialProfile.id,
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
             protocolType: protocolType,
-            host: host,
-            port: Int(cleanedPort) ?? 0,
+            host: extracted.host,
+            port: resolvedPort,
             requiresAuth: requiresAuth,
             username: username,
             routingMode: routingMode,
@@ -401,7 +411,15 @@ private struct ProxyProfileEditorView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .submitLabel(.next)
-                        .onSubmit { focusedField = .port }
+                        .onSubmit {
+                            splitHostPortIfNeeded()
+                            focusedField = .port
+                        }
+                        .onChange(of: focusedField) { oldValue, _ in
+                            if oldValue == .host {
+                                splitHostPortIfNeeded()
+                            }
+                        }
                 }
                 .id(Field.host)
 
@@ -626,6 +644,14 @@ private struct ProxyProfileEditorView: View {
             if !isLast {
                 Divider().padding(.leading, 14)
             }
+        }
+    }
+
+    private func splitHostPortIfNeeded() {
+        let extracted = ProxyProfile.extractHostAndPort(from: host)
+        if let extractedPort = extracted.port {
+            host = extracted.host
+            portText = String(extractedPort)
         }
     }
 

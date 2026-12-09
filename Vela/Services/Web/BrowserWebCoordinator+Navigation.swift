@@ -853,6 +853,22 @@ extension BrowserWebCoordinator: WKNavigationDelegate {
         didReceive challenge: URLAuthenticationChallenge,
         completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
+        if challenge.protectionSpace.isProxy
+            || challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodHTTPProxy {
+            if challenge.previousFailureCount == 0,
+               let cred = AppProxyRuntime.shared.activeCredential {
+                let credential = URLCredential(
+                    user: cred.username,
+                    password: cred.password,
+                    persistence: .forSession
+                )
+                completionHandler(.useCredential, credential)
+            } else {
+                completionHandler(.performDefaultHandling, nil)
+            }
+            return
+        }
+
         guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
               let trust = challenge.protectionSpace.serverTrust else {
             completionHandler(.performDefaultHandling, nil)

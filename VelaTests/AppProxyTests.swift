@@ -183,4 +183,63 @@ final class AppProxyTests: XCTestCase {
         XCTAssertNil(AppProxyBuilder.parseProxyURI("not a proxy uri"))
         XCTAssertNil(AppProxyBuilder.parseProxyURI("ftp://127.0.0.1:21"))
     }
+
+    func testCleanedHostExtractsEmbeddedPortWithoutBreakingIPv6() {
+        let lanHostPort = ProxyProfile.extractHostAndPort(from: "http://192.168.1.25:7890/test")
+        XCTAssertEqual(lanHostPort.host, "192.168.1.25")
+        XCTAssertEqual(lanHostPort.port, 7890)
+
+        let bracketedIPv6 = ProxyProfile.extractHostAndPort(from: "[::1]:1080")
+        XCTAssertEqual(bracketedIPv6.host, "::1")
+        XCTAssertEqual(bracketedIPv6.port, 1080)
+
+        let rawIPv6 = ProxyProfile.extractHostAndPort(from: "fe80::1")
+        XCTAssertEqual(rawIPv6.host, "fe80::1")
+        XCTAssertNil(rawIPv6.port)
+    }
+
+    func testProbeConfigurationStripsDomainRoutingRulesAndDisablesFailover() throws {
+        let scopedProfile = ProxyProfile(
+            protocolType: .http,
+            host: "192.168.1.10",
+            port: 7890,
+            routingMode: .onlyMatchingDomains,
+            matchDomains: ["github.com"]
+        )
+        let normalConfig = try AppProxyBuilder.makeConfiguration(for: scopedProfile, password: "", forProbe: false)
+        XCTAssertEqual(normalConfig.matchDomains, ["github.com"])
+        XCTAssertFalse(normalConfig.allowFailover)
+
+        let probeConfig = try AppProxyBuilder.makeConfiguration(for: scopedProfile, password: "", forProbe: true)
+        XCTAssertTrue(probeConfig.matchDomains.isEmpty)
+        XCTAssertTrue(probeConfig.excludedDomains.isEmpty)
+        XCTAssertFalse(probeConfig.allowFailover)
+    }
+
+    func testLocalNetworkHostDetectionIdentifiesPrivateRanges() {
+        XCTAssertTrue(AppProxyService.isLocalNetworkHost("192.168.1.100"))
+        XCTAssertTrue(AppProxyService.isLocalNetworkHost("10.0.0.2"))
+        XCTAssertTrue(AppProxyService.isLocalNetworkHost("172.16.0.5"))
+        XCTAssertTrue(AppProxyService.isLocalNetworkHost("macbook.local"))
+        XCTAssertFalse(AppProxyService.isLocalNetworkHost("127.0.0.1"))
+        XCTAssertFalse(AppProxyService.isLocalNetworkHost("172.32.0.1"))
+        XCTAssertFalse(AppProxyService.isLocalNetworkHost("proxy.example.com"))
+    }
+
+    func testAppProxyRuntimeTracksActiveCredential() throws {
+        let runtime = AppProxyRuntime()
+        let profile = ProxyProfile(protocolType: .http, host: "127.0.0.1", port: 7890, requiresAuth: true, username: "alice")
+        let config = try AppProxyBuilder.makeConfiguration(for: profile, password: "secret")
+
+        runtime.update(
+            webConfigurations: [config],
+            appServiceConfigurations: [config],
+            credential: ("alice", "secret")
+        )
+        XCTAssertEqual(runtime.activeCredential?.username, "alice")
+        XCTAssertEqual(runtime.activeCredential?.password, "secret")
+
+        runtime.update(webConfigurations: [], appServiceConfigurations: [], credential: nil)
+        XCTAssertNil(runtime.activeCredential)
+    }
 }

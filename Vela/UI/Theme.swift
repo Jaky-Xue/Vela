@@ -601,60 +601,72 @@ extension EnvironmentValues {
     }
 }
 
-// Vibrant, high-contrast gradient colors give settings icons clear visual
-// separation against pure white glyphs across all app themes.
+// Calibrated Apple-inspired icon badge tones grouped harmoniously by section
+// so the Settings list reads as one cohesive product rather than a rainbow wall.
 extension SettingsDestination {
     var iconTopHex: UInt32 {
         switch self {
-        case .login: return 0x2F7BF6
-        case .general: return 0x636B78
-        case .appearance: return 0xC026D3
-        case .toolbar: return 0x0284C7
-        case .menuPanel: return 0x6366F1
-        case .downloads: return 0x0276D8
-        case .searchEngine: return 0x2563EB
-        case .userAgent: return 0xEA580C
-        case .userScripts: return 0x16A34A
-        case .contentBlocker: return 0x059669
-        case .elementHide: return 0xE11D48
-        case .passwords: return 0xD97706
-        case .privateBrowsing: return 0x7C3AED
-        case .safeBrowsing: return 0x0D9488
-        case .secureDns: return 0x0369A1
-        case .sitePermissions: return 0x1D4ED8
-        case .externalNavigation: return 0xDC2626
-        case .webrtc: return 0x0891B2
-        case .proxy: return 0x4F46E5
-        case .clearData: return 0xE02424
-        case .dataTransfer: return 0x108A54
-        case .about: return 0x3B5BDB
+        case .login: return 0x3B82F6
+        // 常规与外观
+        case .general: return 0x8E8E93
+        case .appearance: return 0x5856D6
+        case .toolbar: return 0x32ADE6
+        case .menuPanel: return 0x007AFF
+        // 浏览与内容
+        case .searchEngine: return 0x007AFF
+        case .userAgent: return 0xFF9500
+        case .contentBlocker: return 0x34C759
+        case .elementHide: return 0xFF3B30
+        case .userScripts: return 0x30B0C7
+        // 隐私与安全
+        case .privateBrowsing: return 0x6E56CF
+        case .safeBrowsing: return 0x34C759
+        case .sitePermissions: return 0x007AFF
+        case .externalNavigation: return 0xFF9500
+        case .webrtc: return 0x30B0C7
+        // 网络
+        case .secureDns: return 0x0A84FF
+        case .proxy: return 0x5856D6
+        // 密码与数据
+        case .passwords: return 0x8E8E93
+        case .downloads: return 0x007AFF
+        case .dataTransfer: return 0x34C759
+        case .clearData: return 0xFF3B30
+        // 关于
+        case .about: return 0x636366
         }
     }
 
     var iconBottomHex: UInt32 {
         switch self {
-        case .login: return 0x1A52CC
-        case .general: return 0x434A54
-        case .appearance: return 0x86198F
-        case .toolbar: return 0x0369A1
-        case .menuPanel: return 0x4338CA
-        case .downloads: return 0x0052A3
-        case .searchEngine: return 0x1D4ED8
-        case .userAgent: return 0xC2410C
-        case .userScripts: return 0x15803D
-        case .contentBlocker: return 0x047857
-        case .elementHide: return 0xBE123C
-        case .passwords: return 0xB45309
-        case .privateBrowsing: return 0x5B21B6
-        case .safeBrowsing: return 0x0F766E
-        case .secureDns: return 0x0C4A6E
-        case .sitePermissions: return 0x1E3A8A
-        case .externalNavigation: return 0xB91C1C
-        case .webrtc: return 0x0E7490
-        case .proxy: return 0x3730A3
-        case .clearData: return 0xB01818
-        case .dataTransfer: return 0x0B6B40
-        case .about: return 0x2B44B0
+        case .login: return 0x2563EB
+        // 常规与外观
+        case .general: return 0x6C6C70
+        case .appearance: return 0x4543B5
+        case .toolbar: return 0x1B8EC7
+        case .menuPanel: return 0x0060D1
+        // 浏览与内容
+        case .searchEngine: return 0x0060D1
+        case .userAgent: return 0xD97B00
+        case .contentBlocker: return 0x24A345
+        case .elementHide: return 0xD62820
+        case .userScripts: return 0x2192A8
+        // 隐私与安全
+        case .privateBrowsing: return 0x5740B2
+        case .safeBrowsing: return 0x24A345
+        case .sitePermissions: return 0x0060D1
+        case .externalNavigation: return 0xD97B00
+        case .webrtc: return 0x2192A8
+        // 网络
+        case .secureDns: return 0x0064CC
+        case .proxy: return 0x4543B5
+        // 密码与数据
+        case .passwords: return 0x6C6C70
+        case .downloads: return 0x0060D1
+        case .dataTransfer: return 0x24A345
+        case .clearData: return 0xD62820
+        // 关于
+        case .about: return 0x48484A
         }
     }
 }
