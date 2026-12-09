@@ -173,8 +173,8 @@ public final class BrowserWebCoordinator: NSObject {
         downloads: DownloadService,
         userScripts: UserScriptRepository,
         permissionAudit: PermissionAuditService,
-        systemPermissions: SystemPermissionService = SystemPermissionService(),
-        externalNavigationAudit: ExternalNavigationAuditService = ExternalNavigationAuditService(),
+        systemPermissions: SystemPermissionService? = nil,
+        externalNavigationAudit: ExternalNavigationAuditService? = nil,
         navigationLog: NavigationLog
     ) {
         self.overlays = overlays
@@ -184,8 +184,8 @@ public final class BrowserWebCoordinator: NSObject {
         self.downloads = downloads
         self.userScripts = userScripts
         self.permissionAudit = permissionAudit
-        self.systemPermissions = systemPermissions
-        self.externalNavigationAudit = externalNavigationAudit
+        self.systemPermissions = systemPermissions ?? SystemPermissionService()
+        self.externalNavigationAudit = externalNavigationAudit ?? ExternalNavigationAuditService()
         self.navigationLog = navigationLog
         super.init()
         observeScriptPolicy()
