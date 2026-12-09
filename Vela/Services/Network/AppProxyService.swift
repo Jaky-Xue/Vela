@@ -325,7 +325,7 @@ public final class AppProxyService {
         }
     }
 
-    private static func describeFatalTCPWaitError(
+    private nonisolated static func describeFatalTCPWaitError(
         _ error: NWError,
         host: String,
         port: Int,
@@ -351,7 +351,7 @@ public final class AppProxyService {
         }
     }
 
-    private static func describeTCPError(
+    private nonisolated static func describeTCPError(
         _ error: NWError,
         host: String,
         port: Int,
@@ -363,7 +363,7 @@ public final class AppProxyService {
         return "无法连接到代理服务器 \(host):\(port)（\(error.localizedDescription)）。"
     }
 
-    public static func isLocalNetworkHost(_ host: String) -> Bool {
+    public nonisolated static func isLocalNetworkHost(_ host: String) -> Bool {
         let lower = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if lower.hasSuffix(".local") || lower.hasSuffix(".lan") || lower.hasSuffix(".home.arpa") {
             return true
@@ -490,8 +490,7 @@ private final class ProxyProbeSessionDelegate: NSObject, URLSessionDelegate, URL
         challenge: URLAuthenticationChallenge,
         completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
-        if challenge.protectionSpace.isProxy
-            || challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodHTTPProxy {
+        if challenge.protectionSpace.isProxy() {
             if challenge.previousFailureCount == 0,
                let username,
                let password,
