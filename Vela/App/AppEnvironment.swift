@@ -127,6 +127,7 @@ public final class AppEnvironment {
     public var passwords: PasswordVaultService { services.passwords }
     public var offlinePages: OfflinePageService { services.offlinePages }
     public var proxy: AppProxyService { services.proxy }
+    public var webdavSync: WebDAVSyncService { services.webdavSync }
     public var commands: BrowserCommandCenter { services.commands }
     public var startupError: String? { services.startupError }
 

@@ -31,7 +31,7 @@ public enum BrowserSchema {
 
     /// The first revision above the derived baseline. Introduces the iOS-native
     /// tables.
-    public static let velaSchemaVersion = 14
+    public static let velaSchemaVersion = 15
 
     public static let stateTable = "browser_schema_state"
     public static let bookmarksTable = "bookmarks"
@@ -40,6 +40,7 @@ public enum BrowserSchema {
     public static let bookmarkOrdersTable = "bookmark_orders"
     public static let historyUrlsTable = "history_urls"
     public static let historyVisitsTable = "history_visits"
+    public static let historySyncTombstonesTable = "history_sync_tombstones"
     public static let searchQueryHistoryTable = "search_query_history"
     public static let offlinePagesTable = "offline_pages"
     public static let tabSessionsTable = "tab_sessions"
@@ -192,6 +193,20 @@ public enum BrowserSchema {
         """
         CREATE INDEX IF NOT EXISTS idx_history_visits_sync_account
         ON \(historyVisitsTable)(sync_account_uid, sync_origin)
+        """,
+
+        // Deletion tombstones for cross-device history sync: records when a
+        // URL hash was deleted so another device's older visit cannot revive it.
+        """
+        CREATE TABLE IF NOT EXISTS \(historySyncTombstonesTable) (
+          url_hash TEXT PRIMARY KEY,
+          deleted_at INTEGER NOT NULL,
+          device_id TEXT NOT NULL DEFAULT ''
+        )
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_history_sync_tombstones_deleted_at
+        ON \(historySyncTombstonesTable)(deleted_at)
         """,
 
         // MARK: Search

@@ -109,6 +109,7 @@ public final class HistoryService {
                 fromVisitId: previousVisitId,
                 visitId: visitId
             )
+            NotificationCenter.default.post(name: .velaSyncLocalDataChanged, object: nil)
         }
         // The published lists are deliberately not refreshed here. This runs
         // on every page load, and re-querying the day groups each time would
@@ -147,17 +148,20 @@ public final class HistoryService {
     public func remove(_ entry: HistoryUrl, scope: HistoryRemovalScope = .singleUrl) {
         try? repository.remove(scope: scope, url: entry, profileId: browserMainProfileId)
         reload()
+        NotificationCenter.default.post(name: .velaSyncLocalDataChanged, object: nil)
     }
 
     public func removeHost(_ entry: HistoryUrl) {
         try? repository.remove(scope: .host, url: entry, profileId: browserMainProfileId)
         reload()
+        NotificationCenter.default.post(name: .velaSyncLocalDataChanged, object: nil)
     }
 
     public func remove(dayGroup: HistoryDayGroup) {
         guard let first = dayGroup.entries.first else { return }
         try? repository.remove(scope: .day, url: first, profileId: browserMainProfileId)
         reload()
+        NotificationCenter.default.post(name: .velaSyncLocalDataChanged, object: nil)
     }
 
     public func removeAll() {

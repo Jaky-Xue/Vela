@@ -34,12 +34,16 @@ public final class HomeFavoritesService {
 
     private let defaults: UserDefaults
     private let documentKey: String
+    private let tombstonesKey: String
+    private let isPrivate: Bool
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
     public init(defaults: UserDefaults = .standard, isPrivate: Bool = false) {
         self.defaults = defaults
+        self.isPrivate = isPrivate
         self.documentKey = isPrivate ? Key.document + ".private" : Key.document
+        self.tombstonesKey = self.documentKey + ".tombstones"
         reload()
     }
 
@@ -195,7 +199,83 @@ public final class HomeFavoritesService {
     public func remove(id: String) {
         guard favorites.contains(where: { $0.id == id }) else { return }
         favorites.removeAll { $0.id == id }
+        if !isPrivate {
+            var tombstones = loadTombstones()
+            tombstones[id] = Date().milliseconds
+            saveTombstones(tombstones)
+        }
         persist()
+    }
+
+    // MARK: - Two-way sync
+
+    public func exportSyncRecords() -> [SyncHomeFavoriteRecord] {
+        var records: [SyncHomeFavoriteRecord] = favorites.enumerated().map { index, item in
+            SyncHomeFavoriteRecord(
+                id: item.id,
+                title: item.title,
+                url: item.url,
+                showsTitle: item.showsTitle,
+                position: index,
+                createdAtMs: item.createdAt.milliseconds,
+                updatedAtMs: item.updatedAt.milliseconds,
+                deletedAtMs: nil
+            )
+        }
+        let liveIds = Set(favorites.map(\.id))
+        for (id, deletedAtMs) in loadTombstones() where !liveIds.contains(id) {
+            records.append(
+                SyncHomeFavoriteRecord(
+                    id: id,
+                    title: "",
+                    url: "",
+                    showsTitle: nil,
+                    position: 0,
+                    createdAtMs: deletedAtMs,
+                    updatedAtMs: deletedAtMs,
+                    deletedAtMs: deletedAtMs
+                )
+            )
+        }
+        return records
+    }
+
+    public func applySyncRecords(_ records: [SyncHomeFavoriteRecord]) {
+        let live = records
+            .filter { !$0.isDeleted && !$0.url.isEmpty }
+            .sorted { $0.position < $1.position }
+            .map { item in
+                HomeFavorite(
+                    id: item.id,
+                    title: item.title,
+                    url: item.url,
+                    showsTitle: item.showsTitle,
+                    createdAt: Date(milliseconds: item.createdAtMs),
+                    updatedAt: Date(milliseconds: item.updatedAtMs)
+                )
+            }
+        var tombstones: [String: Int64] = [:]
+        for item in records {
+            if let deletedAt = item.deletedAtMs {
+                tombstones[item.id] = deletedAt
+            }
+        }
+        favorites = live
+        saveTombstones(tombstones)
+        persist(notifySync: false)
+    }
+
+    private func loadTombstones() -> [String: Int64] {
+        guard let data = defaults.data(forKey: tombstonesKey),
+              let decoded = try? decoder.decode([String: Int64].self, from: data) else {
+            return [:]
+        }
+        return decoded
+    }
+
+    private func saveTombstones(_ tombstones: [String: Int64]) {
+        guard let data = try? encoder.encode(tombstones) else { return }
+        defaults.set(data, forKey: tombstonesKey)
     }
 
     /// One address rule for the home, its editor and the bookmark sheet's
@@ -230,8 +310,11 @@ public final class HomeFavoritesService {
         return HistoryUrlNormalizer.normalize(text) ?? text
     }
 
-    private func persist() {
+    private func persist(notifySync: Bool = true) {
         guard let data = try? encoder.encode(favorites) else { return }
         defaults.set(data, forKey: documentKey)
+        if notifySync && !isPrivate {
+            NotificationCenter.default.post(name: .velaSyncLocalDataChanged, object: nil)
+        }
     }
 }

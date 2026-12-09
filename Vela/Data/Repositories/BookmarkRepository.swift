@@ -449,6 +449,135 @@ public final class BookmarkRepository: @unchecked Sendable {
         }
         return items
     }
+
+    // MARK: - Two-way sync
+
+    /// Exports all non-root bookmark nodes (including tombstones) with parent
+    /// pointers canonicalized to `"root:<role>"` tokens.
+    public func exportSyncRecords() throws -> [SyncBookmarkRecord] {
+        let roots = try ensureRoots()
+        let rootTokenByNodeId = Dictionary(uniqueKeysWithValues: roots.map { ($0.nodeId, SyncBookmarkRootToken.token(for: $0.role)) })
+        let rootNodeIds = Set(roots.map(\.nodeId))
+
+        let nodes = try loadAllNodesIncludingDeleted()
+        let orders = try loadOrders()
+        let orderByChild = Dictionary(uniqueKeysWithValues: orders.map { ($0.childId, $0) })
+
+        var records: [SyncBookmarkRecord] = []
+        for node in nodes where !rootNodeIds.contains(node.id) {
+            let order = orderByChild[node.id]
+            let canonicalParent: String?
+            if let parentId = order?.parentId {
+                canonicalParent = rootTokenByNodeId[parentId] ?? parentId
+            } else {
+                canonicalParent = nil
+            }
+            records.append(
+                SyncBookmarkRecord(
+                    id: node.id,
+                    scope: node.scope,
+                    type: node.type,
+                    title: node.title,
+                    url: node.url,
+                    createdAtMs: node.createdAt.milliseconds,
+                    updatedAtMs: node.updatedAt.milliseconds,
+                    lastModifiedAtMs: node.lastModifiedAt.milliseconds,
+                    lastModifiedBy: node.lastModifiedBy,
+                    deviceId: node.deviceId,
+                    originId: node.originId,
+                    deletedAtMs: node.deletedAt?.milliseconds,
+                    parentCanonicalId: canonicalParent,
+                    position: order?.position ?? 0,
+                    orderUpdatedAtMs: order?.updatedAt.milliseconds ?? node.lastModifiedAt.milliseconds,
+                    isLocalUnsynced: node.syncState == .localOnly
+                )
+            )
+        }
+        return records
+    }
+
+    /// Applies a merged sync record set atomically, mapping canonical root
+    /// tokens back to this device's local root `node_id`s.
+    public func applySyncRecords(_ records: [SyncBookmarkRecord]) throws {
+        let roots = try ensureRoots()
+        let rootNodeIdByRole = Dictionary(uniqueKeysWithValues: roots.map { ($0.role, $0.nodeId) })
+        let fallbackRootId = rootNodeIdByRole[.other] ?? roots.first?.nodeId
+
+        try database.transaction {
+            let incomingIds = Set(records.map(\.id))
+            let existingNodes = try loadAllNodesIncludingDeleted()
+            let rootNodeIds = Set(roots.map(\.nodeId))
+
+            for record in records where !rootNodeIds.contains(record.id) {
+                try database.execute(
+                    """
+                    INSERT OR REPLACE INTO \(BrowserSchema.bookmarkNodesTable)
+                    (\(Self.nodeColumns)) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    [
+                        .text(record.id),
+                        .text(record.scope.rawValue),
+                        .text(record.type.rawValue),
+                        .text(record.title),
+                        record.url.map { SQLiteValue.text($0) } ?? .null,
+                        .integer(record.createdAtMs),
+                        .integer(record.updatedAtMs),
+                        .text(SyncState.synced.rawValue),
+                        .text(BrowserDataSource.cloudSync.rawValue),
+                        .integer(record.lastModifiedAtMs),
+                        .text(record.lastModifiedBy.isEmpty ? BrowserIdentity.deviceId : record.lastModifiedBy),
+                        .text(record.deviceId.isEmpty ? BrowserIdentity.deviceId : record.deviceId),
+                        record.originId.map { SQLiteValue.text($0) } ?? .null,
+                        record.deletedAtMs.map { SQLiteValue.integer($0) } ?? .null
+                    ]
+                )
+            }
+
+            // Remove stale local-only duplicates that were adopted under a remote UUID.
+            for existing in existingNodes where !rootNodeIds.contains(existing.id) && !incomingIds.contains(existing.id) {
+                try database.execute(
+                    "DELETE FROM \(BrowserSchema.bookmarkOrdersTable) WHERE child_id = ?",
+                    [.text(existing.id)]
+                )
+                try database.execute(
+                    "DELETE FROM \(BrowserSchema.bookmarkNodesTable) WHERE id = ?",
+                    [.text(existing.id)]
+                )
+            }
+
+            // Rebuild child ordering for all synced non-root nodes.
+            for record in records where !rootNodeIds.contains(record.id) {
+                if record.isDeleted {
+                    try database.execute(
+                        "DELETE FROM \(BrowserSchema.bookmarkOrdersTable) WHERE child_id = ?",
+                        [.text(record.id)]
+                    )
+                } else {
+                    let resolvedParent: String?
+                    if let canonical = record.parentCanonicalId,
+                       let role = SyncBookmarkRootToken.role(from: canonical) {
+                        resolvedParent = rootNodeIdByRole[role] ?? fallbackRootId
+                    } else if let canonical = record.parentCanonicalId, !canonical.isEmpty {
+                        resolvedParent = canonical
+                    } else {
+                        resolvedParent = fallbackRootId
+                    }
+                    try database.execute(
+                        """
+                        INSERT OR REPLACE INTO \(BrowserSchema.bookmarkOrdersTable)
+                        (parent_id, child_id, position, updated_at) VALUES (?, ?, ?, ?)
+                        """,
+                        [
+                            resolvedParent.map { SQLiteValue.text($0) } ?? .null,
+                            .text(record.id),
+                            .integer(Int64(record.position)),
+                            .integer(record.orderUpdatedAtMs)
+                        ]
+                    )
+                }
+            }
+        }
+    }
 }
 
 // MARK: - Timestamp helpers

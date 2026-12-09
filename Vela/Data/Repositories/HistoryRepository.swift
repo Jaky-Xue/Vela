@@ -197,8 +197,9 @@ public final class HistoryRepository: @unchecked Sendable {
             )
         }
 
+        let generatedVisitId = visitId ?? UUID().uuidString
         let visit = HistoryVisit(
-            id: visitId ?? UUID().uuidString,
+            id: generatedVisitId,
             urlId: urlRow.id,
             visitedAt: now,
             fromVisitId: fromVisitId,
@@ -206,7 +207,8 @@ public final class HistoryRepository: @unchecked Sendable {
             source: "browser",
             sessionId: sessionId,
             profileId: boundary.profileId,
-            dataScope: boundary.dataScope
+            dataScope: boundary.dataScope,
+            syncId: generatedVisitId
         )
         try database.execute(
             """
@@ -419,25 +421,30 @@ public final class HistoryRepository: @unchecked Sendable {
     /// sync peer reconciles against, so removing them locally would look like
     /// new data on the next pull.
     public func remove(scope: HistoryRemovalScope, url: HistoryUrl? = nil, profileId: BrowserProfileId) throws {
+        let nowMs = Date().milliseconds
         switch scope {
         case .singleUrl:
             guard let url else { return }
-            try database.execute(
-                """
-                UPDATE \(BrowserSchema.historyUrlsTable)
-                SET hidden = 1, updated_at = ? WHERE id = ?
-                """,
-                [.integer(Date().milliseconds), .text(url.id)]
-            )
+            try database.transaction {
+                try database.execute(
+                    """
+                    UPDATE \(BrowserSchema.historyUrlsTable)
+                    SET hidden = 1, updated_at = ? WHERE id = ?
+                    """,
+                    [.integer(nowMs), .text(url.id)]
+                )
+                try recordHistoryTombstone(urlHash: url.urlHash, deletedAtMs: nowMs)
+            }
 
         case .host:
             guard let url else { return }
-            let ids = try database.query(
-                "SELECT id FROM \(BrowserSchema.historyUrlsTable) WHERE host = ?",
+            let rows = try database.query(
+                "SELECT id, url_hash FROM \(BrowserSchema.historyUrlsTable) WHERE host = ?",
                 [.text(url.host)]
-            ) { $0.string(at: 0) }
+            ) { ($0.string(at: 0), $0.string(at: 1)) }
             try database.transaction {
-                for id in ids {
+                for (id, hash) in rows {
+                    try recordHistoryTombstone(urlHash: hash, deletedAtMs: nowMs)
                     try database.execute(
                         "DELETE FROM \(BrowserSchema.historyVisitsTable) WHERE url_id = ?",
                         [.text(id)]
@@ -454,10 +461,16 @@ public final class HistoryRepository: @unchecked Sendable {
             let calendar = Calendar.current
             let start = calendar.startOfDay(for: url.lastVisitAt)
             guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return }
-            try deleteRange(from: start, to: end)
+            try deleteRange(from: start, to: end, tombstonedAtMs: nowMs)
 
         case .all:
+            let hashes = try database.query(
+                "SELECT url_hash FROM \(BrowserSchema.historyUrlsTable)"
+            ) { $0.string(at: 0) }
             try database.transaction {
+                for hash in hashes {
+                    try recordHistoryTombstone(urlHash: hash, deletedAtMs: nowMs)
+                }
                 try database.execute("DELETE FROM \(BrowserSchema.historyVisitsTable)")
                 try database.execute("DELETE FROM \(BrowserSchema.historyUrlsTable)")
                 try database.execute("DELETE FROM \(BrowserSchema.searchQueryHistoryTable)")
@@ -465,16 +478,31 @@ public final class HistoryRepository: @unchecked Sendable {
         }
     }
 
-    private func deleteRange(from start: Date, to end: Date) throws {
-        let ids = try database.query(
+    private func recordHistoryTombstone(urlHash: String, deletedAtMs: Int64, deviceId: String = BrowserIdentity.deviceId) throws {
+        guard !urlHash.isEmpty else { return }
+        try database.execute(
             """
-            SELECT id FROM \(BrowserSchema.historyUrlsTable)
+            INSERT INTO \(BrowserSchema.historySyncTombstonesTable) (url_hash, deleted_at, device_id)
+            VALUES (?, ?, ?)
+            ON CONFLICT(url_hash) DO UPDATE SET
+              deleted_at = MAX(deleted_at, excluded.deleted_at),
+              device_id = CASE WHEN excluded.deleted_at >= deleted_at THEN excluded.device_id ELSE device_id END
+            """,
+            [.text(urlHash), .integer(deletedAtMs), .text(deviceId)]
+        )
+    }
+
+    private func deleteRange(from start: Date, to end: Date, tombstonedAtMs: Int64) throws {
+        let rows = try database.query(
+            """
+            SELECT id, url_hash FROM \(BrowserSchema.historyUrlsTable)
             WHERE last_visit_at >= ? AND last_visit_at < ?
             """,
             [.integer(start.milliseconds), .integer(end.milliseconds)]
-        ) { $0.string(at: 0) }
+        ) { ($0.string(at: 0), $0.string(at: 1)) }
         try database.transaction {
-            for id in ids {
+            for (id, hash) in rows {
+                try recordHistoryTombstone(urlHash: hash, deletedAtMs: tombstonedAtMs)
                 try database.execute(
                     "DELETE FROM \(BrowserSchema.historyVisitsTable) WHERE url_id = ?",
                     [.text(id)]
@@ -482,6 +510,210 @@ public final class HistoryRepository: @unchecked Sendable {
                 try database.execute(
                     "DELETE FROM \(BrowserSchema.historyUrlsTable) WHERE id = ?",
                     [.text(id)]
+                )
+            }
+        }
+    }
+
+    // MARK: - Two-way sync
+
+    public func exportSyncPayload(
+        maxVisits: Int = WebDAVSyncEngine.maxSyncedHistoryVisits,
+        retentionDays: Int = 90
+    ) throws -> (visits: [SyncHistoryVisitRecord], tombstones: [SyncHistoryTombstone]) {
+        let cutoffMs = Date().milliseconds - Int64(retentionDays) * 24 * 60 * 60 * 1000
+        let visits = try database.query(
+            """
+            SELECT
+              CASE WHEN v.sync_id <> '' THEN v.sync_id ELSE v.id END,
+              u.url, u.normalized_url, u.url_hash, u.title,
+              v.visited_at, v.transition, v.visit_duration_ms, v.device_id
+            FROM \(BrowserSchema.historyVisitsTable) v
+            INNER JOIN \(BrowserSchema.historyUrlsTable) u ON u.id = v.url_id
+            WHERE v.visited_at >= ?
+            ORDER BY v.visited_at DESC
+            LIMIT ?
+            """,
+            [.integer(cutoffMs), .integer(Int64(maxVisits))]
+        ) { statement in
+            SyncHistoryVisitRecord(
+                syncId: statement.string(at: 0),
+                url: statement.string(at: 1),
+                normalizedUrl: statement.string(at: 2),
+                urlHash: statement.string(at: 3),
+                title: statement.string(at: 4),
+                visitedAtMs: statement.int(at: 5),
+                transition: HistoryTransition(rawValue: statement.string(at: 6)) ?? .link,
+                visitDurationMs: Int(statement.int(at: 7)),
+                deviceId: statement.string(at: 8)
+            )
+        }
+
+        let tombstones = try database.query(
+            """
+            SELECT url_hash, deleted_at, device_id
+            FROM \(BrowserSchema.historySyncTombstonesTable)
+            WHERE deleted_at >= ?
+            """,
+            [.integer(cutoffMs)]
+        ) { statement in
+            SyncHistoryTombstone(
+                urlHash: statement.string(at: 0),
+                deletedAtMs: statement.int(at: 1),
+                deviceId: statement.string(at: 2)
+            )
+        }
+
+        return (visits, tombstones)
+    }
+
+    public func applySyncPayload(
+        visits: [SyncHistoryVisitRecord],
+        tombstones: [SyncHistoryTombstone]
+    ) throws {
+        try database.transaction {
+            for tomb in tombstones {
+                try recordHistoryTombstone(
+                    urlHash: tomb.urlHash,
+                    deletedAtMs: tomb.deletedAtMs,
+                    deviceId: tomb.deviceId
+                )
+            }
+
+            let tombByHash = Dictionary(uniqueKeysWithValues: tombstones.map { ($0.urlHash, $0.deletedAtMs) })
+
+            // Hide any existing URL whose latest visit predates a tombstone.
+            for (hash, deletedAtMs) in tombByHash {
+                try database.execute(
+                    """
+                    UPDATE \(BrowserSchema.historyUrlsTable)
+                    SET hidden = 1, updated_at = MAX(updated_at, ?)
+                    WHERE url_hash = ? AND last_visit_at <= ?
+                    """,
+                    [.integer(deletedAtMs), .text(hash), .integer(deletedAtMs)]
+                )
+            }
+
+            // Group incoming visits by URL hash to upsert URL rows + visits cleanly.
+            var groupedByHash: [String: [SyncHistoryVisitRecord]] = [:]
+            for item in visits {
+                if let deletedAt = tombByHash[item.urlHash], item.visitedAtMs <= deletedAt {
+                    continue
+                }
+                groupedByHash[item.urlHash, default: []].append(item)
+            }
+
+            for (hash, group) in groupedByHash {
+                guard let newest = group.max(by: { $0.visitedAtMs < $1.visitedAtMs }),
+                      let parsed = URL(string: newest.normalizedUrl),
+                      let scheme = parsed.scheme?.lowercased(),
+                      scheme == "http" || scheme == "https" else { continue }
+
+                let host = parsed.host?.lowercased() ?? ""
+                let origin = HistoryUrlNormalizer.origin(of: parsed)
+                let bestTitle = group
+                    .sorted { $0.visitedAtMs > $1.visitedAtMs }
+                    .first { !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }?
+                    .title ?? newest.title
+
+                let existing = try database.query(
+                    "SELECT \(Self.urlColumns) FROM \(BrowserSchema.historyUrlsTable) WHERE url_hash = ?",
+                    [.text(hash)],
+                    row: url(from:)
+                ).first
+
+                let urlId: String
+                if let existing {
+                    urlId = existing.id
+                } else {
+                    let createdId = UUID().uuidString
+                    urlId = createdId
+                    try database.execute(
+                        """
+                        INSERT INTO \(BrowserSchema.historyUrlsTable) (\(Self.urlColumns))
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        [
+                            .text(createdId),
+                            .text(newest.url),
+                            .text(newest.normalizedUrl),
+                            .text(hash),
+                            .text(origin),
+                            .text(host),
+                            .text(bestTitle),
+                            .integer(0),
+                            .integer(0),
+                            .integer(newest.visitedAtMs),
+                            .integer(0),
+                            .text(host),
+                            .integer(newest.visitedAtMs),
+                            .integer(newest.visitedAtMs)
+                        ]
+                    )
+                }
+
+                for v in group {
+                    let exists = try database.scalarInt(
+                        """
+                        SELECT COUNT(*) FROM \(BrowserSchema.historyVisitsTable)
+                        WHERE id = ? OR sync_id = ?
+                        """,
+                        [.text(v.syncId), .text(v.syncId)]
+                    ) > 0
+                    if exists { continue }
+
+                    try database.execute(
+                        """
+                        INSERT OR IGNORE INTO \(BrowserSchema.historyVisitsTable) (\(Self.visitColumns))
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        [
+                            .text(v.syncId),
+                            .text(urlId),
+                            .integer(v.visitedAtMs),
+                            .null,
+                            .text(v.transition.rawValue),
+                            .integer(Int64(v.visitDurationMs)),
+                            .text("webdav"),
+                            .text(v.deviceId),
+                            .text("sync"),
+                            .text(browserMainProfileId),
+                            .text(BrowserDataScope.profilePersistent.rawValue),
+                            .text(v.syncId),
+                            .text(""),
+                            .text("webdav")
+                        ]
+                    )
+                }
+
+                // Recompute aggregates from visits so counts and visibility stay exact.
+                let visitCount = try database.scalarInt(
+                    "SELECT COUNT(*) FROM \(BrowserSchema.historyVisitsTable) WHERE url_id = ?",
+                    [.text(urlId)]
+                )
+                let latestVisit = try database.scalarInt(
+                    "SELECT COALESCE(MAX(visited_at), 0) FROM \(BrowserSchema.historyVisitsTable) WHERE url_id = ?",
+                    [.text(urlId)]
+                )
+                let isHidden: Int64 = (tombByHash[hash].map { latestVisit <= $0 } ?? false) ? 1 : 0
+                let effectiveTitle = bestTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? (existing?.title ?? "")
+                    : bestTitle
+
+                try database.execute(
+                    """
+                    UPDATE \(BrowserSchema.historyUrlsTable)
+                    SET title = ?, visit_count = ?, last_visit_at = ?, hidden = ?, updated_at = ?
+                    WHERE id = ?
+                    """,
+                    [
+                        .text(effectiveTitle),
+                        .integer(max(1, visitCount)),
+                        .integer(max(latestVisit, newest.visitedAtMs)),
+                        .integer(isHidden),
+                        .integer(Date().milliseconds),
+                        .text(urlId)
+                    ]
                 )
             }
         }

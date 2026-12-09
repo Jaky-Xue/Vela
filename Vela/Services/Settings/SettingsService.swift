@@ -30,6 +30,7 @@ public final class SettingsService {
         static let contentBlocker = "org.vela.browser.content-blocker"
         static let proxySettings = "org.vela.browser.proxy-settings"
         static let customHome = "org.vela.browser.custom-home"
+        static let webdavSync = "org.vela.browser.webdav.sync-settings"
     }
 
     public private(set) var preferences: BrowserPreferences {
@@ -87,6 +88,11 @@ public final class SettingsService {
         didSet { persist(customHome, key: Key.customHome) }
     }
 
+    /// Automatic bidirectional WebDAV sync configuration.
+    public private(set) var webdavSyncSettings: WebDAVSyncSettings {
+        didSet { persist(webdavSyncSettings, key: Key.webdavSync) }
+    }
+
     private let defaults: UserDefaults
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
@@ -122,6 +128,11 @@ public final class SettingsService {
         self.customHome = Self.load(
             CustomHomeSettings.self,
             key: Key.customHome,
+            from: defaults
+        ) ?? .default
+        self.webdavSyncSettings = Self.load(
+            WebDAVSyncSettings.self,
+            key: Key.webdavSync,
             from: defaults
         ) ?? .default
         // An unknown or absent value follows the system, which is the only
@@ -277,6 +288,12 @@ public final class SettingsService {
         var copy = customHome
         mutate(&copy)
         customHome = copy
+    }
+
+    public func updateWebDAVSyncSettings(_ mutate: (inout WebDAVSyncSettings) -> Void) {
+        var copy = webdavSyncSettings
+        mutate(&copy)
+        webdavSyncSettings = copy
     }
 
     public func updateManualElementHide(_ mutate: (inout ManualElementHideSettings) -> Void) {

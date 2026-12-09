@@ -185,6 +185,7 @@ private struct BrowserWindowRoot: View {
                     // session instead of waiting for a foreground the user may
                     // not return to before the file is wanted.
                     environment.downloads.continueQueuedInBackground()
+                    environment.webdavSync.handleAppDidEnterBackground()
                 case .inactive:
                     environment.tabManager.persistSession()
                 case .active:
@@ -193,6 +194,7 @@ private struct BrowserWindowRoot: View {
                     // re-pin on return so a page that missed the broadcast
                     // still matches the chrome.
                     applyAppearance()
+                    environment.webdavSync.handleAppDidBecomeActive()
                 @unknown default:
                     break
                 }

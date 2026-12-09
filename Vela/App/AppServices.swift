@@ -52,6 +52,8 @@ public final class AppServices {
     public let contentBlocker: ContentBlocker
     /// 应用内代理: iOS 17+ native ProxyConfiguration binding for WebKit and URLSession.
     public let proxy: AppProxyService
+    /// WebDAV 跨端双向同步调度器与合并引擎.
+    public let webdavSync: WebDAVSyncService
 
     /// Set when the database could not be opened. Every window shows the same
     /// error, because there is only one database.
@@ -120,6 +122,14 @@ public final class AppServices {
         self.bookmarks = bookmarks
         self.history = history
         self.downloads = downloads
+        self.webdavSync = WebDAVSyncService(
+            settings: settings,
+            bookmarkRepository: bookmarkRepository,
+            historyRepository: historyRepository,
+            bookmarks: bookmarks,
+            history: history,
+            homeFavorites: self.homeFavorites
+        )
 
         let sessionRepository = TabSessionRepository(database: safeConnection)
         self.tabSessions = sessionRepository
@@ -191,6 +201,7 @@ public final class AppServices {
         // be built before it is ready, and the environment re-attaches it when
         // `onChange` fires.
         contentBlocker.prepare()
+        webdavSync.startAtLaunch()
     }
 
     /// The one user script Vela ships with.

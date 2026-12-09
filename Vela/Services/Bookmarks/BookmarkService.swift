@@ -145,6 +145,7 @@ public final class BookmarkService {
             try repository.insertNode(node)
             try repository.appendToParent(parentId: parent, childId: node.id)
             reload()
+            notifySyncChanged()
             return node
         } catch {
             lastError = error.localizedDescription
@@ -159,6 +160,7 @@ public final class BookmarkService {
             try repository.insertNode(node)
             try repository.appendToParent(parentId: parentNodeId ?? otherRootNodeId, childId: node.id)
             reload()
+            notifySyncChanged()
             return node
         } catch {
             lastError = error.localizedDescription
@@ -177,6 +179,7 @@ public final class BookmarkService {
         do {
             try repository.softDeleteSubtree(rootId: id)
             reload()
+            notifySyncChanged()
         } catch {
             lastError = error.localizedDescription
         }
@@ -191,6 +194,7 @@ public final class BookmarkService {
         do {
             try repository.updateNode(node)
             reload()
+            notifySyncChanged()
         } catch {
             lastError = error.localizedDescription
         }
@@ -206,6 +210,7 @@ public final class BookmarkService {
         do {
             try repository.updateNode(node)
             reload()
+            notifySyncChanged()
         } catch {
             lastError = error.localizedDescription
         }
@@ -215,6 +220,7 @@ public final class BookmarkService {
         do {
             try repository.move(childId: nodeId, toParent: parentNodeId)
             reload()
+            notifySyncChanged()
         } catch {
             lastError = error.localizedDescription
         }
@@ -224,6 +230,7 @@ public final class BookmarkService {
         do {
             try repository.reorder(parentId: parentNodeId, orderedChildIds: orderedChildIds)
             reload()
+            notifySyncChanged()
         } catch {
             lastError = error.localizedDescription
         }
@@ -294,8 +301,13 @@ public final class BookmarkService {
         do {
             try repository.deleteAll(inRootNodeId: nodeId)
             reload()
+            notifySyncChanged()
         } catch {
             lastError = error.localizedDescription
         }
+    }
+
+    private func notifySyncChanged() {
+        NotificationCenter.default.post(name: .velaSyncLocalDataChanged, object: nil)
     }
 }

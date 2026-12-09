@@ -31,6 +31,20 @@ struct WebDAVBackupView: View {
 
     private let keychain = KeychainStore(service: WebDAVAccount.keychainService)
 
+    private static let intervalChoices: [(String, Int)] = [
+        ("仅手动", 0),
+        ("15 分钟", 15),
+        ("30 分钟", 30),
+        ("60 分钟", 60)
+    ]
+
+    private let fourColumns = [
+        GridItem(.flexible(), spacing: 8),
+        GridItem(.flexible(), spacing: 8),
+        GridItem(.flexible(), spacing: 8),
+        GridItem(.flexible(), spacing: 8)
+    ]
+
     private var account: WebDAVAccount {
         WebDAVAccount(
             serverURL: serverURL.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -84,6 +98,86 @@ struct WebDAVBackupView: View {
             }
 
             Section {
+                SettingsToggleRow(
+                    title: "自动双向同步",
+                    subtitle: "按时间戳与墓碑自动合并多台设备的修改与删除",
+                    symbol: "arrow.triangle.2.circlepath",
+                    tint: Color(uiColor: .systemGreen),
+                    isOn: Binding(
+                        get: { env.webdavSync.syncSettings.enabled },
+                        set: { value in
+                            if value { persist() }
+                            env.webdavSync.updateSettings { $0.enabled = value }
+                            if value && canConnect {
+                                runSync()
+                            }
+                        }
+                    ),
+                    isDisabled: !canConnect && !env.webdavSync.syncSettings.enabled
+                )
+
+                Toggle("同步书签（含文件夹与删除）", isOn: Binding(
+                    get: { env.webdavSync.syncSettings.syncBookmarks },
+                    set: { value in env.webdavSync.updateSettings { $0.syncBookmarks = value } }
+                ))
+                .tint(palette.accent)
+
+                Toggle("同步历史记录", isOn: Binding(
+                    get: { env.webdavSync.syncSettings.syncHistory },
+                    set: { value in env.webdavSync.updateSettings { $0.syncHistory = value } }
+                ))
+                .tint(palette.accent)
+
+                Toggle("同步主页收藏", isOn: Binding(
+                    get: { env.webdavSync.syncSettings.syncHomeFavorites },
+                    set: { value in env.webdavSync.updateSettings { $0.syncHomeFavorites = value } }
+                ))
+                .tint(palette.accent)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("自动同步频率")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(palette.secondaryText)
+                    LazyVGrid(columns: fourColumns, spacing: 8) {
+                        ForEach(Self.intervalChoices, id: \.1) { title, minutes in
+                            SettingsSelectionChip(
+                                title: title,
+                                isSelected: env.webdavSync.syncSettings.intervalMinutes == minutes,
+                                isDisabled: !env.webdavSync.syncSettings.enabled
+                            ) {
+                                env.webdavSync.updateSettings { $0.intervalMinutes = minutes }
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+
+                SettingsSolidButton(
+                    title: env.webdavSync.isSyncing ? "正在双向同步…" : "立即双向同步",
+                    symbol: "arrow.triangle.2.circlepath.circle",
+                    tone: .accent,
+                    isLoading: env.webdavSync.isSyncing,
+                    compact: true
+                ) {
+                    runSync()
+                }
+                .disabled(!canConnect || env.webdavSync.isSyncing)
+                .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+            } header: {
+                Text("跨端双向同步")
+            } footer: {
+                Text(syncFooterText)
+            }
+
+            if let syncError = env.webdavSync.lastError, !syncError.isEmpty {
+                Section {
+                    Label(syncError, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(Color(uiColor: .systemRed))
+                }
+            }
+
+            Section {
                 Button {
                     run("正在连接…") { try await testConnection() }
                 } label: {
@@ -107,7 +201,7 @@ struct WebDAVBackupView: View {
                 }
                 .disabled(!canConnect)
             } header: {
-                Text("备份")
+                Text("单文件备份与恢复")
             } footer: {
                 Text(footerText)
             }
@@ -138,7 +232,7 @@ struct WebDAVBackupView: View {
                 Text("只删除保存在本机的地址、用户名和密码，不会删除服务器上的备份。")
             }
         }
-        .navigationTitle("WebDAV 备份")
+        .navigationTitle("WebDAV 同步与备份")
         .navigationBarTitleDisplayMode(.inline)
         .settingsList()
         .scrollDismissesKeyboard(.interactively)
@@ -171,6 +265,18 @@ struct WebDAVBackupView: View {
         }
     }
 
+    private var syncFooterText: String {
+        var lines = ["同步文件存放在服务器 `Vela/vela-sync-v1.json`，与单文件备份相互独立；本地修改后自动防抖推送，回到前台时自动拉取合并。"]
+        if let last = env.webdavSync.lastSyncedAt {
+            var line = "上次同步 " + last.formatted(date: .abbreviated, time: .shortened)
+            if let summary = env.webdavSync.lastSummary, !summary.isEmpty {
+                line += " · " + summary
+            }
+            lines.append(line)
+        }
+        return lines.joined(separator: "\n")
+    }
+
     private var footerText: String {
         let base = "每次备份覆盖服务器上的上一份。"
         guard let lastBackup else { return base }
@@ -198,12 +304,14 @@ struct WebDAVBackupView: View {
     private func persist() {
         account.save()
         try? keychain.save(account: WebDAVAccount.keychainAccount, data: Data(password.utf8))
+        env.webdavSync.credentialsDidChange()
     }
 
     private func forget() {
         UserDefaults.standard.removeObject(forKey: WebDAVAccount.defaultsKey)
         UserDefaults.standard.removeObject(forKey: WebDAVAccount.lastBackupKey)
         try? keychain.delete(account: WebDAVAccount.keychainAccount)
+        env.webdavSync.updateSettings { $0.enabled = false }
         serverURL = ""
         username = ""
         password = ""
@@ -227,6 +335,17 @@ struct WebDAVBackupView: View {
                 statusIsError = true
             }
             busy = nil
+        }
+    }
+
+    private func runSync() {
+        persist()
+        status = nil
+        Task { @MainActor in
+            if let outcome = await env.webdavSync.syncNow(trigger: .manual) {
+                status = outcome.humanSummary
+                statusIsError = false
+            }
         }
     }
 

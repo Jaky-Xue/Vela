@@ -78,7 +78,9 @@ struct DataTransferSettingsView: View {
 
             Section {
                 SettingsSolidButton(
-                    title: "WebDAV 服务器备份",
+                    title: env.webdavSync.syncSettings.enabled
+                        ? "WebDAV 同步与备份 · \(env.webdavSync.statusDetail)"
+                        : "WebDAV 同步与备份",
                     symbol: "externaldrive.connected.to.line.below",
                     tone: .accent
                 ) {

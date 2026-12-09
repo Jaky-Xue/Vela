@@ -72,6 +72,7 @@ enum WebDAVBackupError: LocalizedError, Equatable {
     case notABackup
     case newerVersion
     case tooLarge
+    case preconditionFailed
 
     var errorDescription: String? {
         switch self {
@@ -84,6 +85,7 @@ enum WebDAVBackupError: LocalizedError, Equatable {
         case .notABackup: return "服务器上的文件不是 Vela 备份。"
         case .newerVersion: return "这份备份来自更新版本的 Vela，请先更新应用。"
         case .tooLarge: return "备份文件过大（超过 64 MB）。"
+        case .preconditionFailed: return "远端数据已被其他设备更新，正在重新合并。"
         }
     }
 }
@@ -91,7 +93,7 @@ enum WebDAVBackupError: LocalizedError, Equatable {
 // MARK: - Account
 
 /// Where the backup lives. The password is not part of this value.
-struct WebDAVAccount: Codable, Equatable {
+struct WebDAVAccount: Codable, Equatable, Sendable {
     var serverURL: String
     var username: String
 
@@ -101,6 +103,7 @@ struct WebDAVAccount: Codable, Equatable {
     static let keychainAccount = "password"
     static let folderName = "Vela"
     static let fileName = "vela-backup.json"
+    static let syncFileName = "vela-sync-v1.json"
 
     /// The collection the backup is written into, `<server>/Vela/`.
     func folderURL() throws -> URL {
@@ -127,6 +130,10 @@ struct WebDAVAccount: Codable, Equatable {
         try folderURL().appendingPathComponent(Self.fileName)
     }
 
+    func syncFileURL() throws -> URL {
+        try folderURL().appendingPathComponent(Self.syncFileName)
+    }
+
     static func load(from defaults: UserDefaults = .standard) -> WebDAVAccount? {
         guard let data = defaults.data(forKey: defaultsKey) else { return nil }
         return try? JSONDecoder().decode(WebDAVAccount.self, from: data)
@@ -142,7 +149,7 @@ struct WebDAVAccount: Codable, Equatable {
 // MARK: - Client
 
 /// The three WebDAV verbs a single-file backup needs.
-struct WebDAVClient {
+struct WebDAVClient: Sendable {
     let account: WebDAVAccount
     let password: String
     var session: URLSession = WebDAVClient.makeSession()
@@ -188,6 +195,7 @@ struct WebDAVClient {
         case 200..<300: return
         case 401, 403: throw WebDAVBackupError.unauthorized
         case 404: throw WebDAVBackupError.notFound
+        case 412: throw WebDAVBackupError.preconditionFailed
         default:
             if extra.contains(http.statusCode) { return }
             throw WebDAVBackupError.server(http.statusCode)
@@ -225,5 +233,49 @@ struct WebDAVClient {
         try Self.check(response)
         guard data.count <= Self.byteLimit else { throw WebDAVBackupError.tooLarge }
         return data
+    }
+}
+
+// MARK: - Two-way sync transport
+
+public struct WebDAVRemoteDocument: Equatable, Sendable {
+    public var data: Data
+    public var etag: String?
+
+    public init(data: Data, etag: String? = nil) {
+        self.data = data
+        self.etag = etag
+    }
+}
+
+public protocol WebDAVSyncTransport: Sendable {
+    func downloadSyncDocument() async throws -> WebDAVRemoteDocument?
+    func uploadSyncDocument(_ data: Data, ifMatch etag: String?) async throws -> String?
+}
+
+extension WebDAVClient: WebDAVSyncTransport {
+    public func downloadSyncDocument() async throws -> WebDAVRemoteDocument? {
+        let request = try makeRequest(try account.syncFileURL(), method: "GET")
+        let (data, response) = try await session.data(for: request)
+        if let http = response as? HTTPURLResponse, http.statusCode == 404 {
+            return nil
+        }
+        try Self.check(response)
+        guard data.count <= Self.byteLimit else { throw WebDAVBackupError.tooLarge }
+        let etag = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag")
+        return WebDAVRemoteDocument(data: data, etag: etag)
+    }
+
+    public func uploadSyncDocument(_ data: Data, ifMatch etag: String?) async throws -> String? {
+        guard data.count <= Self.byteLimit else { throw WebDAVBackupError.tooLarge }
+        try await ensureFolder()
+        var request = try makeRequest(try account.syncFileURL(), method: "PUT")
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        if let etag, !etag.isEmpty {
+            request.setValue(etag, forHTTPHeaderField: "If-Match")
+        }
+        let (_, response) = try await session.upload(for: request, from: data)
+        try Self.check(response)
+        return (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag")
     }
 }
