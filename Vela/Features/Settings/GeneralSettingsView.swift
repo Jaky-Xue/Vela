@@ -2,9 +2,9 @@
 //  GeneralSettingsView.swift
 //  Vela
 //
-//  Visual card-based general settings: 3-card device layout picker, tactile
-//  quick toggle tiles for tab & history behavior, pill retention chips, and
-//  gesture control cards with minimal prose.
+//  Native iOS hybrid general settings: 3-card device layout previews,
+//  grouped native toggle rows with concise explanations, and clean solid-fill
+//  retention chips.
 //
 
 import SwiftUI
@@ -25,11 +25,6 @@ struct GeneralSettingsView: View {
         ("1 年", 365)
     ]
 
-    private let twoColumns = [
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10)
-    ]
-
     private let threeColumns = [
         GridItem(.flexible(), spacing: 10),
         GridItem(.flexible(), spacing: 10),
@@ -46,7 +41,7 @@ struct GeneralSettingsView: View {
 
     var body: some View {
         List {
-            // MARK: 界面布局 (Visual 3-card device selector)
+            // MARK: 界面布局
             Section {
                 HStack(spacing: 10) {
                     ForEach(InterfaceLayoutMode.allCases) { mode in
@@ -67,111 +62,88 @@ struct GeneralSettingsView: View {
                 Text("界面布局")
             }
 
-            // MARK: 标签页与隐私 (Quick visual toggle cards)
+            // MARK: 标签与记录
             Section {
-                LazyVGrid(columns: twoColumns, spacing: 10) {
-                    SettingsQuickToggleCard(
-                        title: "不保留标签页",
-                        symbol: "1.square.fill",
-                        topHex: 0xF97316,
-                        bottomHex: 0xEA580C,
-                        isOn: tabsNotRetained
-                    ) {
-                        env.setTabsNotRetained(!tabsNotRetained)
-                    }
+                SettingsToggleRow(
+                    title: "不保留标签页",
+                    subtitle: "仅保留当前页面，不持久化标签列表",
+                    symbol: "1.square.fill",
+                    tint: Color(uiColor: .systemOrange),
+                    isOn: Binding(
+                        get: { tabsNotRetained },
+                        set: { env.setTabsNotRetained($0) }
+                    )
+                )
 
-                    SettingsQuickToggleCard(
-                        title: "切后台清空",
-                        symbol: "flame.fill",
-                        topHex: 0xEF4444,
-                        bottomHex: 0xDC2626,
-                        isOn: env.settings.preferences.burnTabsOnBackground ?? false
-                    ) {
-                        let next = !(env.settings.preferences.burnTabsOnBackground ?? false)
-                        env.settings.update { $0.burnTabsOnBackground = next }
-                    }
+                SettingsToggleRow(
+                    title: "切后台清空",
+                    subtitle: "返回主屏幕或切换应用时自动清空标签",
+                    symbol: "flame.fill",
+                    tint: Color(uiColor: .systemRed),
+                    isOn: Binding(
+                        get: { env.settings.preferences.burnTabsOnBackground ?? false },
+                        set: { value in env.settings.update { $0.burnTabsOnBackground = value } }
+                    )
+                )
 
-                    SettingsQuickToggleCard(
-                        title: "启动恢复标签",
-                        symbol: "arrow.counterclockwise.circle.fill",
-                        topHex: 0x3B82F6,
-                        bottomHex: 0x2563EB,
-                        isOn: env.settings.preferences.restoreTabsOnLaunch,
-                        isDisabled: tabsNotRetained
-                    ) {
-                        let next = !env.settings.preferences.restoreTabsOnLaunch
-                        env.settings.update { $0.restoreTabsOnLaunch = next }
-                    }
+                SettingsToggleRow(
+                    title: "启动恢复标签",
+                    subtitle: "下次打开时继续上次的浏览标签",
+                    symbol: "arrow.counterclockwise",
+                    isOn: Binding(
+                        get: { env.settings.preferences.restoreTabsOnLaunch },
+                        set: { value in env.settings.update { $0.restoreTabsOnLaunch = value } }
+                    ),
+                    isDisabled: tabsNotRetained
+                )
 
-                    SettingsQuickToggleCard(
-                        title: "后台开新标签",
-                        symbol: "rectangle.stack.badge.plus",
-                        topHex: 0x0EA5E9,
-                        bottomHex: 0x0284C7,
-                        isOn: env.settings.preferences.openNewTabsInBackground,
-                        isDisabled: tabsNotRetained
-                    ) {
-                        let next = !env.settings.preferences.openNewTabsInBackground
-                        env.settings.update { $0.openNewTabsInBackground = next }
-                    }
+                SettingsToggleRow(
+                    title: "后台开新标签",
+                    subtitle: "新标签在后台打开，不打断当前阅读",
+                    symbol: "rectangle.stack.badge.plus",
+                    isOn: Binding(
+                        get: { env.settings.preferences.openNewTabsInBackground },
+                        set: { value in env.settings.update { $0.openNewTabsInBackground = value } }
+                    ),
+                    isDisabled: tabsNotRetained
+                )
 
-                    SettingsQuickToggleCard(
-                        title: "记录最近关闭",
-                        symbol: "clock.arrow.circlepath",
-                        topHex: 0x8B5CF6,
-                        bottomHex: 0x7C3AED,
-                        isOn: env.settings.preferences.recentlyClosedKept,
-                        isDisabled: tabsNotRetained
-                    ) {
-                        env.setRecordsRecentlyClosed(!env.settings.preferences.recentlyClosedKept)
-                    }
+                SettingsToggleRow(
+                    title: "记录最近关闭",
+                    subtitle: "保留关闭历史以便随时恢复误关标签",
+                    symbol: "clock.arrow.circlepath",
+                    isOn: Binding(
+                        get: { env.settings.preferences.recentlyClosedKept },
+                        set: { env.setRecordsRecentlyClosed($0) }
+                    ),
+                    isDisabled: tabsNotRetained
+                )
 
-                    SettingsQuickToggleCard(
-                        title: "不保留历史",
-                        symbol: "eye.slash.fill",
-                        topHex: 0xEC4899,
-                        bottomHex: 0xDB2777,
-                        isOn: historyNotRetained
-                    ) {
-                        env.settings.update { $0.historyNotRetained = !historyNotRetained }
-                    }
-                }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+                SettingsToggleRow(
+                    title: "不保留历史",
+                    subtitle: "浏览与搜索记录不再写入本地历史",
+                    symbol: "eye.slash.fill",
+                    tint: Color(uiColor: .systemIndigo),
+                    isOn: Binding(
+                        get: { historyNotRetained },
+                        set: { value in env.settings.update { $0.historyNotRetained = value } }
+                    )
+                )
             } header: {
                 Text("标签与记录")
             }
 
-            // MARK: 历史保留时长 (Visual selectable chips)
+            // MARK: 历史保留时长
             Section {
                 LazyVGrid(columns: threeColumns, spacing: 8) {
                     ForEach(Self.retentionChoices, id: \.1) { title, days in
-                        let selected = env.settings.preferences.historyRetentionDays == days
-                        Button {
-                            BrowserHaptics.selection()
+                        SettingsSelectionChip(
+                            title: title,
+                            isSelected: env.settings.preferences.historyRetentionDays == days,
+                            isDisabled: historyNotRetained
+                        ) {
                             env.settings.update { $0.historyRetentionDays = days }
-                        } label: {
-                            Text(title)
-                                .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                                .foregroundStyle(selected ? .white : palette.primaryText)
-                                .frame(maxWidth: .infinity, minHeight: 38)
-                                .background(
-                                    selected
-                                        ? AnyShapeStyle(palette.accent)
-                                        : AnyShapeStyle(Color(uiColor: .secondarySystemGroupedBackground)),
-                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                )
-                                .overlay {
-                                    if !selected {
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .strokeBorder(palette.cardStroke, lineWidth: 0.75)
-                                    }
-                                }
                         }
-                        .buttonStyle(.plain)
-                        .disabled(historyNotRetained)
-                        .opacity(historyNotRetained ? 0.45 : 1)
                     }
                 }
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -181,46 +153,40 @@ struct GeneralSettingsView: View {
                 Text("历史保留时长")
             }
 
-            // MARK: 网页与手势 (3-column visual toggle cards)
+            // MARK: 网页与手势
             Section {
-                LazyVGrid(columns: threeColumns, spacing: 10) {
-                    SettingsQuickToggleCard(
-                        title: "双指缩放",
-                        symbol: "arrow.up.left.and.arrow.down.right",
-                        topHex: 0x10B981,
-                        bottomHex: 0x059669,
-                        isOn: env.settings.preferences.allowsPinchZoom
-                    ) {
-                        let next = !env.settings.preferences.allowsPinchZoom
-                        env.settings.update { $0.forcedZoomEnabled = next }
-                        env.tabManager.applyGestureZoomToAllWebViews()
-                    }
+                SettingsToggleRow(
+                    title: "双指缩放",
+                    subtitle: "允许在所有网页上自由双指缩放",
+                    symbol: "arrow.up.left.and.arrow.down.right",
+                    isOn: Binding(
+                        get: { env.settings.preferences.allowsPinchZoom },
+                        set: { value in
+                            env.settings.update { $0.forcedZoomEnabled = value }
+                            env.tabManager.applyGestureZoomToAllWebViews()
+                        }
+                    )
+                )
 
-                    SettingsQuickToggleCard(
-                        title: "避开状态栏",
-                        symbol: "rectangle.topthird.inset.filled",
-                        topHex: 0x6366F1,
-                        bottomHex: 0x4F46E5,
-                        isOn: env.settings.preferences.topProtectionEnabled
-                    ) {
-                        let next = !env.settings.preferences.topProtectionEnabled
-                        env.settings.update { $0.topProtection = next }
-                    }
+                SettingsToggleRow(
+                    title: "避开状态栏",
+                    subtitle: "防止网页顶部元素与系统状态栏重叠",
+                    symbol: "rectangle.topthird.inset.filled",
+                    isOn: Binding(
+                        get: { env.settings.preferences.topProtectionEnabled },
+                        set: { value in env.settings.update { $0.topProtection = value } }
+                    )
+                )
 
-                    SettingsQuickToggleCard(
-                        title: "下拉刷新",
-                        symbol: "arrow.clockwise",
-                        topHex: 0x06B6D4,
-                        bottomHex: 0x0891B2,
-                        isOn: env.settings.preferences.pullsToRefresh
-                    ) {
-                        let next = !env.settings.preferences.pullsToRefresh
-                        env.settings.update { $0.pullToRefreshEnabled = next }
-                    }
-                }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+                SettingsToggleRow(
+                    title: "下拉刷新",
+                    subtitle: "在页面顶部下拉重新加载当前网页",
+                    symbol: "arrow.clockwise",
+                    isOn: Binding(
+                        get: { env.settings.preferences.pullsToRefresh },
+                        set: { value in env.settings.update { $0.pullToRefreshEnabled = value } }
+                    )
+                )
             } header: {
                 Text("网页与手势")
             }
@@ -232,7 +198,7 @@ struct GeneralSettingsView: View {
 
     private func layoutMiniIllustration(for mode: InterfaceLayoutMode) -> some View {
         let selected = env.settings.interfaceLayout == mode
-        let barColor = selected ? palette.accent : palette.secondaryText.opacity(0.45)
+        let barColor = selected ? palette.accent : Color(uiColor: .secondaryLabel).opacity(0.45)
         return VStack(spacing: 4) {
             if mode == .pad {
                 Capsule().fill(barColor).frame(height: 6).padding(.horizontal, 6)
@@ -242,18 +208,14 @@ struct GeneralSettingsView: View {
                 Capsule().fill(barColor).frame(height: 6).padding(.horizontal, 8)
             } else {
                 Spacer(minLength: 0)
-                Image(systemName: "sparkles")
-                    .font(.system(size: 16, weight: .semibold))
+                Image(systemName: "ipad.and.iphone")
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(barColor)
                 Spacer(minLength: 0)
             }
         }
         .padding(.vertical, 7)
-        .frame(width: 48, height: 42)
-        .background(palette.controlFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(selected ? palette.accent.opacity(0.45) : palette.cardStroke, lineWidth: 0.75)
-        }
+        .frame(width: 50, height: 42)
+        .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }

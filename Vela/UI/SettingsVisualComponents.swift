@@ -2,29 +2,57 @@
 //  SettingsVisualComponents.swift
 //  Vela
 //
-//  Tactile, high-contrast visual building blocks for Settings: solid-color CTA
-//  buttons, square rounded choice cards, quick toggle tiles, metric badges and
-//  status capsules designed to keep preferences intuitive and uncluttered.
+//  Native iOS-inspired visual building blocks for Settings: flat layered
+//  buttons (matching UIButton.Configuration), borderless grouped cards with
+//  clean accent selection rings, hairline-divided metric strips, soft-tinted
+//  action tiles, and icon-led native toggle rows.
 //
 
 import SwiftUI
 import UIKit
 
-// MARK: - Solid Color Button
+// MARK: - Tactile Press Feedback
+
+/// Subtle physical press feedback for custom Settings cards and buttons,
+/// matching native iOS control feel while respecting Reduce Motion.
+struct SettingsPressButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var pressedScale: CGFloat = 0.975
+    var pressedOpacity: Double = 0.86
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? pressedScale : 1)
+            .opacity(configuration.isPressed ? pressedOpacity : 1)
+            .animation(BrowserMotion.press(reduceMotion), value: configuration.isPressed)
+    }
+}
+
+// MARK: - Solid & Tinted Button
 
 enum SettingsSolidButtonTone {
+    /// Flat solid theme accent fill with contrast-checked foreground.
     case accent
+    /// Soft theme-tinted fill with theme-accent foreground (UIButton.Configuration.tinted).
+    case tinted
+    /// Flat single-color fill kept for source compatibility (no gradient, no glow).
     case solid(topHex: UInt32, bottomHex: UInt32)
+    /// Prominent flat system red for high-intent destructive actions.
     case destructive
+    /// Soft red-tinted fill for standard destructive actions (e.g. Sign Out, Remove).
+    case destructiveTinted
+    /// Flat system green for positive confirmation states.
     case success
+    /// Neutral iOS gray fill (UIButton.Configuration.gray).
     case secondary
 }
 
 struct SettingsSolidButton: View {
     @Environment(\.browserPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
 
     var title: String
-    var symbol: String?
+    var symbol: String? = nil
     var tone: SettingsSolidButtonTone = .accent
     var isLoading: Bool = false
     var compact: Bool = false
@@ -35,7 +63,7 @@ struct SettingsSolidButton: View {
             BrowserHaptics.lightImpact()
             action()
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 if isLoading {
                     ProgressView()
                         .tint(foregroundColor)
@@ -47,76 +75,65 @@ struct SettingsSolidButton: View {
                 Text(title)
                     .font(.system(size: compact ? 14 : 15, weight: .semibold))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             .foregroundStyle(foregroundColor)
             .frame(maxWidth: .infinity)
-            .frame(minHeight: compact ? 42 : 48)
+            .frame(minHeight: compact ? 44 : 50)
             .padding(.horizontal, 14)
-            .background(backgroundFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .shadow(color: shadowColor, radius: 10, y: 4)
+            .background(
+                backgroundColor,
+                in: RoundedRectangle(cornerRadius: compact ? 12 : 14, style: .continuous)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: compact ? 12 : 14, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SettingsPressButtonStyle())
         .disabled(isLoading)
     }
 
     private var foregroundColor: Color {
         switch tone {
+        case .accent:
+            return palette.onAccent
+        case .tinted:
+            return palette.accent
+        case .destructiveTinted:
+            return Color(uiColor: .systemRed)
         case .secondary:
             return palette.primaryText
-        default:
+        case .destructive, .success, .solid:
             return .white
         }
     }
 
-    private var backgroundFill: AnyShapeStyle {
+    private var backgroundColor: Color {
         switch tone {
         case .accent:
-            return AnyShapeStyle(LinearGradient(
-                colors: [palette.accent, palette.accent.opacity(0.86)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ))
-        case let .solid(topHex, bottomHex):
-            return AnyShapeStyle(LinearGradient(
-                colors: [Color(velaHex: topHex), Color(velaHex: bottomHex)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ))
+            return palette.accent
+        case .tinted:
+            return palette.accent.opacity(colorScheme == .dark ? 0.22 : 0.12)
+        case let .solid(_, bottomHex):
+            return Color(velaHex: bottomHex)
         case .destructive:
-            return AnyShapeStyle(LinearGradient(
-                colors: [Color(velaHex: 0xEF4444), Color(velaHex: 0xDC2626)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ))
+            return Color(uiColor: .systemRed)
+        case .destructiveTinted:
+            return Color(uiColor: .systemRed).opacity(colorScheme == .dark ? 0.22 : 0.12)
         case .success:
-            return AnyShapeStyle(LinearGradient(
-                colors: [Color(velaHex: 0x22C55E), Color(velaHex: 0x16A34A)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ))
+            return Color(uiColor: .systemGreen)
         case .secondary:
-            return AnyShapeStyle(palette.controlFill)
-        }
-    }
-
-    private var shadowColor: Color {
-        switch tone {
-        case .accent: return palette.accent.opacity(0.28)
-        case let .solid(_, bottomHex): return Color(velaHex: bottomHex).opacity(0.28)
-        case .destructive: return Color(velaHex: 0xDC2626).opacity(0.26)
-        case .success: return Color(velaHex: 0x16A34A).opacity(0.26)
-        case .secondary: return .clear
+            return Color(uiColor: .tertiarySystemFill)
         }
     }
 }
 
-// MARK: - Square Rounded Choice Card
+// MARK: - Selection Choice Card (iOS Display & Brightness Ring Style)
 
-/// Tactile square/rounded-rectangle selection card replacing multi-line radio
-/// lists. Shows a vibrant icon badge (or custom visual), crisp short title, and
-/// clear active selection state.
+/// Borderless grouped selection card inspired by iOS Settings visual pickers.
+/// Unselected cards rest cleanly on the grouped canvas without borders or dots;
+/// selected cards highlight with a crisp 2pt accent ring and accent title.
 struct SettingsChoiceCard<Graphic: View>: View {
     @Environment(\.browserPalette) private var palette
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var title: String
     var badge: String? = nil
@@ -130,6 +147,7 @@ struct SettingsChoiceCard<Graphic: View>: View {
     }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         Button {
             BrowserHaptics.selection()
             action()
@@ -137,47 +155,36 @@ struct SettingsChoiceCard<Graphic: View>: View {
             VStack(spacing: 8) {
                 graphic()
 
-                Text(title)
-                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? resolvedAccent : palette.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-
-                if let badge, !badge.isEmpty {
-                    Text(badge)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(isSelected ? resolvedAccent : palette.secondaryText)
+                VStack(spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(isSelected ? resolvedAccent : palette.primaryText)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+
+                    if let badge, !badge.isEmpty {
+                        Text(badge)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(isSelected ? resolvedAccent.opacity(0.85) : palette.secondaryText)
+                            .lineLimit(1)
+                    }
                 }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
             .padding(.horizontal, 8)
-            .background(
-                isSelected
-                    ? resolvedAccent.opacity(0.11)
-                    : Color(uiColor: .secondarySystemGroupedBackground),
-                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-            )
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
             .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(
-                        isSelected ? resolvedAccent : palette.cardStroke,
-                        lineWidth: isSelected ? 1.8 : 0.75
-                    )
-            }
-            .overlay(alignment: .topTrailing) {
                 if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(resolvedAccent)
-                        .background(Circle().fill(Color(uiColor: .secondarySystemGroupedBackground)).padding(2))
-                        .padding(7)
+                    shape.strokeBorder(resolvedAccent, lineWidth: 2)
+                } else if contrast == .increased {
+                    shape.strokeBorder(palette.cardStroke, lineWidth: 1)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SettingsPressButtonStyle())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -194,156 +201,259 @@ extension SettingsChoiceCard where Graphic == AnyView {
         self.title = title
         self.badge = badge
         self.isSelected = isSelected
-        self.accentColor = Color(velaHex: bottomHex)
+        self.accentColor = nil
         self.action = action
         self.graphic = {
             AnyView(
-                VibrantIconBadge(
-                    symbolName: symbol,
-                    topHex: topHex,
-                    bottomHex: bottomHex,
-                    size: 38,
-                    symbolSize: 17,
-                    cornerRadius: 11
+                SettingsChoiceSymbolDisc(
+                    symbol: symbol,
+                    isSelected: isSelected
                 )
             )
         }
     }
 }
 
-// MARK: - Quick Toggle Tile Card
-
-/// Interactive square-rounded tile that flips a boolean preference on tap with
-/// immediate color feedback, avoiding verbose rows.
-struct SettingsQuickToggleCard: View {
+private struct SettingsChoiceSymbolDisc: View {
     @Environment(\.browserPalette) private var palette
-
-    var title: String
     var symbol: String
-    var topHex: UInt32
-    var bottomHex: UInt32
-    var isOn: Bool
-    var isDisabled: Bool = false
-    var onToggle: () -> Void
-
-    private var activeTint: Color { Color(velaHex: bottomHex) }
+    var isSelected: Bool
 
     var body: some View {
+        ZStack {
+            Circle()
+                .fill(isSelected ? palette.accent : Color(uiColor: .tertiarySystemFill))
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(isSelected ? palette.onAccent : palette.secondaryText)
+        }
+        .frame(width: 38, height: 38)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Solid Selection Chip (Dotless Multi-Select / Retention Pill)
+
+struct SettingsSelectionChip: View {
+    @Environment(\.browserPalette) private var palette
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var title: String
+    var isSelected: Bool
+    var isDisabled: Bool = false
+    var action: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         Button {
             BrowserHaptics.selection()
-            onToggle()
+            action()
         } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    if isOn {
-                        VibrantIconBadge(
-                            symbolName: symbol,
-                            topHex: topHex,
-                            bottomHex: bottomHex,
-                            size: 34,
-                            symbolSize: 15,
-                            cornerRadius: 10
-                        )
-                    } else {
-                        Image(systemName: symbol)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(palette.secondaryText)
-                            .frame(width: 34, height: 34)
-                            .background(palette.controlFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            Text(title)
+                .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
+                .foregroundStyle(isSelected ? palette.onAccent : palette.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .padding(.horizontal, 8)
+                .background(
+                    isSelected ? palette.accent : Color(uiColor: .secondarySystemGroupedBackground),
+                    in: shape
+                )
+                .overlay {
+                    if !isSelected && contrast == .increased {
+                        shape.strokeBorder(palette.cardStroke, lineWidth: 1)
                     }
+                }
+                .contentShape(shape)
+        }
+        .buttonStyle(SettingsPressButtonStyle())
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.45 : 1)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
 
-                    Spacer(minLength: 4)
+// MARK: - Native Icon-Led Toggle Row
 
-                    Circle()
-                        .fill(isOn ? activeTint : palette.secondaryText.opacity(0.25))
-                        .frame(width: 8, height: 8)
+/// Native iOS Settings grouped toggle row with a clean circular soft-tinted
+/// symbol and an optional concise subtitle explaining the setting's effect.
+struct SettingsToggleRow: View {
+    @Environment(\.browserPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
+
+    var title: String
+    var subtitle: String? = nil
+    var symbol: String? = nil
+    var tint: Color? = nil
+    @Binding var isOn: Bool
+    var isDisabled: Bool = false
+
+    private var iconTint: Color { tint ?? palette.accent }
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            HStack(spacing: 12) {
+                if let symbol {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(iconTint.opacity(colorScheme == .dark ? 0.22 : 0.12))
+                        Image(systemName: symbol)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(iconTint)
+                    }
+                    .frame(width: 30, height: 30)
+                    .accessibilityHidden(true)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .font(.body)
                         .foregroundStyle(palette.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-
-                    Text(isOn ? "已开启" : "已关闭")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(isOn ? activeTint : palette.secondaryText)
+                    if let subtitle, !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                isOn
-                    ? activeTint.opacity(0.10)
-                    : Color(uiColor: .secondarySystemGroupedBackground),
-                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(
-                        isOn ? activeTint.opacity(0.65) : palette.cardStroke,
-                        lineWidth: isOn ? 1.5 : 0.75
-                    )
-            }
-            .opacity(isDisabled ? 0.45 : 1)
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .tint(palette.accent)
         .disabled(isDisabled)
     }
 }
 
-// MARK: - Metric Stat Card
+// MARK: - Control Center Style Quick Toggle Card (Dotless)
 
-struct SettingsMetricCard: View {
+/// Dotless, borderless iOS Control Center / HomeKit style toggle tile:
+/// crisp white card when off, flat solid theme-accent card when on.
+struct SettingsQuickToggleCard: View {
     @Environment(\.browserPalette) private var palette
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var title: String
-    var value: String
     var symbol: String
-    var topHex: UInt32
-    var bottomHex: UInt32
+    var topHex: UInt32 = 0
+    var bottomHex: UInt32 = 0
+    var isOn: Bool
+    var isDisabled: Bool = false
+    var onToggle: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            VibrantIconBadge(
-                symbolName: symbol,
-                topHex: topHex,
-                bottomHex: bottomHex,
-                size: 30,
-                symbolSize: 13,
-                cornerRadius: 9
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        Button {
+            BrowserHaptics.selection()
+            onToggle()
+        } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(isOn ? palette.onAccent.opacity(0.20) : Color(uiColor: .tertiarySystemFill))
+                    Image(systemName: symbol)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(isOn ? palette.onAccent : palette.secondaryText)
+                }
+                .frame(width: 34, height: 34)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(isOn ? palette.onAccent : palette.primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+
+                    Text(isOn ? "已开启" : "已关闭")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(isOn ? palette.onAccent.opacity(0.82) : palette.secondaryText)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                isOn ? palette.accent : Color(uiColor: .secondarySystemGroupedBackground),
+                in: shape
             )
-
-            Text(value)
-                .font(.system(size: 18, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(palette.primaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-
-            Text(title)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(palette.secondaryText)
-                .lineLimit(1)
+            .overlay {
+                if !isOn && contrast == .increased {
+                    shape.strokeBorder(palette.cardStroke, lineWidth: 1)
+                }
+            }
+            .opacity(isDisabled ? 0.45 : 1)
+            .contentShape(shape)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            Color(uiColor: .secondarySystemGroupedBackground),
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-        )
+        .buttonStyle(SettingsPressButtonStyle())
+        .disabled(isDisabled)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+// MARK: - Unified Metric Strip (Apple Storage / Health Style)
+
+struct SettingsMetricItem: Identifiable {
+    let id: String
+    let title: String
+    let value: String
+    var accent: Color? = nil
+
+    init(id: String? = nil, title: String, value: String, accent: Color? = nil) {
+        self.id = id ?? title
+        self.title = title
+        self.value = value
+        self.accent = accent
+    }
+}
+
+/// Single clean grouped card dividing key counts with subtle vertical hairlines.
+struct SettingsMetricStrip: View {
+    @Environment(\.browserPalette) private var palette
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var items: [SettingsMetricItem]
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        HStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                if index > 0 {
+                    Rectangle()
+                        .fill(Color(uiColor: .separator).opacity(0.55))
+                        .frame(width: 0.5, height: 34)
+                }
+
+                VStack(spacing: 4) {
+                    Text(item.value)
+                        .font(.system(size: 20, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(item.accent ?? palette.primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+
+                    Text(item.title)
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryText)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .padding(.horizontal, 6)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(palette.cardStroke, lineWidth: 0.75)
+            if contrast == .increased {
+                shape.strokeBorder(palette.cardStroke, lineWidth: 1)
+            }
         }
     }
 }
 
-// MARK: - Status Capsule
+// MARK: - Status Capsule (Restrained iOS Pill)
 
 struct SettingsStatusCapsule: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var text: String
     var color: Color
     var symbol: String? = nil
@@ -352,54 +462,94 @@ struct SettingsStatusCapsule: View {
         HStack(spacing: 4) {
             if let symbol {
                 Image(systemName: symbol)
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 10, weight: .semibold))
             }
             Text(text)
                 .font(.caption2.weight(.semibold))
                 .lineLimit(1)
         }
         .foregroundStyle(color)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
-        .background(color.opacity(0.14), in: Capsule())
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3.5)
+        .background(color.opacity(colorScheme == .dark ? 0.22 : 0.12), in: Capsule())
     }
 }
 
-// MARK: - Visual Action Tile (Square Rounded Shortcut)
+// MARK: - Visual Action Tile (Borderless iOS Card)
 
 struct SettingsActionTile: View {
     @Environment(\.browserPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var title: String
     var subtitle: String? = nil
     var symbol: String
-    var topHex: UInt32
-    var bottomHex: UInt32
+    var tint: Color
     var action: () -> Void
 
+    init(
+        title: String,
+        subtitle: String? = nil,
+        symbol: String,
+        tint: Color,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.symbol = symbol
+        self.tint = tint
+        self.action = action
+    }
+
+    init(
+        title: String,
+        subtitle: String? = nil,
+        symbol: String,
+        topHex: UInt32,
+        bottomHex: UInt32,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.symbol = symbol
+        self.tint = Color(velaHex: bottomHex)
+        self.action = action
+    }
+
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         Button {
             BrowserHaptics.lightImpact()
             action()
         } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                VibrantIconBadge(
-                    symbolName: symbol,
-                    topHex: topHex,
-                    bottomHex: bottomHex,
-                    size: 36,
-                    symbolSize: 16,
-                    cornerRadius: 11
-                )
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top) {
+                    ZStack {
+                        Circle()
+                            .fill(tint.opacity(colorScheme == .dark ? 0.22 : 0.12))
+                        Image(systemName: symbol)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(tint)
+                    }
+                    .frame(width: 34, height: 34)
+
+                    Spacer(minLength: 4)
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color(uiColor: .tertiaryLabel))
+                        .padding(.top, 2)
+                }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 14.5, weight: .semibold))
                         .foregroundStyle(palette.primaryText)
                         .lineLimit(1)
                     if let subtitle, !subtitle.isEmpty {
                         Text(subtitle)
-                            .font(.caption2)
+                            .font(.caption)
                             .foregroundStyle(palette.secondaryText)
                             .lineLimit(1)
                     }
@@ -407,16 +557,14 @@ struct SettingsActionTile: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                Color(uiColor: .secondarySystemGroupedBackground),
-                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-            )
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
             .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(palette.cardStroke, lineWidth: 0.75)
+                if contrast == .increased {
+                    shape.strokeBorder(palette.cardStroke, lineWidth: 1)
+                }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SettingsPressButtonStyle())
     }
 }

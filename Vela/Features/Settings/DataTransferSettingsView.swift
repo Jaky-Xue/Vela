@@ -2,7 +2,8 @@
 //  DataTransferSettingsView.swift
 //  Vela
 //
-//  Visual card grid for exporting/importing bookmarks and history plus WebDAV backup.
+//  Native iOS borderless action tile grid for exporting/importing bookmarks
+//  and history, plus a flat primary WebDAV backup entry.
 //
 
 import SwiftUI
@@ -35,9 +36,8 @@ struct DataTransferSettingsView: View {
                     SettingsActionTile(
                         title: "导出书签",
                         subtitle: "HTML 文件",
-                        symbol: "square.and.arrow.up.fill",
-                        topHex: 0x3B82F6,
-                        bottomHex: 0x2563EB
+                        symbol: "square.and.arrow.up",
+                        tint: Color(uiColor: .systemBlue)
                     ) {
                         exportBookmarks()
                     }
@@ -45,9 +45,8 @@ struct DataTransferSettingsView: View {
                     SettingsActionTile(
                         title: "导入书签",
                         subtitle: "HTML 文件",
-                        symbol: "square.and.arrow.down.fill",
-                        topHex: 0x0EA5E9,
-                        bottomHex: 0x0284C7
+                        symbol: "square.and.arrow.down",
+                        tint: Color(uiColor: .systemTeal)
                     ) {
                         showingBookmarkImporter = true
                     }
@@ -56,8 +55,7 @@ struct DataTransferSettingsView: View {
                         title: "导出历史",
                         subtitle: "JSON 文件",
                         symbol: "clock.arrow.circlepath",
-                        topHex: 0x10B981,
-                        bottomHex: 0x059669
+                        tint: Color(uiColor: .systemGreen)
                     ) {
                         exportHistory()
                     }
@@ -65,9 +63,8 @@ struct DataTransferSettingsView: View {
                     SettingsActionTile(
                         title: "导入历史",
                         subtitle: "JSON 文件",
-                        symbol: "tray.and.arrow.down.fill",
-                        topHex: 0xF59E0B,
-                        bottomHex: 0xD97706
+                        symbol: "tray.and.arrow.down",
+                        tint: Color(uiColor: .systemOrange)
                     ) {
                         showingHistoryImporter = true
                     }
@@ -82,8 +79,8 @@ struct DataTransferSettingsView: View {
             Section {
                 SettingsSolidButton(
                     title: "WebDAV 服务器备份",
-                    symbol: "externaldrive.connected.to.line.below.fill",
-                    tone: .solid(topHex: 0x8B5CF6, bottomHex: 0x6D28D9)
+                    symbol: "externaldrive.connected.to.line.below",
+                    tone: .accent
                 ) {
                     showWebDAV = true
                 }
@@ -98,7 +95,7 @@ struct DataTransferSettingsView: View {
                 Section {
                     HStack(spacing: 8) {
                         Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(Color(velaHex: 0x16A34A))
+                            .foregroundStyle(Color(uiColor: .systemGreen))
                         Text(summary)
                             .font(.footnote)
                             .foregroundStyle(palette.primaryText)

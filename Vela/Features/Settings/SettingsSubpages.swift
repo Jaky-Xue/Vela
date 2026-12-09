@@ -313,6 +313,8 @@ struct ExternalNavigationSettingsView: View {
 /// believing more was removed than actually was.
 struct ClearDataView: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.browserPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var clearHistory = true
     @State private var clearCookies = true
@@ -331,44 +333,15 @@ struct ClearDataView: View {
         ].compactMap { $0 }
     }
 
-    private let twoColumns = [
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10)
-    ]
-
-    private let threeColumns = [
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10)
-    ]
-
     var body: some View {
         List {
-            // MARK: Current Data Metrics
+            // MARK: Unified Current Data Strip
             Section {
-                LazyVGrid(columns: threeColumns, spacing: 10) {
-                    SettingsMetricCard(
-                        title: "历史记录",
-                        value: "\(env.history.entryCount)",
-                        symbol: "clock.fill",
-                        topHex: 0x3B82F6,
-                        bottomHex: 0x2563EB
-                    )
-                    SettingsMetricCard(
-                        title: "书签",
-                        value: "\(env.bookmarks.allBookmarks.count)",
-                        symbol: "bookmark.fill",
-                        topHex: 0xF59E0B,
-                        bottomHex: 0xD97706
-                    )
-                    SettingsMetricCard(
-                        title: "下载记录",
-                        value: "\(env.downloads.tasks.count)",
-                        symbol: "arrow.down.circle.fill",
-                        topHex: 0x10B981,
-                        bottomHex: 0x059669
-                    )
-                }
+                SettingsMetricStrip(items: [
+                    SettingsMetricItem(title: "历史记录", value: "\(env.history.entryCount)"),
+                    SettingsMetricItem(title: "书签", value: "\(env.bookmarks.allBookmarks.count)"),
+                    SettingsMetricItem(title: "下载记录", value: "\(env.downloads.tasks.count)")
+                ])
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -376,66 +349,54 @@ struct ClearDataView: View {
                 Text("当前数据")
             }
 
-            // MARK: Selectable Category Cards
+            // MARK: Native Selectable Checklist with Live Counts
             Section {
-                LazyVGrid(columns: twoColumns, spacing: 10) {
-                    SettingsQuickToggleCard(
-                        title: "历史与搜索",
-                        symbol: "clock.arrow.circlepath",
-                        topHex: 0x3B82F6,
-                        bottomHex: 0x2563EB,
-                        isOn: clearHistory,
-                        isDisabled: isClearing
-                    ) {
-                        clearHistory.toggle()
-                    }
+                clearOptionRow(
+                    title: "历史与搜索记录",
+                    subtitle: "清除已访问页面与搜索历史",
+                    countText: "\(env.history.entryCount) 条",
+                    symbol: "clock.arrow.circlepath",
+                    tint: palette.accent,
+                    isSelected: $clearHistory
+                )
 
-                    SettingsQuickToggleCard(
-                        title: "Cookie 与数据",
-                        symbol: "cylinder.split.1x2.fill",
-                        topHex: 0xF97316,
-                        bottomHex: 0xEA580C,
-                        isOn: clearCookies,
-                        isDisabled: isClearing
-                    ) {
-                        clearCookies.toggle()
-                    }
+                clearOptionRow(
+                    title: "Cookie 与网站数据",
+                    subtitle: "清除登录状态与站点本地存储",
+                    countText: nil,
+                    symbol: "cylinder.split.1x2.fill",
+                    tint: Color(uiColor: .systemOrange),
+                    isSelected: $clearCookies
+                )
 
-                    SettingsQuickToggleCard(
-                        title: "网页缓存",
-                        symbol: "internaldrive.fill",
-                        topHex: 0x8B5CF6,
-                        bottomHex: 0x7C3AED,
-                        isOn: clearCache,
-                        isDisabled: isClearing
-                    ) {
-                        clearCache.toggle()
-                    }
+                clearOptionRow(
+                    title: "网页缓存",
+                    subtitle: "释放图片与静态资源缓存空间",
+                    countText: nil,
+                    symbol: "internaldrive.fill",
+                    tint: Color(uiColor: .systemIndigo),
+                    isSelected: $clearCache
+                )
 
-                    SettingsQuickToggleCard(
-                        title: "全部书签",
-                        symbol: "bookmark.slash.fill",
-                        topHex: 0xEF4444,
-                        bottomHex: 0xDC2626,
-                        isOn: clearBookmarks,
-                        isDisabled: isClearing
-                    ) {
-                        clearBookmarks.toggle()
-                    }
-                }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+                clearOptionRow(
+                    title: "全部书签",
+                    subtitle: "移除本机所有收藏与书签文件夹",
+                    countText: "\(env.bookmarks.allBookmarks.count) 项",
+                    symbol: "bookmark.slash.fill",
+                    tint: Color(uiColor: .systemRed),
+                    isDestructive: true,
+                    isSelected: $clearBookmarks
+                )
             } header: {
                 Text("选择要清除的项目")
             }
 
-            // MARK: Solid Red Action Button
+            // MARK: Flat Destructive Action Button
             Section {
                 VStack(spacing: 10) {
                     SettingsSolidButton(
                         title: isClearing ? "正在清除…" : "立即清除所选数据",
-                        symbol: "trash.fill",
+                        symbol: "trash",
                         tone: .destructive,
                         isLoading: isClearing
                     ) {
@@ -445,11 +406,9 @@ struct ClearDataView: View {
                     .opacity(selectedItems.isEmpty ? 0.45 : 1)
 
                     if didClear {
-                        SettingsStatusCapsule(
-                            text: "已完成清除",
-                            color: Color(velaHex: 0x16A34A),
-                            symbol: "checkmark.circle.fill"
-                        )
+                        Label("已完成清除", systemImage: "checkmark.circle.fill")
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Color(uiColor: .systemGreen))
                     }
                 }
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -461,8 +420,6 @@ struct ClearDataView: View {
         .navigationBarTitleDisplayMode(.inline)
         .settingsList()
         .onAppear {
-            // The counts come from the published history list, which is no
-            // longer refreshed on every page load.
             env.history.reload()
         }
         .alert("确认清除？", isPresented: $showConfirm) {
@@ -471,6 +428,60 @@ struct ClearDataView: View {
         } message: {
             Text("将清除：\(selectedItems.joined(separator: "、"))。此操作无法撤销。")
         }
+    }
+
+    private func clearOptionRow(
+        title: String,
+        subtitle: String,
+        countText: String?,
+        symbol: String,
+        tint: Color,
+        isDestructive: Bool = false,
+        isSelected: Binding<Bool>
+    ) -> some View {
+        let checkTint = isDestructive ? Color(uiColor: .systemRed) : palette.accent
+        return Button {
+            BrowserHaptics.selection()
+            isSelected.wrappedValue.toggle()
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(tint.opacity(colorScheme == .dark ? 0.22 : 0.12))
+                    Image(systemName: symbol)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(tint)
+                }
+                .frame(width: 30, height: 30)
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.body)
+                        .foregroundStyle(palette.primaryText)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(Color(uiColor: .secondaryLabel))
+                }
+
+                Spacer(minLength: 8)
+
+                if let countText {
+                    Text(countText)
+                        .font(.subheadline)
+                        .monospacedDigit()
+                        .foregroundStyle(Color(uiColor: .secondaryLabel))
+                }
+
+                Image(systemName: isSelected.wrappedValue ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 21, weight: .regular))
+                    .foregroundStyle(isSelected.wrappedValue ? checkTint : Color(uiColor: .tertiaryLabel))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isClearing)
+        .accessibilityAddTraits(isSelected.wrappedValue ? .isSelected : [])
     }
 
     private func performClear() {
@@ -527,30 +538,26 @@ struct DownloadSettingsView: View {
             }
 
             Section {
-                LazyVGrid(columns: twoColumns, spacing: 10) {
-                    SettingsQuickToggleCard(
-                        title: "下载前询问",
-                        symbol: "questionmark.app.fill",
-                        topHex: 0x3B82F6,
-                        bottomHex: 0x2563EB,
-                        isOn: env.settings.downloadSettings.confirmBeforeDownload
-                    ) {
-                        env.settings.updateDownloadSettings { $0.confirmBeforeDownload.toggle() }
-                    }
+                SettingsToggleRow(
+                    title: "下载前询问",
+                    subtitle: "开始保存前先确认文件名与下载任务",
+                    symbol: "questionmark.app.fill",
+                    isOn: Binding(
+                        get: { env.settings.downloadSettings.confirmBeforeDownload },
+                        set: { value in env.settings.updateDownloadSettings { $0.confirmBeforeDownload = value } }
+                    )
+                )
 
-                    SettingsQuickToggleCard(
-                        title: "完成后移除",
-                        symbol: "checkmark.circle.fill",
-                        topHex: 0x10B981,
-                        bottomHex: 0x059669,
-                        isOn: env.settings.downloadSettings.autoRemoveCompleted
-                    ) {
-                        env.settings.updateDownloadSettings { $0.autoRemoveCompleted.toggle() }
-                    }
-                }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+                SettingsToggleRow(
+                    title: "完成后移除",
+                    subtitle: "下载成功后自动从任务列表清理记录",
+                    symbol: "checkmark.circle.fill",
+                    tint: Color(uiColor: .systemGreen),
+                    isOn: Binding(
+                        get: { env.settings.downloadSettings.autoRemoveCompleted },
+                        set: { value in env.settings.updateDownloadSettings { $0.autoRemoveCompleted = value } }
+                    )
+                )
             } header: {
                 Text("行为")
             }

@@ -76,8 +76,8 @@ struct LoginSettingsView: View {
                 }
                 SettingsSolidButton(
                     title: "保存邮箱地址",
-                    symbol: "plus.circle.fill",
-                    tone: .accent,
+                    symbol: "plus",
+                    tone: .tinted,
                     compact: true
                 ) {
                     addProvider = .google
@@ -94,7 +94,7 @@ struct LoginSettingsView: View {
                 SettingsSolidButton(
                     title: service.signingOutProvider != nil ? "正在退出…" : "退出所有账号",
                     symbol: "rectangle.portrait.and.arrow.right",
-                    tone: .destructive,
+                    tone: .destructiveTinted,
                     isLoading: service.signingOutProvider != nil
                 ) {
                     confirmingSignOut = true
@@ -161,33 +161,19 @@ struct LoginSettingsView: View {
             UserAvatarView(
                 isSignedIn: !signedInProviders.isEmpty,
                 size: 76,
-                showsOnlineBadge: true,
+                showsOnlineBadge: false,
                 badgeRingColor: Color(uiColor: .systemGroupedBackground)
             )
             .padding(.top, 10)
 
-            HStack(spacing: 6) {
-                Text(heroTitle)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(palette.primaryText)
-                    .lineLimit(1)
-
-                if !signedInProviders.isEmpty {
-                    Text("在线")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(signedInGreen)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .overlay {
-                            Capsule()
-                                .strokeBorder(signedInGreen.opacity(0.55), lineWidth: 1)
-                        }
-                }
-            }
+            Text(heroTitle)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(palette.primaryText)
+                .lineLimit(1)
 
             Text(heroSubtitle)
                 .font(.footnote)
-                .foregroundStyle(palette.secondaryText)
+                .foregroundStyle(Color(uiColor: .secondaryLabel))
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -232,14 +218,9 @@ struct LoginSettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(provider.displayName)
                         .foregroundStyle(palette.primaryText)
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(sessionColor(session))
-                            .frame(width: 6, height: 6)
-                        Text(sessionLabel(session))
-                            .font(.caption)
-                            .foregroundStyle(palette.secondaryText)
-                    }
+                    Text(sessionLabel(session))
+                        .font(.caption)
+                        .foregroundStyle(session == .signedIn ? signedInGreen : Color(uiColor: .secondaryLabel))
                 }
                 Spacer(minLength: 0)
                 if session == .unknown {
@@ -286,13 +267,6 @@ struct LoginSettingsView: View {
         case .unknown: return "正在检查登录状态"
         case .signedIn: return "已登录"
         case .signedOut: return "未登录"
-        }
-    }
-
-    private func sessionColor(_ session: WebAccountService.BrowserSession) -> Color {
-        switch session {
-        case .signedIn: return signedInGreen
-        case .unknown, .signedOut: return palette.secondaryText.opacity(0.4)
         }
     }
 

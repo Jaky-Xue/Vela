@@ -175,8 +175,8 @@ struct UserAgentSettingsView: View {
 
                 SettingsSolidButton(
                     title: didCopyIdentity ? "已复制标识" : "复制当前标识",
-                    symbol: didCopyIdentity ? "checkmark" : "doc.on.doc.fill",
-                    tone: didCopyIdentity ? .success : .accent,
+                    symbol: didCopyIdentity ? "checkmark" : "doc.on.doc",
+                    tone: didCopyIdentity ? .success : .tinted,
                     compact: true
                 ) {
                     guard let effectiveOutgoingIdentifier else { return }

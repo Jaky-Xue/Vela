@@ -2,9 +2,9 @@
 //  AppearanceSettingsView.swift
 //  Vela
 //
-//  Visual-first appearance customization: direct 3-card mode previews, a
-//  rounded-square palette gallery, a luminous background swatch grid with
-//  solid photo-picker buttons, and live home-tile shape & size controls.
+//  Native iOS-style appearance customization: 3-card device mode previews,
+//  clean palette & background galleries, flat layered photo buttons, and
+//  live home-tile shape & spacing controls.
 //
 
 import SwiftUI
@@ -29,7 +29,7 @@ struct AppearanceSettingsView: View {
 
     var body: some View {
         List {
-            // MARK: 外观模式 (Visual 3-card device selector)
+            // MARK: 外观模式
             Section {
                 AppearanceModeCardStrip()
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -39,7 +39,7 @@ struct AppearanceSettingsView: View {
                 Text("外观模式")
             }
 
-            // MARK: 主题配色 (Direct rounded-square visual gallery)
+            // MARK: 主题配色
             Section {
                 LazyVGrid(columns: swatchColumns, spacing: 10) {
                     ForEach(BrowserPalette.all) { candidate in
@@ -62,7 +62,7 @@ struct AppearanceSettingsView: View {
                 Text("主题配色")
             }
 
-            // MARK: 全局背景 (Visual swatch grid + solid photo actions)
+            // MARK: 全局背景
             Section {
                 VStack(spacing: 12) {
                     if let image = BackgroundImageStore.load(stamp: backgroundImageStamp) {
@@ -70,11 +70,16 @@ struct AppearanceSettingsView: View {
                             Image(uiImage: image)
                                 .resizable()
                                 .scaledToFill()
-                                .frame(height: 132)
+                                .frame(height: 136)
                                 .frame(maxWidth: .infinity)
                                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            SettingsStatusCapsule(text: "自定义壁纸", color: .white, symbol: "photo.fill")
-                                .background(Color.black.opacity(0.45), in: Capsule())
+
+                            Label("自定义壁纸", systemImage: "photo.fill")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(.black.opacity(0.5), in: Capsule())
                                 .padding(10)
                         }
                     }
@@ -83,7 +88,7 @@ struct AppearanceSettingsView: View {
                         SettingsSolidButton(
                             title: backgroundImageStamp == nil ? "相册选图" : "更换壁纸",
                             symbol: "photo.on.rectangle.angled",
-                            tone: .solid(topHex: 0x0EA5E9, bottomHex: 0x0284C7),
+                            tone: .accent,
                             compact: true
                         ) {
                             showPhotoPicker = true
@@ -93,7 +98,7 @@ struct AppearanceSettingsView: View {
                             SettingsSolidButton(
                                 title: "移除图片",
                                 symbol: "trash",
-                                tone: .destructive,
+                                tone: .destructiveTinted,
                                 compact: true
                             ) {
                                 BackgroundImageStore.clear()
@@ -102,8 +107,8 @@ struct AppearanceSettingsView: View {
                         } else if env.settings.backgroundStyle != palette.visualStyle.recommendedBackground {
                             SettingsSolidButton(
                                 title: "配套 · \(palette.visualStyle.recommendedBackground.displayName)",
-                                symbol: "sparkles",
-                                tone: .solid(topHex: 0x8B5CF6, bottomHex: 0x6D28D9),
+                                symbol: "wand.and.stars",
+                                tone: .tinted,
                                 compact: true
                             ) {
                                 env.settings.backgroundStyle = palette.visualStyle.recommendedBackground
@@ -136,18 +141,26 @@ struct AppearanceSettingsView: View {
                 Text("全局背景")
             }
 
-            // MARK: 主页图标 (Live preview + visual shape cards + sliders)
+            // MARK: 主页图标
             Section {
                 HomeIconDesignPreview()
-                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
+            } header: {
+                Text("主页图标")
+            }
 
+            Section {
                 HStack(spacing: 10) {
                     shapeChoiceCard(title: "圆角", tag: "rounded", radius: 10)
-                    shapeChoiceCard(title: "圆形", tag: "circle", radius: 18)
-                    shapeChoiceCard(title: "方角", tag: "square", radius: 3)
+                    shapeChoiceCard(title: "圆形", tag: "circle", radius: 17)
+                    shapeChoiceCard(title: "方角", tag: "square", radius: 4)
                 }
-                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
 
+            Section {
                 Toggle("显示图标名称", isOn: Binding(
                     get: { env.settings.preferences.homeTileShowsTitle ?? false },
                     set: { value in env.settings.update { $0.homeTileShowsTitle = value } }
@@ -156,13 +169,13 @@ struct AppearanceSettingsView: View {
 
                 VStack(spacing: 6) {
                     HStack {
-                        Label("图标大小", systemImage: "square.resize")
-                            .font(.subheadline)
+                        Text("图标大小")
+                            .font(.body)
                         Spacer()
-                        SettingsStatusCapsule(
-                            text: "\(Int(env.settings.preferences.homeTileIconSize ?? 40)) pt",
-                            color: palette.accent
-                        )
+                        Text("\(Int(env.settings.preferences.homeTileIconSize ?? 40)) pt")
+                            .font(.subheadline)
+                            .monospacedDigit()
+                            .foregroundStyle(Color(uiColor: .secondaryLabel))
                     }
                     Slider(
                         value: Binding(
@@ -174,16 +187,17 @@ struct AppearanceSettingsView: View {
                     )
                     .tint(palette.accent)
                 }
+                .padding(.vertical, 2)
 
                 VStack(spacing: 6) {
                     HStack {
-                        Label("图标间距", systemImage: "arrow.left.and.right")
-                            .font(.subheadline)
+                        Text("图标间距")
+                            .font(.body)
                         Spacer()
-                        SettingsStatusCapsule(
-                            text: "\(Int(env.settings.preferences.homeTileSpacing ?? 12)) pt",
-                            color: palette.accent
-                        )
+                        Text("\(Int(env.settings.preferences.homeTileSpacing ?? 12)) pt")
+                            .font(.subheadline)
+                            .monospacedDigit()
+                            .foregroundStyle(Color(uiColor: .secondaryLabel))
                     }
                     Slider(
                         value: Binding(
@@ -195,8 +209,7 @@ struct AppearanceSettingsView: View {
                     )
                     .tint(palette.accent)
                 }
-            } header: {
-                Text("主页图标")
+                .padding(.vertical, 2)
             }
         }
         .navigationTitle("外观")
@@ -219,20 +232,12 @@ struct AppearanceSettingsView: View {
             env.settings.update { $0.homeTileShape = tag }
         } graphic: {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: selected
-                            ? [palette.accent, palette.accent.opacity(0.72)]
-                            : [palette.secondaryText.opacity(0.35), palette.secondaryText.opacity(0.22)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+                .fill(selected ? palette.accent : Color(uiColor: .tertiarySystemFill))
                 .frame(width: 34, height: 34)
                 .overlay {
                     Image(systemName: "globe")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(selected ? palette.onAccent : palette.secondaryText)
                 }
         }
     }
@@ -328,11 +333,11 @@ private struct AppearanceModeCardStrip: View {
             env.settings.setAppearanceMode(mode)
         } graphic: {
             preview()
-                .frame(height: 54)
+                .frame(height: 56)
                 .frame(maxWidth: .infinity)
                 .overlay {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(palette.cardStroke, lineWidth: 0.5)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
                 }
         }
     }
@@ -341,18 +346,16 @@ private struct AppearanceModeCardStrip: View {
         VStack(spacing: 4) {
             Spacer(minLength: 4)
             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(tokens.accent.opacity(0.24))
+                .fill(tokens.accent.opacity(0.22))
                 .frame(height: 12)
                 .padding(.horizontal, 6)
             Spacer(minLength: 2)
             HStack(spacing: 3) {
-                Circle().fill(tokens.controlFill).frame(width: 8, height: 8)
                 Capsule().fill(tokens.controlFill).frame(height: 9)
-                Circle().fill(tokens.controlFill).frame(width: 8, height: 8)
             }
-            .padding(.horizontal, 5)
+            .padding(.horizontal, 6)
             .padding(.vertical, 4)
-            .background(tokens.chrome, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .background(tokens.chrome, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .padding(.horizontal, 4)
             .padding(.bottom, 4)
         }
@@ -368,7 +371,7 @@ private struct BackgroundStyleSwatch: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        ZStack {
+        Group {
             if style == .solid {
                 colorScheme == .dark ? Color.black : Color.white
             } else {
@@ -378,20 +381,12 @@ private struct BackgroundStyleSwatch: View {
                     endPoint: .bottomTrailing
                 )
             }
-
-            if style != .solid {
-                Circle()
-                    .fill(.white.opacity(0.32))
-                    .frame(width: 24, height: 24)
-                    .blur(radius: 6)
-                    .offset(x: -8, y: -9)
-            }
         }
         .frame(width: 44, height: 44)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.6)
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
         }
         .accessibilityHidden(true)
     }
@@ -482,19 +477,11 @@ private struct HomeIconDesignPreview: View {
         let favorites = env.homeFavorites.favorites
 
         if favorites.isEmpty {
-            // Visual sample preview so users immediately see shape, size and spacing
-            // changes even before pinning their first favorite.
             HStack(spacing: spacing) {
                 ForEach(Self.sampleTiles, id: \.0) { letter, hex in
                     VStack(spacing: 5) {
                         RoundedRectangle(cornerRadius: cornerRadius ?? (iconSize / 2), style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color(velaHex: hex).opacity(0.85), Color(velaHex: hex)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
+                            .fill(Color(velaHex: hex))
                             .frame(width: iconSize, height: iconSize)
                             .overlay {
                                 Text(letter)
@@ -542,34 +529,24 @@ private struct HomeIconDesignPreview: View {
     }
 }
 
+/// Clean dual-tone palette preview swatch without dots, sparkles, or drop shadows.
 private struct PaletteCharacterSwatch: View {
     var palette: BrowserPalette
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let style = palette.visualStyle
-        ZStack {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [palette.light.accent.opacity(0.24), palette.light.accent.opacity(0.08)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-            Circle()
-                .fill(palette.light.accent)
-                .frame(width: 22, height: 22)
-                .overlay {
-                    Image(systemName: style.icons == .filled ? "sparkle" : "circle.fill")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.9))
-                }
-                .shadow(color: palette.light.accent.opacity(0.38), radius: 5, y: 2)
+        let tokens = palette.tokens(for: colorScheme)
+        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        VStack(spacing: 0) {
+            tokens.accent
+                .frame(height: 28)
+            tokens.chrome
+                .frame(height: 16)
         }
         .frame(width: 44, height: 44)
+        .clipShape(shape)
         .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(palette.light.accent.opacity(0.28), lineWidth: 0.75)
+            shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
         }
         .accessibilityHidden(true)
     }

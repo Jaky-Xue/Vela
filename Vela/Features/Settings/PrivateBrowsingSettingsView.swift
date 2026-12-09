@@ -2,7 +2,8 @@
 //  PrivateBrowsingSettingsView.swift
 //  Vela
 //
-//  Visual card layout for Private Browsing lock and thumbnail blur protections.
+//  Native iOS Private Browsing settings: clean status summary row and grouped
+//  native toggles for biometric lock and tab thumbnail blur.
 //
 
 import SwiftUI
@@ -13,77 +14,67 @@ struct PrivateBrowsingSettingsView: View {
     @Environment(\.browserPalette) private var palette
     @State private var lockError: String?
 
-    private let twoColumns = [
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10)
-    ]
-
     private var isPrivateOn: Bool {
         env.settings.preferences.privateBrowsingMode ?? false
     }
 
+    private var statusSummary: String {
+        let modeText = isPrivateOn ? "无痕浏览开启中" : "当前为普通浏览"
+        let lockText = env.requiresPrivateAuthentication ? "已锁定" : "已验证"
+        return "\(modeText) · \(lockText)"
+    }
+
     var body: some View {
         List {
-            // MARK: Status Hero Card
+            // MARK: Status Summary
             Section {
                 HStack(spacing: 14) {
                     VibrantIconBadge(
                         symbolName: "eyeglasses",
-                        topHex: 0x8B5CF6,
+                        topHex: 0x7C3AED,
                         bottomHex: 0x5B21B6,
-                        size: 52,
-                        symbolSize: 24,
-                        cornerRadius: 15
+                        size: 44,
+                        symbolSize: 20,
+                        cornerRadius: 11
                     )
 
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 3) {
                         Text("无痕隐私保护")
                             .font(.headline)
                             .foregroundStyle(palette.primaryText)
 
-                        HStack(spacing: 6) {
-                            SettingsStatusCapsule(
-                                text: isPrivateOn ? "无痕开启" : "普通模式",
-                                color: isPrivateOn ? Color(velaHex: 0x7C3AED) : palette.secondaryText
-                            )
-                            SettingsStatusCapsule(
-                                text: env.requiresPrivateAuthentication ? "已锁定" : "已验证",
-                                color: env.requiresPrivateAuthentication ? Color(velaHex: 0xD97706) : Color(velaHex: 0x16A34A),
-                                symbol: env.requiresPrivateAuthentication ? "lock.fill" : "checkmark"
-                            )
-                        }
+                        Text(statusSummary)
+                            .font(.footnote)
+                            .foregroundStyle(Color(uiColor: .secondaryLabel))
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.vertical, 6)
+                .padding(.vertical, 4)
             }
 
-            // MARK: 2-Column Tactile Protection Cards
+            // MARK: Protection Toggles
             Section {
-                LazyVGrid(columns: twoColumns, spacing: 10) {
-                    SettingsQuickToggleCard(
-                        title: "验证身份锁定",
-                        symbol: "faceid",
-                        topHex: 0x6366F1,
-                        bottomHex: 0x4F46E5,
-                        isOn: env.settings.preferences.lockPrivateTabs
-                    ) {
-                        toggleLock()
-                    }
+                SettingsToggleRow(
+                    title: "验证身份锁定",
+                    subtitle: "进入无痕标签页时要求面容 ID、触控 ID 或密码",
+                    symbol: "faceid",
+                    tint: Color(uiColor: .systemIndigo),
+                    isOn: Binding(
+                        get: { env.settings.preferences.lockPrivateTabs },
+                        set: { next in setLock(next) }
+                    )
+                )
 
-                    SettingsQuickToggleCard(
-                        title: "模糊标签预览",
-                        symbol: "eye.slash.fill",
-                        topHex: 0xEC4899,
-                        bottomHex: 0xDB2777,
-                        isOn: env.settings.preferences.blurPrivateTabPreviews
-                    ) {
-                        toggleBlur()
-                    }
-                }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+                SettingsToggleRow(
+                    title: "模糊标签预览",
+                    subtitle: "在标签概览和后台切换时遮蔽无痕页面画面",
+                    symbol: "eye.slash.fill",
+                    tint: Color(uiColor: .systemPurple),
+                    isOn: Binding(
+                        get: { env.settings.preferences.blurPrivateTabPreviews },
+                        set: { next in setBlur(next) }
+                    )
+                )
             } header: {
                 Text("安全选项")
             }
@@ -105,8 +96,7 @@ struct PrivateBrowsingSettingsView: View {
         }
     }
 
-    private func toggleLock() {
-        let next = !env.settings.preferences.lockPrivateTabs
+    private func setLock(_ next: Bool) {
         guard !next, env.settings.preferences.lockPrivateTabs else {
             env.settings.update { $0.lockPrivateTabs = next }
             return
@@ -126,8 +116,7 @@ struct PrivateBrowsingSettingsView: View {
         }
     }
 
-    private func toggleBlur() {
-        let next = !env.settings.preferences.blurPrivateTabPreviews
+    private func setBlur(_ next: Bool) {
         guard !next, env.settings.preferences.blurPrivateTabPreviews else {
             env.settings.update { $0.blurPrivateTabPreviews = next }
             return

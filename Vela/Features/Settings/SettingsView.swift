@@ -2,8 +2,9 @@
 //  SettingsView.swift
 //  Vela
 //
-//  The settings index uses the shared row hierarchy so titles and current
-//  values stay readable together at larger text sizes.
+//  Native iOS-style grouped settings index with system search bar, account
+//  header card, shadowless squircle icons, and clean trailing status labels.
+//
 
 import SwiftUI
 import UIKit
@@ -38,15 +39,6 @@ struct SettingsView: View {
                 }
             }
 
-            if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Section {
-                    quickDashboardGrid
-                        .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                }
-            }
-
             ForEach(visibleSections) { section in
                 Section {
                     ForEach(section.rows) { row in
@@ -59,9 +51,9 @@ struct SettingsView: View {
                 } header: {
                     if !section.title.isEmpty {
                         Text(section.title)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.footnote.weight(.medium))
                             .textCase(nil)
-                            .foregroundStyle(palette.secondaryText)
+                            .foregroundStyle(Color(uiColor: .secondaryLabel))
                     }
                 }
             }
@@ -76,20 +68,13 @@ struct SettingsView: View {
         }
         .settingsList()
         .scrollDismissesKeyboard(.immediately)
+        .searchable(
+            text: $searchText,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: "搜索设置"
+        )
         .task {
             await env.services.webAccounts.refreshSessions()
-        }
-        // A safe-area inset rather than a sibling above the list: the bar then
-        // shares the list's own background instead of stacking a second veil
-        // over the sheet, and it stays put while the rows scroll under it.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            searchField
-                .padding(.horizontal, BrowserSpacing.regular)
-                .padding(.top, 8)
-                .padding(.bottom, 10)
-                // Rows scroll under the bar; the fill keeps them from reading
-                // through it.
-                .background(Color(uiColor: .systemGroupedBackground))
         }
         .navigationDestination(item: $pushedDestination) { destination in
             destination.view
@@ -145,121 +130,7 @@ struct SettingsView: View {
         if !savedAccounts.isEmpty {
             return "\(savedAccounts.count) 个本机账号"
         }
-        return "Google · Apple 账号"
-    }
-
-    // MARK: - Quick Visual Dashboard
-
-    private var quickDashboardGrid: some View {
-        let columns = dynamicTypeSize.isAccessibilitySize
-            ? [GridItem(.flexible())]
-            : [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
-        let blockerOn = env.settings.contentBlocker.enabled
-        let privateOn = env.settings.preferences.privateBrowsingMode ?? false
-        let activeEngine = env.settings.preferences.searchEngine.activeEngine
-
-        return LazyVGrid(columns: columns, spacing: 10) {
-            quickDashboardCard(
-                title: "外观",
-                value: appearanceDetail,
-                accent: palette.accent,
-                destination: .appearance
-            ) {
-                ZStack {
-                    LinearGradient(
-                        colors: [palette.light.accent, palette.light.accent.opacity(0.65)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    Image(systemName: "paintpalette.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                .frame(width: 36, height: 36)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
-
-            quickDashboardCard(
-                title: "搜索引擎",
-                value: activeEngine.name,
-                accent: Color(velaHex: 0x2563EB),
-                destination: .searchEngine
-            ) {
-                SearchEngineIconView(engine: activeEngine, size: 36)
-            }
-
-            quickDashboardCard(
-                title: "广告拦截",
-                value: blockerOn ? "已开启" : "已关闭",
-                accent: blockerOn ? Color(velaHex: 0x16A34A) : palette.secondaryText,
-                destination: .contentBlocker
-            ) {
-                VibrantIconBadge(
-                    symbolName: "hand.raised.fill",
-                    topHex: blockerOn ? 0x22C55E : 0x94A3B8,
-                    bottomHex: blockerOn ? 0x15803D : 0x64748B,
-                    size: 36,
-                    symbolSize: 16,
-                    cornerRadius: 10
-                )
-            }
-
-            quickDashboardCard(
-                title: "无痕浏览",
-                value: privateOn ? "保护中" : "标准",
-                accent: privateOn ? Color(velaHex: 0x6D28D9) : Color(velaHex: 0x4F46E5),
-                destination: .privateBrowsing
-            ) {
-                VibrantIconBadge(
-                    symbolName: "eyeglasses",
-                    topHex: 0x8B5CF6,
-                    bottomHex: 0x5B21B6,
-                    size: 36,
-                    symbolSize: 16,
-                    cornerRadius: 10
-                )
-            }
-        }
-    }
-
-    private func quickDashboardCard<Icon: View>(
-        title: String,
-        value: String,
-        accent: Color,
-        destination: SettingsDestination,
-        @ViewBuilder icon: () -> Icon
-    ) -> some View {
-        Button {
-            BrowserHaptics.lightImpact()
-            pushedDestination = destination
-        } label: {
-            HStack(spacing: 10) {
-                icon()
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(palette.primaryText)
-                        .lineLimit(1)
-                    Text(value)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(accent)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                Color(uiColor: .secondarySystemGroupedBackground),
-                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(palette.cardStroke, lineWidth: 0.75)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(.plain)
+        return "登录 Google、Apple 账号，管理本机账号"
     }
 
     private func maskedAddress(_ email: String) -> String {
@@ -277,87 +148,27 @@ struct SettingsView: View {
             font: BrowserTypography.headline,
             highlight: palette.matchHighlight
         )
-        return HStack(spacing: BrowserSpacing.regular - 2) {
+        return HStack(spacing: 14) {
             UserAvatarView(
                 isSignedIn: !signedInProviders.isEmpty,
-                size: min(accountAvatarSize, 64)
+                size: min(accountAvatarSize, 62),
+                showsOnlineBadge: false
             )
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(highlightedTitle)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-
-                    if !signedInProviders.isEmpty {
-                        Text("在线")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Color(velaHex: 0x16A34A))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(
-                                Color(velaHex: 0x22C55E).opacity(0.14),
-                                in: Capsule()
-                            )
-                    }
-                }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(highlightedTitle)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
 
                 Text(accountSubtitle)
-                    .font(BrowserTypography.footnote)
-                    .foregroundStyle(palette.secondaryText)
+                    .font(.footnote)
+                    .foregroundStyle(Color(uiColor: .secondaryLabel))
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 4)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-    }
-
-    // MARK: - Search
-
-    /// The field above the list. It stays put while the rows scroll: the
-    /// search is how a long list is avoided, so it should not be the first
-    /// thing to scroll away.
-    private var searchField: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(palette.secondaryText)
-                .accessibilityHidden(true)
-
-            TextField("搜索设置", text: $searchText)
-                .textFieldStyle(.plain)
-                .font(.body)
-                .foregroundStyle(palette.primaryText)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-
-            if !searchText.isEmpty {
-                Button {
-                    searchText = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(palette.secondaryText)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("清除搜索")
-            }
-        }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 44)
-        .background(
-            Color(uiColor: .secondarySystemGroupedBackground),
-            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(palette.cardStroke, lineWidth: 0.75)
-                .allowsHitTesting(false)
-        }
     }
 
     // MARK: - The map
@@ -375,12 +186,12 @@ struct SettingsView: View {
             SettingsSectionSpec(title: "网页与内容", rows: [
                 SettingsRowSpec(destination: .searchEngine, detail: env.settings.preferences.searchEngine.activeEngine.name),
                 SettingsRowSpec(destination: .userAgent),
-                SettingsRowSpec(destination: .contentBlocker, detail: env.settings.contentBlocker.enabled ? "" : "已关闭"),
+                SettingsRowSpec(destination: .contentBlocker, detail: env.settings.contentBlocker.enabled ? "已开启" : "已关闭"),
                 SettingsRowSpec(destination: .elementHide),
-                SettingsRowSpec(destination: .userScripts, detail: env.settings.preferences.userScriptsEnabled ? "" : "已关闭")
+                SettingsRowSpec(destination: .userScripts, detail: env.settings.preferences.userScriptsEnabled ? "已开启" : "已关闭")
             ]),
             SettingsSectionSpec(title: "隐私与安全", rows: [
-                SettingsRowSpec(destination: .privateBrowsing),
+                SettingsRowSpec(destination: .privateBrowsing, detail: (env.settings.preferences.privateBrowsingMode ?? false) ? "已开启" : ""),
                 SettingsRowSpec(destination: .safeBrowsing),
                 SettingsRowSpec(destination: .sitePermissions),
                 SettingsRowSpec(destination: .externalNavigation),
@@ -389,7 +200,7 @@ struct SettingsView: View {
             SettingsSectionSpec(title: "密码与数据", rows: [
                 SettingsRowSpec(destination: .passwords),
                 SettingsRowSpec(destination: .downloads, detail: env.downloads.activeCount > 0
-                    ? "\(env.downloads.activeCount) 项正在下载" : ""),
+                    ? "\(env.downloads.activeCount) 项下载" : ""),
                 SettingsRowSpec(destination: .dataTransfer),
                 SettingsRowSpec(destination: .clearData)
             ]),
@@ -419,39 +230,55 @@ struct SettingsView: View {
 
     private func settingsRow(_ row: SettingsRowSpec) -> some View {
         let highlightedTitle = OmniboxTextHighlighter.highlighted(
-            row.title, query: searchText, accent: palette.primaryText, base: palette.primaryText,
-            font: BrowserTypography.body, highlight: palette.matchHighlight
+            row.title,
+            query: searchText,
+            accent: palette.accent,
+            base: palette.primaryText,
+            font: BrowserTypography.body,
+            highlight: palette.matchHighlight
         )
-        return BrowserListRow(title: row.title, subtitle: row.detail, highlightedTitle: highlightedTitle) {
-            SettingsRowIcon(
-                destination: row.destination,
-                filled: true
-            )
-        } trailing: {
-            if row.destination == .searchEngine {
-                SearchEngineIconView(
-                    engine: env.settings.preferences.searchEngine.activeEngine,
-                    size: 22
-                )
-            } else if row.destination == .contentBlocker {
-                SettingsStatusCapsule(
-                    text: env.settings.contentBlocker.enabled ? "已开启" : "已关闭",
-                    color: env.settings.contentBlocker.enabled ? Color(velaHex: 0x16A34A) : palette.secondaryText
-                )
-            } else if row.destination == .userScripts {
-                SettingsStatusCapsule(
-                    text: env.settings.preferences.userScriptsEnabled ? "已开启" : "已关闭",
-                    color: env.settings.preferences.userScriptsEnabled ? Color(velaHex: 0x2563EB) : palette.secondaryText
-                )
-            } else if row.destination == .appearance {
-                Circle()
-                    .fill(palette.accent)
-                    .frame(width: 14, height: 14)
-                    .overlay {
-                        Circle().strokeBorder(.white.opacity(0.65), lineWidth: 1.5)
+        return HStack(spacing: 12) {
+            SettingsRowIcon(destination: row.destination, filled: true)
+
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(highlightedTitle)
+                        .foregroundStyle(palette.primaryText)
+                    if !row.detail.isEmpty {
+                        Text(row.detail)
+                            .font(.footnote)
+                            .foregroundStyle(Color(uiColor: .secondaryLabel))
                     }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text(highlightedTitle)
+                    .foregroundStyle(palette.primaryText)
+                    .lineLimit(1)
+
+                Spacer(minLength: 8)
+
+                if row.destination == .searchEngine {
+                    HStack(spacing: 6) {
+                        SearchEngineIconView(
+                            engine: env.settings.preferences.searchEngine.activeEngine,
+                            size: 18
+                        )
+                        Text(row.detail)
+                            .font(.subheadline)
+                            .foregroundStyle(Color(uiColor: .secondaryLabel))
+                            .lineLimit(1)
+                    }
+                } else if !row.detail.isEmpty {
+                    Text(row.detail)
+                        .font(.subheadline)
+                        .foregroundStyle(Color(uiColor: .secondaryLabel))
+                        .lineLimit(1)
+                }
             }
         }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 

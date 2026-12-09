@@ -2,7 +2,8 @@
 //  SafeBrowsingSettingsView.swift
 //  Vela
 //
-//  Visual shield-card selector for Tracking Protection and HTTPS-First mode.
+//  Native iOS Safe Browsing settings: clean 3-card Tracking Protection picker
+//  with quiet footer status, plus a native grouped HTTPS-First toggle row.
 //
 
 import SwiftUI
@@ -18,31 +19,20 @@ struct SafeBrowsingSettingsView: View {
 
     var body: some View {
         List {
-            // MARK: 跟踪保护 (3-column visual shield cards)
+            // MARK: 跟踪保护
             Section {
-                VStack(spacing: 12) {
-                    HStack(spacing: 10) {
-                        ForEach(TrackingProtectionLevel.allCases) { option in
-                            let palettePair = colors(for: option)
-                            SettingsChoiceCard(
-                                title: option.displayName,
-                                symbol: symbol(for: option),
-                                topHex: palettePair.top,
-                                bottomHex: palettePair.bottom,
-                                isSelected: option == level
-                            ) {
-                                apply(option)
-                            }
+                HStack(spacing: 10) {
+                    ForEach(TrackingProtectionLevel.allCases) { option in
+                        let palettePair = colors(for: option)
+                        SettingsChoiceCard(
+                            title: option.displayName,
+                            symbol: symbol(for: option),
+                            topHex: palettePair.top,
+                            bottomHex: palettePair.bottom,
+                            isSelected: option == level
+                        ) {
+                            apply(option)
                         }
-                    }
-
-                    HStack(spacing: 8) {
-                        SettingsStatusCapsule(
-                            text: statusBadgeText,
-                            color: statusBadgeColor,
-                            symbol: level == .off ? "shield.slash" : "checkmark.shield.fill"
-                        )
-                        Spacer(minLength: 0)
                     }
                 }
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -50,23 +40,24 @@ struct SafeBrowsingSettingsView: View {
                 .listRowSeparator(.hidden)
             } header: {
                 Text("跟踪保护")
+            } footer: {
+                Label(statusBadgeText, systemImage: level == .off ? "shield.slash" : "checkmark.shield.fill")
+                    .font(.footnote)
+                    .foregroundStyle(statusBadgeColor)
             }
 
-            // MARK: 安全连接 (Tactile quick toggle card)
+            // MARK: 安全连接
             Section {
-                let httpsFirst = env.settings.preferences.webSecurity.httpsFirstNavigation
-                SettingsQuickToggleCard(
+                SettingsToggleRow(
                     title: "HTTPS 优先",
+                    subtitle: "优先尝试通过加密连接访问网页",
                     symbol: "lock.shield.fill",
-                    topHex: 0x22C55E,
-                    bottomHex: 0x16A34A,
-                    isOn: httpsFirst
-                ) {
-                    env.settings.update { $0.webSecurity.httpsFirstNavigation = !httpsFirst }
-                }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+                    tint: Color(uiColor: .systemGreen),
+                    isOn: Binding(
+                        get: { env.settings.preferences.webSecurity.httpsFirstNavigation },
+                        set: { value in env.settings.update { $0.webSecurity.httpsFirstNavigation = value } }
+                    )
+                )
             } header: {
                 Text("安全连接")
             }
@@ -95,16 +86,16 @@ struct SafeBrowsingSettingsView: View {
     private var statusBadgeText: String {
         let blocker = env.services.contentBlocker
         if blocker.trackingError != nil { return "规则异常" }
-        guard level != .off else { return "仅系统防跟踪" }
+        guard level != .off else { return "当前仅启用系统默认防跟踪" }
         guard blocker.trackingLevelInForce == level else { return "规则准备中…" }
         return "已防护 \(blocker.trackingRuleCount) 项跟踪服务"
     }
 
     private var statusBadgeColor: Color {
         let blocker = env.services.contentBlocker
-        if blocker.trackingError != nil { return Color(velaHex: 0xDC2626) }
-        if level == .off { return palette.secondaryText }
-        return Color(velaHex: 0x16A34A)
+        if blocker.trackingError != nil { return Color(uiColor: .systemRed) }
+        if level == .off { return Color(uiColor: .secondaryLabel) }
+        return Color(uiColor: .systemGreen)
     }
 
     private func apply(_ option: TrackingProtectionLevel) {

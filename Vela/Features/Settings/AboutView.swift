@@ -2,8 +2,8 @@
 //  AboutView.swift
 //  Vela
 //
-//  Visual About screen featuring app hero card, live GitHub Releases version
-//  detection & update download flow, onboarding replay, and compact license tiles.
+//  Native iOS About screen featuring a clean app hero, live GitHub Releases
+//  version update check with flat layered iOS buttons, and borderless shortcut tiles.
 //
 
 import SwiftUI
@@ -14,6 +14,7 @@ import UIKit
 struct AboutView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
 
     @State private var updater = AppUpdateService()
@@ -35,44 +36,39 @@ struct AboutView: View {
 
     var body: some View {
         List {
-            // MARK: App Hero & Live Version Status
+            // MARK: App Hero
             Section {
-                VStack(spacing: 14) {
+                VStack(spacing: 12) {
                     Image("AppLogo")
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 82, height: 82)
-                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .frame(width: 76, height: 76)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.8)
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
                         }
-                        .shadow(color: palette.accent.opacity(0.24), radius: 16, y: 8)
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.30 : 0.08), radius: 10, y: 4)
 
-                    VStack(spacing: 6) {
+                    VStack(spacing: 4) {
                         Text("Vela")
                             .font(.title2.weight(.bold))
                             .foregroundStyle(palette.primaryText)
 
-                        HStack(spacing: 8) {
-                            SettingsStatusCapsule(
-                                text: "v\(updater.currentVersion)",
-                                color: palette.accent
-                            )
-                            versionStatusBadge
-                        }
+                        Text("版本 \(updater.currentVersion) (\(Self.buildVersion))")
+                            .font(.footnote)
+                            .monospacedDigit()
+                            .foregroundStyle(Color(uiColor: .secondaryLabel))
                     }
+
+                    versionStatusBadge
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
+                .padding(.vertical, 18)
                 .background(
                     Color(uiColor: .secondarySystemGroupedBackground),
-                    in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: 18, style: .continuous)
                 )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(palette.cardStroke, lineWidth: 0.75)
-                }
                 .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 4, trailing: 0))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -88,15 +84,14 @@ struct AboutView: View {
                 Text("版本更新")
             }
 
-            // MARK: Visual Quick Shortcut Tiles
+            // MARK: Explore & License
             Section {
                 LazyVGrid(columns: twoColumns, spacing: 10) {
                     SettingsActionTile(
                         title: "使用指南",
-                        subtitle: "重温动画引导",
-                        symbol: "sparkles",
-                        topHex: 0x8B5CF6,
-                        bottomHex: 0x6D28D9
+                        subtitle: "重温功能引导",
+                        symbol: "book.pages.fill",
+                        tint: Color(uiColor: .systemIndigo)
                     ) {
                         showsWelcome = true
                     }
@@ -105,8 +100,7 @@ struct AboutView: View {
                         title: "GitHub 主页",
                         subtitle: "源码与发布页",
                         symbol: "chevron.left.forwardslash.chevron.right",
-                        topHex: 0x334155,
-                        bottomHex: 0x0F172A
+                        tint: palette.primaryText
                     ) {
                         openURLInBrowser(AppUpdateService.repositoryURL)
                     }
@@ -115,8 +109,7 @@ struct AboutView: View {
                         title: "开源协议",
                         subtitle: "GPL-3.0",
                         symbol: "doc.text.fill",
-                        topHex: 0x0EA5E9,
-                        bottomHex: 0x0284C7
+                        tint: Color(uiColor: .systemBlue)
                     ) {
                         openURLInBrowser(URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")!)
                     }
@@ -125,8 +118,7 @@ struct AboutView: View {
                         title: "发布记录",
                         subtitle: "历史版本",
                         symbol: "tag.fill",
-                        topHex: 0x10B981,
-                        bottomHex: 0x059669
+                        tint: Color(uiColor: .systemGreen)
                     ) {
                         openURLInBrowser(AppUpdateService.releasesPageURL)
                     }
@@ -165,31 +157,28 @@ struct AboutView: View {
     private var versionStatusBadge: some View {
         switch updater.state {
         case .idle:
-            SettingsStatusCapsule(
-                text: "Build \(Self.buildVersion)",
-                color: palette.secondaryText
-            )
+            EmptyView()
         case .checking:
             SettingsStatusCapsule(
-                text: "检测中…",
-                color: Color(velaHex: 0x2563EB)
+                text: "正在检查更新…",
+                color: palette.accent
             )
         case .upToDate:
             SettingsStatusCapsule(
-                text: "已是最新",
-                color: Color(velaHex: 0x16A34A),
+                text: "已是最新版本",
+                color: Color(uiColor: .systemGreen),
                 symbol: "checkmark.circle.fill"
             )
         case let .updateAvailable(release):
             SettingsStatusCapsule(
-                text: "新版 v\(release.version)",
-                color: Color(velaHex: 0xEA580C),
+                text: "发现新版 v\(release.version)",
+                color: Color(uiColor: .systemOrange),
                 symbol: "arrow.up.circle.fill"
             )
         case .failed:
             SettingsStatusCapsule(
-                text: "检测失败",
-                color: Color(velaHex: 0xDC2626),
+                text: "检查失败",
+                color: Color(uiColor: .systemRed),
                 symbol: "exclamationmark.triangle.fill"
             )
         }
@@ -197,7 +186,7 @@ struct AboutView: View {
 
     @ViewBuilder
     private var updateActionCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             switch updater.state {
             case .idle:
                 SettingsSolidButton(
@@ -216,22 +205,15 @@ struct AboutView: View {
                 ) {}
 
             case let .upToDate(_, checkedAt):
-                HStack(spacing: 10) {
-                    VibrantIconBadge(
-                        symbolName: "checkmark.seal.fill",
-                        topHex: 0x22C55E,
-                        bottomHex: 0x16A34A,
-                        size: 38,
-                        symbolSize: 18,
-                        cornerRadius: 11
-                    )
+                HStack(spacing: 12) {
+                    statusIconCircle(symbol: "checkmark", color: Color(uiColor: .systemGreen))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("当前已是最新版本")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(palette.primaryText)
                         Text("检测时间 \(checkedAt.formatted(date: .omitted, time: .shortened))")
                             .font(.caption)
-                            .foregroundStyle(palette.secondaryText)
+                            .foregroundStyle(Color(uiColor: .secondaryLabel))
                     }
                     Spacer(minLength: 0)
                 }
@@ -240,10 +222,6 @@ struct AboutView: View {
                     Color(uiColor: .secondarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                 )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color(velaHex: 0x16A34A).opacity(0.35), lineWidth: 1)
-                }
 
                 SettingsSolidButton(
                     title: "重新检测",
@@ -256,15 +234,8 @@ struct AboutView: View {
 
             case let .updateAvailable(release):
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 10) {
-                        VibrantIconBadge(
-                            symbolName: "arrow.down.app.fill",
-                            topHex: 0x3B82F6,
-                            bottomHex: 0x2563EB,
-                            size: 42,
-                            symbolSize: 20,
-                            cornerRadius: 12
-                        )
+                    HStack(spacing: 12) {
+                        statusIconCircle(symbol: "arrow.down.app.fill", color: palette.accent)
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
                                 Text("发现新版本 v\(release.version)")
@@ -277,7 +248,7 @@ struct AboutView: View {
                             if let date = release.publishedAt {
                                 Text(date.formatted(date: .abbreviated, time: .omitted))
                                     .font(.caption)
-                                    .foregroundStyle(palette.secondaryText)
+                                    .foregroundStyle(Color(uiColor: .secondaryLabel))
                             }
                         }
                         Spacer(minLength: 0)
@@ -286,7 +257,7 @@ struct AboutView: View {
                     if !release.notes.isEmpty {
                         Text(release.notes)
                             .font(.caption)
-                            .foregroundStyle(palette.secondaryText)
+                            .foregroundStyle(Color(uiColor: .secondaryLabel))
                             .lineLimit(3)
                     }
 
@@ -294,7 +265,7 @@ struct AboutView: View {
                         SettingsSolidButton(
                             title: release.ipaDownloadURL != nil ? "下载新版 IPA" : "前往更新",
                             symbol: "arrow.down.circle.fill",
-                            tone: .success,
+                            tone: .accent,
                             compact: true
                         ) {
                             openURLInBrowser(release.primaryDownloadURL)
@@ -303,7 +274,7 @@ struct AboutView: View {
                         SettingsSolidButton(
                             title: "更新详情",
                             symbol: "doc.plaintext",
-                            tone: .solid(topHex: 0x3B82F6, bottomHex: 0x2563EB),
+                            tone: .tinted,
                             compact: true
                         ) {
                             showsReleaseNotes = true
@@ -313,30 +284,19 @@ struct AboutView: View {
                 .padding(14)
                 .background(
                     Color(uiColor: .secondarySystemGroupedBackground),
-                    in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                 )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(palette.accent.opacity(0.45), lineWidth: 1.2)
-                }
 
             case let .failed(message):
                 VStack(spacing: 10) {
-                    HStack(spacing: 10) {
-                        VibrantIconBadge(
-                            symbolName: "wifi.exclamationmark",
-                            topHex: 0xEF4444,
-                            bottomHex: 0xDC2626,
-                            size: 36,
-                            symbolSize: 16,
-                            cornerRadius: 10
-                        )
+                    HStack(spacing: 12) {
+                        statusIconCircle(symbol: "wifi.exclamationmark", color: Color(uiColor: .systemRed))
                         Text(message)
                             .font(.subheadline)
                             .foregroundStyle(palette.primaryText)
                         Spacer(minLength: 0)
                     }
-                    .padding(12)
+                    .padding(14)
                     .background(
                         Color(uiColor: .secondarySystemGroupedBackground),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -345,7 +305,7 @@ struct AboutView: View {
                     SettingsSolidButton(
                         title: "重试检查更新",
                         symbol: "arrow.clockwise",
-                        tone: .accent,
+                        tone: .tinted,
                         compact: true
                     ) {
                         Task { await updater.checkForUpdates() }
@@ -353,6 +313,18 @@ struct AboutView: View {
                 }
             }
         }
+    }
+
+    private func statusIconCircle(symbol: String, color: Color) -> some View {
+        ZStack {
+            Circle()
+                .fill(color.opacity(colorScheme == .dark ? 0.22 : 0.12))
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(color)
+        }
+        .frame(width: 38, height: 38)
+        .accessibilityHidden(true)
     }
 
     private func openURLInBrowser(_ url: URL) {
@@ -364,6 +336,7 @@ struct AboutView: View {
 
 private struct ReleaseNotesSheet: View {
     @Environment(\.browserPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
 
     var release: AppReleaseInfo
@@ -375,14 +348,15 @@ private struct ReleaseNotesSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 12) {
-                        VibrantIconBadge(
-                            symbolName: "sparkles",
-                            topHex: 0x3B82F6,
-                            bottomHex: 0x1D4ED8,
-                            size: 46,
-                            symbolSize: 20,
-                            cornerRadius: 13
-                        )
+                        ZStack {
+                            Circle()
+                                .fill(palette.accent.opacity(colorScheme == .dark ? 0.22 : 0.12))
+                            Image(systemName: "arrow.down.app.fill")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(palette.accent)
+                        }
+                        .frame(width: 44, height: 44)
+
                         VStack(alignment: .leading, spacing: 3) {
                             Text(release.title)
                                 .font(.title3.weight(.bold))
@@ -390,7 +364,7 @@ private struct ReleaseNotesSheet: View {
                             HStack(spacing: 6) {
                                 SettingsStatusCapsule(text: release.tagName, color: palette.accent)
                                 if let size = release.formattedAssetSize {
-                                    SettingsStatusCapsule(text: size, color: Color(velaHex: 0x16A34A))
+                                    SettingsStatusCapsule(text: size, color: Color(uiColor: .systemGreen))
                                 }
                             }
                         }
@@ -413,7 +387,7 @@ private struct ReleaseNotesSheet: View {
                         SettingsSolidButton(
                             title: release.ipaDownloadURL != nil ? "下载新版 IPA" : "前往下载",
                             symbol: "arrow.down.circle.fill",
-                            tone: .success,
+                            tone: .accent,
                             action: onDownload
                         )
 
@@ -428,6 +402,7 @@ private struct ReleaseNotesSheet: View {
                 }
                 .padding(20)
             }
+            .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("更新详情")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

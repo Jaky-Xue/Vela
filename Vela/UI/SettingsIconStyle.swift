@@ -9,7 +9,7 @@
 
 import SwiftUI
 
-/// A vibrant rounded-square gradient badge carrying a crisp pure-white SF Symbol.
+/// A crisp iOS Settings-style rounded-square badge carrying a pure-white SF Symbol.
 struct VibrantIconBadge: View {
     let symbolName: String
     let topHex: UInt32
@@ -19,8 +19,6 @@ struct VibrantIconBadge: View {
     var cornerRadius: CGFloat = BrowserRadius.chip
     var filled: Bool = true
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         ZStack {
@@ -28,8 +26,8 @@ struct VibrantIconBadge: View {
                 .fill(
                     LinearGradient(
                         colors: [Color(velaHex: topHex), Color(velaHex: bottomHex)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+                        startPoint: .top,
+                        endPoint: .bottom
                     )
                 )
 
@@ -38,22 +36,8 @@ struct VibrantIconBadge: View {
                 .symbolRenderingMode(.monochrome)
                 .font(.system(size: symbolSize, weight: .semibold))
                 .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.16), radius: 0.6, y: 0.5)
         }
         .frame(width: size, height: size)
-        .overlay {
-            shape
-                .strokeBorder(
-                    Color.white.opacity(colorScheme == .dark ? 0.22 : 0.28),
-                    lineWidth: 0.5
-                )
-                .allowsHitTesting(false)
-        }
-        .shadow(
-            color: Color(velaHex: bottomHex).opacity(colorScheme == .dark ? 0.34 : 0.24),
-            radius: 3,
-            y: 1.5
-        )
         .accessibilityHidden(true)
     }
 }
@@ -61,7 +45,7 @@ struct VibrantIconBadge: View {
 struct SettingsRowIcon: View {
     let destination: SettingsDestination
     let filled: Bool
-    @ScaledMetric(relativeTo: .body) private var size = BrowserControlSize.iconTile
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 29
 
     init(destination: SettingsDestination, filled: Bool = true) {
         self.destination = destination
@@ -74,9 +58,9 @@ struct SettingsRowIcon: View {
             topHex: destination.iconTopHex,
             bottomHex: destination.iconBottomHex,
             size: size,
-            symbolSize: max(BrowserControlSize.tileSymbol, size * 0.48),
-            cornerRadius: max(BrowserRadius.chip, size * 0.28),
-            filled: true
+            symbolSize: max(14, size * 0.48),
+            cornerRadius: max(7, size * 0.24),
+            filled: filled
         )
     }
 }

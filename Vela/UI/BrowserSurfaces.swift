@@ -138,16 +138,15 @@ struct SettingsListStyle: ViewModifier {
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(Color(uiColor: .systemGroupedBackground))
-            .toolbarBackground(Color(uiColor: .systemGroupedBackground), for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarBackground(.automatic, for: .navigationBar)
             .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
             .foregroundStyle(palette.primaryText)
             .tint(palette.accent)
-            .listSectionSpacing(BrowserSpacing.group)
-            .listRowInsets(EdgeInsets(top: BrowserSpacing.compact, leading: BrowserSpacing.regular,
-                                      bottom: BrowserSpacing.compact, trailing: BrowserSpacing.regular))
-            .listRowSeparatorTint(palette.separator)
-            .environment(\.defaultMinListRowHeight, BrowserControlSize.listRow)
+            .listSectionSpacing(18)
+            .listRowInsets(EdgeInsets(top: 10, leading: BrowserSpacing.regular,
+                                      bottom: 10, trailing: BrowserSpacing.regular))
+            .listRowSeparatorTint(Color(uiColor: .separator))
+            .environment(\.defaultMinListRowHeight, 46)
             .textFieldStyle(.roundedBorder)
     }
 }

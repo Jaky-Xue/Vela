@@ -2,8 +2,9 @@
 //  ContentBlockerSettingsView.swift
 //  Vela
 //
-//  Visual dashboard for Ad & Tracker Blocker: master switch card, 3-column
-//  rule metrics, solid colored action buttons, and compact whitelist manager.
+//  Native iOS Ad & Tracker Blocker settings: native master toggle row,
+//  unified hairline-divided rule metric strip, flat layered action buttons,
+//  and clean whitelist management.
 //
 
 import SwiftUI
@@ -27,57 +28,39 @@ struct ContentBlockerSettingsView: View {
         return host
     }
 
-    private let threeColumns = [
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10)
-    ]
-
     var body: some View {
         List {
-            // MARK: Master Switch + Metric Dashboard
+            // MARK: Master Switch
+            Section {
+                SettingsToggleRow(
+                    title: "广告与跟踪器拦截",
+                    subtitle: "自动拦截常见广告、弹窗与第三方追踪器",
+                    symbol: "hand.raised.fill",
+                    tint: Color(uiColor: .systemGreen),
+                    isOn: Binding(
+                        get: { settings.enabled },
+                        set: { value in
+                            env.settings.updateContentBlocker { $0.enabled = value }
+                            env.applyContentBlockerSettings()
+                        }
+                    )
+                )
+            }
+
+            // MARK: Unified Rule Metrics & Actions
             Section {
                 VStack(spacing: 12) {
-                    SettingsQuickToggleCard(
-                        title: "广告与跟踪器拦截",
-                        symbol: "hand.raised.fill",
-                        topHex: 0x22C55E,
-                        bottomHex: 0x15803D,
-                        isOn: settings.enabled
-                    ) {
-                        env.settings.updateContentBlocker { $0.enabled.toggle() }
-                        env.applyContentBlockerSettings()
-                    }
-
-                    LazyVGrid(columns: threeColumns, spacing: 10) {
-                        SettingsMetricCard(
-                            title: "拦截规则",
-                            value: ruleCountText,
-                            symbol: "shield.fill",
-                            topHex: 0x22C55E,
-                            bottomHex: 0x15803D
-                        )
-                        SettingsMetricCard(
-                            title: "元素隐藏",
-                            value: "\(blocker.hiddenRuleCount)",
-                            symbol: "eye.slash.fill",
-                            topHex: 0x6366F1,
-                            bottomHex: 0x4F46E5
-                        )
-                        SettingsMetricCard(
-                            title: "跳过规则",
-                            value: "\(blocker.skippedRuleCount)",
-                            symbol: "forward.fill",
-                            topHex: 0xF59E0B,
-                            bottomHex: 0xD97706
-                        )
-                    }
+                    SettingsMetricStrip(items: [
+                        SettingsMetricItem(title: "拦截规则", value: ruleCountText),
+                        SettingsMetricItem(title: "元素隐藏", value: "\(blocker.hiddenRuleCount)"),
+                        SettingsMetricItem(title: "跳过规则", value: "\(blocker.skippedRuleCount)")
+                    ])
 
                     HStack(spacing: 10) {
                         SettingsSolidButton(
                             title: "过滤规则",
-                            symbol: "line.3.horizontal.decrease.circle.fill",
-                            tone: .solid(topHex: 0x3B82F6, bottomHex: 0x2563EB),
+                            symbol: "line.3.horizontal.decrease.circle",
+                            tone: .accent,
                             compact: true
                         ) {
                             showFilterSources = true
@@ -86,7 +69,7 @@ struct ContentBlockerSettingsView: View {
                         SettingsSolidButton(
                             title: blocker.isCompiling ? "编译中…" : "更新规则",
                             symbol: "arrow.clockwise",
-                            tone: .solid(topHex: 0x10B981, bottomHex: 0x059669),
+                            tone: .tinted,
                             isLoading: blocker.isCompiling,
                             compact: true
                         ) {
@@ -97,6 +80,8 @@ struct ContentBlockerSettingsView: View {
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
+            } header: {
+                Text("规则概览")
             }
 
             if let error = blocker.lastError, !error.isEmpty {
@@ -109,14 +94,21 @@ struct ContentBlockerSettingsView: View {
 
             // MARK: Whitelist
             Section {
-                if !settings.whitelistedHosts.isEmpty {
+                if settings.whitelistedHosts.isEmpty {
+                    Text("暂未添加放行网站")
+                        .font(.footnote)
+                        .foregroundStyle(Color(uiColor: .secondaryLabel))
+                } else {
                     ForEach(settings.whitelistedHosts, id: \.self) { host in
                         HStack(spacing: 10) {
                             SiteIconView(host: host, size: 22)
                             Text(host)
-                                .font(.subheadline)
+                                .font(.body)
+                                .lineLimit(1)
                             Spacer(minLength: 0)
-                            SettingsStatusCapsule(text: "放行", color: Color(velaHex: 0xF59E0B))
+                            Text("已放行")
+                                .font(.footnote)
+                                .foregroundStyle(Color(uiColor: .secondaryLabel))
                         }
                     }
                     .onDelete { offsets in
@@ -135,7 +127,7 @@ struct ContentBlockerSettingsView: View {
                     SettingsSolidButton(
                         title: "添加网站",
                         symbol: "plus",
-                        tone: .accent,
+                        tone: .tinted,
                         compact: true
                     ) {
                         newHost = ""
@@ -145,8 +137,8 @@ struct ContentBlockerSettingsView: View {
                     if let host = activeHost, !isWhitelisted(host) {
                         SettingsSolidButton(
                             title: "放行当前站",
-                            symbol: "checkmark.circle.fill",
-                            tone: .solid(topHex: 0xF59E0B, bottomHex: 0xD97706),
+                            symbol: "checkmark.circle",
+                            tone: .secondary,
                             compact: true
                         ) {
                             addActiveSite()

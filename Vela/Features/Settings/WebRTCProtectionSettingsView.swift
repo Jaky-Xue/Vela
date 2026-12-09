@@ -2,7 +2,8 @@
 //  WebRTCProtectionSettingsView.swift
 //  Vela
 //
-//  Visual card selector for WebRTC leak-protection policy.
+//  Native iOS WebRTC leak-protection settings: native master toggle row and
+//  clean 2x2 policy selection cards.
 //
 
 import SwiftUI
@@ -22,20 +23,16 @@ struct WebRTCProtectionSettingsView: View {
     var body: some View {
         List {
             Section {
-                SettingsQuickToggleCard(
+                SettingsToggleRow(
                     title: "WebRTC 泄露防护",
+                    subtitle: "限制网页通过 WebRTC 探测本地或真实 IP",
                     symbol: "network.badge.shield.half.filled",
-                    topHex: 0x0EA5E9,
-                    bottomHex: 0x0284C7,
-                    isOn: isEnabled
-                ) {
-                    applyEnabled(!isEnabled)
-                }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-            } header: {
-                Text("防护开关")
+                    tint: Color(uiColor: .systemTeal),
+                    isOn: Binding(
+                        get: { isEnabled },
+                        set: { applyEnabled($0) }
+                    )
+                )
             }
 
             Section {
