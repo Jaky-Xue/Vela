@@ -50,6 +50,8 @@ public final class AppServices {
     public let commands: BrowserCommandCenter
     /// 广告拦截: the built-in filter list and the sites it leaves alone.
     public let contentBlocker: ContentBlocker
+    /// 应用内代理: iOS 17+ native ProxyConfiguration binding for WebKit and URLSession.
+    public let proxy: AppProxyService
 
     /// Set when the database could not be opened. Every window shows the same
     /// error, because there is only one database.
@@ -69,6 +71,7 @@ public final class AppServices {
         self.webAccounts = WebAccountService()
         self.commands = BrowserCommandCenter()
         self.contentBlocker = ContentBlocker(settings: settings)
+        self.proxy = AppProxyService(settings: settings)
         self.permissionAudit = PermissionAuditService()
 
         // The picture used to belong to the home alone; it is the shell's
@@ -150,6 +153,7 @@ public final class AppServices {
         guard !didBoot else { return }
         didBoot = true
 
+        proxy.applyCurrentProxy()
         bookmarks.reload()
         // The home's shelf used to be bookmark ids; carry the grid an existing
         // install already had into the independent store exactly once.

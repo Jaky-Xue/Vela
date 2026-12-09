@@ -18,7 +18,7 @@ public final class ContentBlocker {
     private let settings: SettingsService
     private let store: WKContentRuleListStore
     private let cacheDirectory: URL
-    private let session: URLSession
+    private let injectedSession: URLSession?
     private var compiledList: WKContentRuleList?
     private var hasRestoredCache = false
 
@@ -42,10 +42,16 @@ public final class ContentBlocker {
         self.store = store ?? WKContentRuleListStore.default()
         self.cacheDirectory = cacheDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Vela/Filters", isDirectory: true)
+        self.injectedSession = session
+    }
+
+    private func makeFetchSession() -> (session: URLSession, owned: Bool) {
+        if let injectedSession { return (injectedSession, false) }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.urlCredentialStorage = nil
-        self.session = session ?? URLSession(configuration: configuration, delegate: FilterHTTPSRedirectPolicy(), delegateQueue: nil)
+        AppProxyRuntime.shared.applyToAppServiceSession(configuration)
+        return (URLSession(configuration: configuration, delegate: FilterHTTPSRedirectPolicy(), delegateQueue: nil), true)
     }
 
     public func ruleList(forHost host: String?) -> WKContentRuleList? {
@@ -276,7 +282,9 @@ public final class ContentBlocker {
         request.setValue("text/plain", forHTTPHeaderField: "Accept")
         if let etag = original.etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
         if let modified = original.lastModified { request.setValue(modified, forHTTPHeaderField: "If-Modified-Since") }
-        let (data, response) = try await BoundedHTTPData.load(request, limit: FilterValidation.sourceByteLimit, session: session)
+        let (fetchSession, owned) = makeFetchSession()
+        defer { if owned { fetchSession.invalidateAndCancel() } }
+        let (data, response) = try await BoundedHTTPData.load(request, limit: FilterValidation.sourceByteLimit, session: fetchSession)
         guard let http = response as? HTTPURLResponse, response.url?.scheme == "https" else { throw FilterError.invalid("订阅响应无效") }
         var source = original
         if http.statusCode == 304, let hash = source.cacheHash,
@@ -286,9 +294,9 @@ public final class ContentBlocker {
         guard http.statusCode == 200, response.mimeType?.lowercased() != "text/html",
               response.expectedContentLength <= FilterValidation.sourceByteLimit else { throw FilterError.invalid("订阅状态、类型或大小不符合要求") }
         guard let text = String(data: data, encoding: .utf8) else { throw FilterError.invalid("订阅须为 UTF-8 文本") }
-        let (expanded, hasIncludes) = try await FilterIncludeResolver.expandResolved(text, base: response.url ?? url) { [session] child in
+        let (expanded, hasIncludes) = try await FilterIncludeResolver.expandResolved(text, base: response.url ?? url) { [fetchSession] child in
             var request = URLRequest(url: child); request.timeoutInterval = 30
-            let (data, response) = try await BoundedHTTPData.load(request, limit: FilterValidation.sourceByteLimit, session: session)
+            let (data, response) = try await BoundedHTTPData.load(request, limit: FilterValidation.sourceByteLimit, session: fetchSession)
             guard let http = response as? HTTPURLResponse, http.statusCode == 200, response.url?.scheme == "https",
                   response.mimeType?.lowercased() != "text/html", let text = String(data: data, encoding: .utf8) else { throw FilterError.invalid("include 下载失败") }
             return (text, response.url ?? child)

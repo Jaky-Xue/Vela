@@ -119,7 +119,9 @@ public final class AppUpdateService {
     public init(
         currentVersion: String = AppUpdateService.bundleInstalledVersion(),
         loader: @escaping DataLoader = { request in
-            try await URLSession.shared.data(for: request)
+            let session = AppProxyRuntime.shared.makeEphemeralSession(timeoutForRequest: 12, timeoutForResource: 20)
+            defer { session.invalidateAndCancel() }
+            return try await session.data(for: request)
         }
     ) {
         self.currentVersion = currentVersion

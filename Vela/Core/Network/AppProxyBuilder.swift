@@ -1,0 +1,217 @@
+//
+//  AppProxyBuilder.swift
+//  Vela
+//
+//  Translates `AppProxySettings` into iOS 17+ `Network.ProxyConfiguration`
+//  values and exposes a thread-safe runtime snapshot for URLSession factories.
+//
+
+import Foundation
+import Network
+
+public enum AppProxyValidationError: LocalizedError, Equatable, Sendable {
+    case emptyHost
+    case invalidHost
+    case invalidPort
+    case missingCredentials
+    case emptyMatchDomains
+
+    public var errorDescription: String? {
+        switch self {
+        case .emptyHost:
+            return "请填写代理服务器地址。"
+        case .invalidHost:
+            return "代理服务器地址格式无效。"
+        case .invalidPort:
+            return "端口号必须在 1 到 65535 之间。"
+        case .missingCredentials:
+            return "启用认证后请填写用户名和密码。"
+        case .emptyMatchDomains:
+            return "「仅指定域名」模式下至少需要填写一个域名。"
+        }
+    }
+}
+
+public enum AppProxyBuilder {
+    /// Splits user-entered domain rules separated by newlines, commas,
+    /// semicolons, or whitespace into normalized host patterns.
+    public static func parseDomainList(_ text: String) -> [String] {
+        let separators = CharacterSet.newlines
+            .union(.whitespaces)
+            .union(CharacterSet(charactersIn: ",;，；"))
+        let raw = text.components(separatedBy: separators)
+        return normalizeDomains(raw)
+    }
+
+    /// Normalizes domain patterns for `ProxyConfiguration.excludedDomains` /
+    /// `matchDomains`, removing schemes, paths, whitespace, and duplicates.
+    public static func normalizeDomains(_ domains: [String]) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for raw in domains {
+            var token = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !token.isEmpty else { continue }
+            if let range = token.range(of: "://") {
+                token = String(token[range.upperBound...])
+            }
+            if let slash = token.firstIndex(of: "/") {
+                token = String(token[..<slash])
+            }
+            if let query = token.firstIndex(of: "?") {
+                token = String(token[..<query])
+            }
+            if token.hasPrefix("."), token.count > 1 {
+                token = "*" + token
+            }
+            guard !token.isEmpty, seen.insert(token).inserted else { continue }
+            result.append(token)
+        }
+        return result
+    }
+
+    public static func validate(_ profile: ProxyProfile, password: String) throws {
+        let host = profile.cleanedHost
+        guard !host.isEmpty else { throw AppProxyValidationError.emptyHost }
+        guard !host.contains(where: { $0.isWhitespace || $0.isNewline }) else {
+            throw AppProxyValidationError.invalidHost
+        }
+        guard (1...65_535).contains(profile.port) else {
+            throw AppProxyValidationError.invalidPort
+        }
+        if profile.requiresAuth {
+            let user = profile.username.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !user.isEmpty, !password.isEmpty else {
+                throw AppProxyValidationError.missingCredentials
+            }
+        }
+        if profile.routingMode == .onlyMatchingDomains,
+           normalizeDomains(profile.matchDomains).isEmpty {
+            throw AppProxyValidationError.emptyMatchDomains
+        }
+    }
+
+    public static func makeConfiguration(
+        for profile: ProxyProfile,
+        password: String
+    ) throws -> ProxyConfiguration {
+        try validate(profile, password: password)
+        guard let port = NWEndpoint.Port(rawValue: UInt16(profile.port)) else {
+            throw AppProxyValidationError.invalidPort
+        }
+        let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(profile.cleanedHost), port: port)
+
+        var configuration: ProxyConfiguration
+        switch profile.protocolType {
+        case .http:
+            configuration = ProxyConfiguration(httpCONNECTProxy: endpoint, tlsOptions: nil)
+        case .https:
+            configuration = ProxyConfiguration(httpCONNECTProxy: endpoint, tlsOptions: NWProtocolTLS.Options())
+        case .socks5:
+            configuration = ProxyConfiguration(socksv5Proxy: endpoint)
+        }
+
+        if profile.requiresAuth {
+            configuration.applyCredential(
+                username: profile.username.trimmingCharacters(in: .whitespacesAndNewlines),
+                password: password
+            )
+        }
+
+        switch profile.routingMode {
+        case .global:
+            let excluded = normalizeDomains(profile.bypassDomains)
+            if !excluded.isEmpty {
+                configuration.excludedDomains = excluded
+            }
+        case .onlyMatchingDomains:
+            let matched = normalizeDomains(profile.matchDomains)
+            configuration.matchDomains = matched
+        }
+
+        return configuration
+    }
+
+    public static func makeConfigurations(
+        settings: AppProxySettings,
+        passwordProvider: (String) -> String?
+    ) -> [ProxyConfiguration] {
+        guard settings.enabled, let profile = settings.activeProfile else {
+            return []
+        }
+        let password = passwordProvider(profile.id) ?? ""
+        guard let config = try? makeConfiguration(for: profile, password: password) else {
+            return []
+        }
+        return [config]
+    }
+
+    public static func apply(
+        _ configurations: [ProxyConfiguration],
+        to sessionConfiguration: URLSessionConfiguration
+    ) {
+        sessionConfiguration.proxyConfigurations = configurations
+    }
+}
+
+/// Thread-safe snapshot of active in-app proxy configurations so off-main-actor
+/// `URLSession` factories and WebKit data stores can read them synchronously.
+public final class AppProxyRuntime: @unchecked Sendable {
+    public static let shared = AppProxyRuntime()
+
+    private let lock = NSLock()
+    private var _webConfigurations: [ProxyConfiguration] = []
+    private var _appServiceConfigurations: [ProxyConfiguration] = []
+
+    public init() {}
+
+    public var webConfigurations: [ProxyConfiguration] {
+        lock.lock()
+        defer { lock.unlock() }
+        return _webConfigurations
+    }
+
+    public var appServiceConfigurations: [ProxyConfiguration] {
+        lock.lock()
+        defer { lock.unlock() }
+        return _appServiceConfigurations
+    }
+
+    public var hasActiveAppServiceProxy: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return !_appServiceConfigurations.isEmpty
+    }
+
+    public func update(
+        webConfigurations: [ProxyConfiguration],
+        appServiceConfigurations: [ProxyConfiguration]
+    ) {
+        lock.lock()
+        _webConfigurations = webConfigurations
+        _appServiceConfigurations = appServiceConfigurations
+        lock.unlock()
+    }
+
+    public func applyToAppServiceSession(_ configuration: URLSessionConfiguration) {
+        let active = appServiceConfigurations
+        if !active.isEmpty {
+            configuration.proxyConfigurations = active
+        }
+    }
+
+    public func makeEphemeralSession(
+        timeoutForRequest: TimeInterval = 30,
+        timeoutForResource: TimeInterval = 60,
+        delegate: URLSessionDelegate? = nil,
+        delegateQueue: OperationQueue? = nil
+    ) -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        configuration.urlCache = nil
+        configuration.timeoutIntervalForRequest = timeoutForRequest
+        configuration.timeoutIntervalForResource = timeoutForResource
+        applyToAppServiceSession(configuration)
+        return URLSession(configuration: configuration, delegate: delegate, delegateQueue: delegateQueue)
+    }
+}

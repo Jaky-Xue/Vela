@@ -87,6 +87,7 @@ extension SettingsDestination {
         case .sitePermissions: return "网站权限"
         case .externalNavigation: return "外部应用跳转"
         case .webrtc: return "WebRTC 泄露防护"
+        case .proxy: return "应用内代理"
         case .clearData: return "清除浏览数据"
         case .dataTransfer: return "导入与导出"
         case .about: return "关于 Vela"
@@ -112,6 +113,7 @@ extension SettingsDestination {
         case .sitePermissions: return "lock.shield"
         case .externalNavigation: return "arrow.up.forward.app"
         case .webrtc: return "shield.lefthalf.filled"
+        case .proxy: return "network"
         case .clearData: return "trash"
         case .dataTransfer: return "arrow.up.arrow.down.circle"
         case .about: return "info.circle"
@@ -156,6 +158,8 @@ extension SettingsDestination {
             return "外部 应用 跳转 链接 打开 external app link scheme"
         case .webrtc:
             return "webrtc 泄露 防护 地址 ip leak protection"
+        case .proxy:
+            return "应用内代理 代理 proxy socks5 http https 分流 绕过 节点 网络"
         case .clearData:
             return "清除 数据 缓存 历史 记录 全部 clear data cache history cookie"
         case .dataTransfer:

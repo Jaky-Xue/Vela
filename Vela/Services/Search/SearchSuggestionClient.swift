@@ -247,7 +247,7 @@ final class SearchSuggestionClient: SearchSuggestionProviding {
         let createdAt: Date
     }
 
-    private let session: URLSession
+    private let injectedSession: URLSession?
     private var cache: [String: Cached] = [:]
     private var lastRequestAt: Date?
 
@@ -264,7 +264,7 @@ final class SearchSuggestionClient: SearchSuggestionProviding {
     private static let userAgent = BrowserUserAgent.mobileIdentifier
 
     init(session: URLSession? = nil) {
-        self.session = session ?? Self.makeSession()
+        self.injectedSession = session
     }
 
     private static func makeSession() -> URLSession {
@@ -276,6 +276,7 @@ final class SearchSuggestionClient: SearchSuggestionProviding {
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.waitsForConnectivity = false
+        AppProxyRuntime.shared.applyToAppServiceSession(configuration)
         return URLSession(configuration: configuration)
     }
 
@@ -312,7 +313,9 @@ final class SearchSuggestionClient: SearchSuggestionProviding {
         )
 
         do {
-            let (data, response) = try await session.data(for: request)
+            let activeSession = injectedSession ?? Self.makeSession()
+            defer { if injectedSession == nil { activeSession.invalidateAndCancel() } }
+            let (data, response) = try await activeSession.data(for: request)
             guard !Task.isCancelled else { return [] }
             guard let http = response as? HTTPURLResponse,
                   (200..<300).contains(http.statusCode),

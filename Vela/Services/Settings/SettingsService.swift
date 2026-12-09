@@ -28,6 +28,7 @@ public final class SettingsService {
         static let appearanceMode = "org.vela.browser.appearance-mode"
         static let siteDisplay = "org.vela.browser.site-display"
         static let contentBlocker = "org.vela.browser.content-blocker"
+        static let proxySettings = "org.vela.browser.proxy-settings"
     }
 
     public private(set) var preferences: BrowserPreferences {
@@ -75,6 +76,11 @@ public final class SettingsService {
         didSet { persist(userScriptSettings, key: Key.userScripts) }
     }
 
+    /// In-app proxy configuration (HTTP CONNECT / HTTPS / SOCKS5).
+    public private(set) var proxySettings: AppProxySettings {
+        didSet { persist(proxySettings, key: Key.proxySettings) }
+    }
+
     private let defaults: UserDefaults
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
@@ -100,6 +106,11 @@ public final class SettingsService {
         self.userScriptSettings = Self.load(
             UserScriptSettings.self,
             key: Key.userScripts,
+            from: defaults
+        ) ?? .default
+        self.proxySettings = Self.load(
+            AppProxySettings.self,
+            key: Key.proxySettings,
             from: defaults
         ) ?? .default
         // An unknown or absent value follows the system, which is the only
@@ -243,6 +254,12 @@ public final class SettingsService {
         var copy = downloadSettings
         mutate(&copy)
         downloadSettings = copy
+    }
+
+    public func updateProxySettings(_ mutate: (inout AppProxySettings) -> Void) {
+        var copy = proxySettings
+        mutate(&copy)
+        proxySettings = copy
     }
 
     public func updateManualElementHide(_ mutate: (inout ManualElementHideSettings) -> Void) {

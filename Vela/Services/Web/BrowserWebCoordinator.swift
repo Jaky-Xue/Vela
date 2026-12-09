@@ -22,6 +22,7 @@
 //
 
 import Foundation
+import Network
 import UIKit
 import WebKit
 import Observation
@@ -87,6 +88,7 @@ public final class BrowserWebCoordinator: NSObject {
     var userScriptCommandFrames: [String: WKFrameInfo] = [:]
     @ObservationIgnored private let userScriptValueObserver = UserScriptValueObserver()
     @ObservationIgnored let userScriptPolicyObserver = UserScriptValueObserver()
+    @ObservationIgnored private let proxyObserver = NotificationObserverToken()
 
     /// What is known about the navigation each live web view is running.
     ///
@@ -178,6 +180,13 @@ public final class BrowserWebCoordinator: NSObject {
         self.navigationLog = navigationLog
         super.init()
         observeScriptPolicy()
+        proxyObserver.token = NotificationCenter.default.addObserver(
+            forName: .velaProxySettingsChanged, object: nil, queue: nil
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.syncProxyToPrivateDataStore()
+            }
+        }
         fullscreenKeyboardObserver.token = NotificationCenter.default.addObserver(
             forName: UIResponder.keyboardWillShowNotification, object: nil, queue: nil
         ) { [weak self] _ in
@@ -887,8 +896,13 @@ extension BrowserWebCoordinator: BrowserWebViewConfigurationProviding {
     func privateWebsiteDataStore() -> WKWebsiteDataStore {
         if let sharedPrivateDataStore { return sharedPrivateDataStore }
         let store = WKWebsiteDataStore.nonPersistent()
+        store.proxyConfigurations = AppProxyRuntime.shared.webConfigurations
         sharedPrivateDataStore = store
         return store
+    }
+
+    private func syncProxyToPrivateDataStore() {
+        sharedPrivateDataStore?.proxyConfigurations = AppProxyRuntime.shared.webConfigurations
     }
 
     /// Removes the current private store from service and returns it.

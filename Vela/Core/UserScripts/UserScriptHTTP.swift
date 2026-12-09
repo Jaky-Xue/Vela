@@ -48,6 +48,7 @@ enum UserScriptHTTP {
                 let config = URLSessionConfiguration.ephemeral
                 config.httpCookieStorage = nil; config.httpShouldSetCookies = false
                 config.urlCredentialStorage = nil; config.urlCache = nil
+                AppProxyRuntime.shared.applyToAppServiceSession(config)
                 let queue = OperationQueue(); queue.maxConcurrentOperationCount = 1
                 receiver.session = URLSession(configuration: config, delegate: receiver, delegateQueue: queue)
                 receiver.task = receiver.session.dataTask(with: request)

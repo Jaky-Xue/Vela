@@ -668,6 +668,7 @@ public final class UserScriptService {
             let configuration = URLSessionConfiguration.ephemeral
             configuration.httpCookieStorage = nil
             configuration.urlCredentialStorage = nil
+            AppProxyRuntime.shared.applyToAppServiceSession(configuration)
             let session = URLSession(configuration: configuration)
             defer { session.invalidateAndCancel() }
             let (data, response) = try await BoundedHTTPData.load(request, limit: limit, session: session)

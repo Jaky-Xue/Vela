@@ -195,7 +195,8 @@ struct SettingsView: View {
                 SettingsRowSpec(destination: .safeBrowsing),
                 SettingsRowSpec(destination: .sitePermissions),
                 SettingsRowSpec(destination: .externalNavigation),
-                SettingsRowSpec(destination: .webrtc)
+                SettingsRowSpec(destination: .webrtc),
+                SettingsRowSpec(destination: .proxy, detail: env.proxy.statusDetail)
             ]),
             SettingsSectionSpec(title: "密码与数据", rows: [
                 SettingsRowSpec(destination: .passwords),
@@ -333,6 +334,7 @@ enum SettingsDestination: String, Identifiable, Hashable, CaseIterable {
     case sitePermissions
     case externalNavigation
     case webrtc
+    case proxy
     case clearData
     case dataTransfer
     case about
@@ -360,6 +362,7 @@ enum SettingsDestination: String, Identifiable, Hashable, CaseIterable {
         case .sitePermissions: SitePermissionsSettingsView()
         case .externalNavigation: ExternalNavigationSettingsView()
         case .webrtc: WebRTCProtectionSettingsView()
+        case .proxy: ProxySettingsView()
         case .clearData: ClearDataView()
         case .dataTransfer: DataTransferSettingsView()
         case .about: AboutView()

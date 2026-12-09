@@ -623,6 +623,7 @@ extension SettingsDestination {
         case .sitePermissions: return 0x1D4ED8
         case .externalNavigation: return 0xDC2626
         case .webrtc: return 0x0891B2
+        case .proxy: return 0x4F46E5
         case .clearData: return 0xE02424
         case .dataTransfer: return 0x108A54
         case .about: return 0x3B5BDB
@@ -648,6 +649,7 @@ extension SettingsDestination {
         case .sitePermissions: return 0x1E3A8A
         case .externalNavigation: return 0xB91C1C
         case .webrtc: return 0x0E7490
+        case .proxy: return 0x3730A3
         case .clearData: return 0xB01818
         case .dataTransfer: return 0x0B6B40
         case .about: return 0x2B44B0

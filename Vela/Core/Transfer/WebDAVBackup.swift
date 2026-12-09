@@ -156,6 +156,7 @@ struct WebDAVClient {
         configuration.urlCache = nil
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 120
+        AppProxyRuntime.shared.applyToAppServiceSession(configuration)
         return URLSession(configuration: configuration)
     }
 

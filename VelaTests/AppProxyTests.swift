@@ -1,0 +1,148 @@
+//
+//  AppProxyTests.swift
+//  VelaTests
+//
+//  Unit tests for iOS 17+ native in-app proxy models, domain normalization,
+//  validation, ProxyConfiguration building, runtime snapshot, and persistence.
+//
+
+import XCTest
+import Foundation
+import Network
+@testable import Vela
+
+final class AppProxyTests: XCTestCase {
+    func testDomainParsingAndNormalizationStripsSchemesPathsAndDuplicates() {
+        let parsed = AppProxyBuilder.parseDomainList("""
+        https://Example.COM/path?a=1
+        .internal.corp, *.local;  localhost
+        example.com
+        """)
+        XCTAssertEqual(parsed, ["example.com", "*.internal.corp", "*.local", "localhost"])
+    }
+
+    func testCleanedHostStripsSchemePathAndIPv6Brackets() {
+        let httpProfile = ProxyProfile(host: "  https://proxy.example.com/foo  ", port: 8443)
+        XCTAssertEqual(httpProfile.cleanedHost, "proxy.example.com")
+
+        let ipv6Profile = ProxyProfile(host: "[::1]", port: 1080)
+        XCTAssertEqual(ipv6Profile.cleanedHost, "::1")
+    }
+
+    func testValidationRejectsInvalidProfiles() {
+        XCTAssertThrowsError(try AppProxyBuilder.validate(ProxyProfile(host: "   ", port: 1080), password: "")) { error in
+            XCTAssertEqual(error as? AppProxyValidationError, .emptyHost)
+        }
+
+        XCTAssertThrowsError(try AppProxyBuilder.validate(ProxyProfile(host: "127.0.0.1", port: 0), password: "")) { error in
+            XCTAssertEqual(error as? AppProxyValidationError, .invalidPort)
+        }
+
+        XCTAssertThrowsError(try AppProxyBuilder.validate(ProxyProfile(host: "127.0.0.1", port: 70_000), password: "")) { error in
+            XCTAssertEqual(error as? AppProxyValidationError, .invalidPort)
+        }
+
+        let authMissing = ProxyProfile(host: "127.0.0.1", port: 1080, requiresAuth: true, username: "alice")
+        XCTAssertThrowsError(try AppProxyBuilder.validate(authMissing, password: "")) { error in
+            XCTAssertEqual(error as? AppProxyValidationError, .missingCredentials)
+        }
+
+        let emptyMatch = ProxyProfile(
+            host: "127.0.0.1",
+            port: 1080,
+            routingMode: .onlyMatchingDomains,
+            matchDomains: []
+        )
+        XCTAssertThrowsError(try AppProxyBuilder.validate(emptyMatch, password: "")) { error in
+            XCTAssertEqual(error as? AppProxyValidationError, .emptyMatchDomains)
+        }
+    }
+
+    func testMakeConfigurationBuildsHTTPHTTPSAndSOCKS5WithRoutingRules() throws {
+        let globalHTTP = ProxyProfile(
+            protocolType: .http,
+            host: "127.0.0.1",
+            port: 7890,
+            requiresAuth: true,
+            username: "user",
+            routingMode: .global,
+            bypassDomains: ["localhost", "127.0.0.1"]
+        )
+        let httpConfig = try AppProxyBuilder.makeConfiguration(for: globalHTTP, password: "secret")
+        XCTAssertEqual(httpConfig.excludedDomains, ["localhost", "127.0.0.1"])
+        XCTAssertTrue(httpConfig.matchDomains.isEmpty)
+
+        let httpsProfile = ProxyProfile(
+            protocolType: .https,
+            host: "proxy.example.com",
+            port: 8443,
+            routingMode: .onlyMatchingDomains,
+            matchDomains: ["github.com", "*.githubusercontent.com"]
+        )
+        let httpsConfig = try AppProxyBuilder.makeConfiguration(for: httpsProfile, password: "")
+        XCTAssertEqual(httpsConfig.matchDomains, ["github.com", "*.githubusercontent.com"])
+
+        let socksProfile = ProxyProfile(
+            protocolType: .socks5,
+            host: "127.0.0.1",
+            port: 1080,
+            routingMode: .global,
+            bypassDomains: ["localhost"]
+        )
+        let socksConfig = try AppProxyBuilder.makeConfiguration(for: socksProfile, password: "")
+        XCTAssertEqual(socksConfig.excludedDomains, ["localhost"])
+    }
+
+    func testMakeConfigurationsRespectsEnabledFlag() {
+        let profile = ProxyProfile(protocolType: .socks5, host: "127.0.0.1", port: 1080)
+        var settings = AppProxySettings(enabled: false, activeProfileId: profile.id, profiles: [profile])
+        XCTAssertTrue(AppProxyBuilder.makeConfigurations(settings: settings, passwordProvider: { _ in nil }).isEmpty)
+
+        settings.enabled = true
+        XCTAssertEqual(AppProxyBuilder.makeConfigurations(settings: settings, passwordProvider: { _ in nil }).count, 1)
+    }
+
+    func testAppProxyRuntimeAppliesConfigurationsToSessionConfiguration() throws {
+        let runtime = AppProxyRuntime()
+        let profile = ProxyProfile(protocolType: .socks5, host: "127.0.0.1", port: 1080)
+        let proxyConfig = try AppProxyBuilder.makeConfiguration(for: profile, password: "")
+
+        runtime.update(webConfigurations: [proxyConfig], appServiceConfigurations: [proxyConfig])
+        XCTAssertTrue(runtime.hasActiveAppServiceProxy)
+
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        runtime.applyToAppServiceSession(sessionConfig)
+        XCTAssertEqual(sessionConfig.proxyConfigurations.count, 1)
+
+        runtime.update(webConfigurations: [proxyConfig], appServiceConfigurations: [])
+        XCTAssertFalse(runtime.hasActiveAppServiceProxy)
+        let directConfig = URLSessionConfiguration.ephemeral
+        runtime.applyToAppServiceSession(directConfig)
+        XCTAssertTrue(directConfig.proxyConfigurations.isEmpty)
+    }
+
+    @MainActor
+    func testProxySettingsPersistAcrossSettingsServiceReload() {
+        let suite = "AppProxyTests-\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suite) else {
+            XCTFail("could not create isolated UserDefaults")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let service = SettingsService(defaults: defaults)
+        let profile = ProxyProfile(name: "Local Clash", protocolType: .http, host: "127.0.0.1", port: 7890)
+        service.updateProxySettings { proxy in
+            proxy.profiles = [profile]
+            proxy.activeProfileId = profile.id
+            proxy.enabled = true
+            proxy.applyToAppServices = false
+        }
+
+        let reloaded = SettingsService(defaults: defaults)
+        XCTAssertTrue(reloaded.proxySettings.enabled)
+        XCTAssertEqual(reloaded.proxySettings.activeProfile?.name, "Local Clash")
+        XCTAssertEqual(reloaded.proxySettings.activeProfile?.port, 7890)
+        XCTAssertFalse(reloaded.proxySettings.applyToAppServices)
+    }
+}
