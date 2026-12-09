@@ -29,6 +29,7 @@ public final class SettingsService {
         static let siteDisplay = "org.vela.browser.site-display"
         static let contentBlocker = "org.vela.browser.content-blocker"
         static let proxySettings = "org.vela.browser.proxy-settings"
+        static let customHome = "org.vela.browser.custom-home"
     }
 
     public private(set) var preferences: BrowserPreferences {
@@ -81,6 +82,11 @@ public final class SettingsService {
         didSet { persist(proxySettings, key: Key.proxySettings) }
     }
 
+    /// Custom new-tab homepage (native shelf, custom HTML, or custom URL).
+    public private(set) var customHome: CustomHomeSettings {
+        didSet { persist(customHome, key: Key.customHome) }
+    }
+
     private let defaults: UserDefaults
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
@@ -111,6 +117,11 @@ public final class SettingsService {
         self.proxySettings = Self.load(
             AppProxySettings.self,
             key: Key.proxySettings,
+            from: defaults
+        ) ?? .default
+        self.customHome = Self.load(
+            CustomHomeSettings.self,
+            key: Key.customHome,
             from: defaults
         ) ?? .default
         // An unknown or absent value follows the system, which is the only
@@ -260,6 +271,12 @@ public final class SettingsService {
         var copy = proxySettings
         mutate(&copy)
         proxySettings = copy
+    }
+
+    public func updateCustomHome(_ mutate: (inout CustomHomeSettings) -> Void) {
+        var copy = customHome
+        mutate(&copy)
+        customHome = copy
     }
 
     public func updateManualElementHide(_ mutate: (inout ManualElementHideSettings) -> Void) {

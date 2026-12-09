@@ -141,6 +141,26 @@ struct AppearanceSettingsView: View {
                 Text("全局背景")
             }
 
+            // MARK: 主页样式
+            Section {
+                NavigationLink {
+                    CustomHomeSettingsView()
+                } label: {
+                    HStack {
+                        Label("自定义主页", systemImage: env.settings.customHome.mode.symbolName)
+                            .foregroundStyle(palette.primaryText)
+                        Spacer()
+                        Text(env.settings.customHome.mode.displayName)
+                            .font(.subheadline)
+                            .foregroundStyle(Color(uiColor: .secondaryLabel))
+                    }
+                }
+            } header: {
+                Text("主页")
+            } footer: {
+                Text("支持原生图标页、自定义 HTML 页面或自定义起始网址。")
+            }
+
             // MARK: 主页图标
             Section {
                 HomeIconDesignPreview()

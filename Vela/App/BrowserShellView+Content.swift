@@ -115,23 +115,60 @@ extension BrowserShellView {
             Group {
                 switch baseSurface {
                 case .home:
-                    NewTabHomeView(
-                        settings: env.settings,
-                        favoritesService: tab.privacyMode == .private
-                            ? env.services.privateHomeFavorites : env.homeFavorites,
-                        tabManager: tabManager,
-                        isPrivate: tab.privacyMode == .private,
-                        onNavigate: { url in navigate(to: url, in: tab) },
-                        onChromeSwipe: { translation in
-                            guard canDragChromeAway else { return }
-                            if translation < -48 {
-                                setChromeHidden(true)
-                            } else if translation > 48 {
-                                setChromeHidden(false)
-                            }
+                    Group {
+                        if env.settings.customHome.isCustomActive(isPrivate: tab.privacyMode == .private) {
+                            CustomHomeWebView(
+                                settings: env.settings,
+                                isPrivate: tab.privacyMode == .private,
+                                onNavigate: { url in navigate(to: url, in: tab) },
+                                onOpenInNewTab: { url in
+                                    tabManager.openTab(
+                                        url: url,
+                                        privacyMode: tab.privacyMode,
+                                        openSource: .shortcut,
+                                        activate: !env.settings.preferences.openNewTabsInBackground
+                                    )
+                                },
+                                onSearch: { query in
+                                    if let url = env.settings.preferences.searchEngine.activeEngine.searchUrl(for: query) {
+                                        navigate(to: url, in: tab)
+                                    }
+                                },
+                                onChromeSwipe: { translation in
+                                    guard canDragChromeAway else { return }
+                                    if translation < -48 {
+                                        setChromeHidden(true)
+                                    } else if translation > 48 {
+                                        setChromeHidden(false)
+                                    }
+                                },
+                                onOpenSettings: {
+                                    openSettings(.appearance)
+                                },
+                                onSwitchToNative: {
+                                    env.settings.updateCustomHome { $0.mode = .native }
+                                }
+                            )
+                        } else {
+                            NewTabHomeView(
+                                settings: env.settings,
+                                favoritesService: tab.privacyMode == .private
+                                    ? env.services.privateHomeFavorites : env.homeFavorites,
+                                tabManager: tabManager,
+                                isPrivate: tab.privacyMode == .private,
+                                onNavigate: { url in navigate(to: url, in: tab) },
+                                onChromeSwipe: { translation in
+                                    guard canDragChromeAway else { return }
+                                    if translation < -48 {
+                                        setChromeHidden(true)
+                                    } else if translation > 48 {
+                                        setChromeHidden(false)
+                                    }
+                                }
+                            )
                         }
-                    )
-                    .id("home-\(tab.id)")
+                    }
+                    .id("home-\(tab.id)-\(env.settings.customHome.mode.rawValue)")
                     .safeAreaInset(edge: .top) { padTopClearance }
                     .safeAreaInset(edge: .bottom) {
                         // The command bar floats over the surface's tail; the

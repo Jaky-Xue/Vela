@@ -129,7 +129,7 @@ extension SettingsDestination {
         case .general:
             return "通用 基础 启动 默认 阅后即焚 自动关闭标签页 general startup basic"
         case .appearance:
-            return "外观 主题 配色 颜色 深浅色 夜间 背景 图标 字体 theme appearance palette color"
+            return "外观 主题 配色 颜色 深浅色 夜间 背景 图标 字体 主页 自定义主页 html theme appearance palette color homepage"
         case .toolbar:
             return "工具栏 地址栏 底部 顶部 按钮 toolbar bar"
         case .menuPanel:
