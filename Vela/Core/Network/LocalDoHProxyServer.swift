@@ -142,18 +142,14 @@ public final class LocalDoHProxyServer: @unchecked Sendable {
         let newListener = try NWListener(using: parameters, on: .any)
 
         return try await withCheckedThrowingContinuation { continuation in
-            let resumeLock = NSLock()
-            var resumed = false
+            let gate = OneShotFlag()
 
             newListener.stateUpdateHandler = { [weak self] state in
                 guard let self else { return }
                 switch state {
                 case .ready:
                     let boundPort = newListener.port?.rawValue ?? 0
-                    resumeLock.lock()
-                    let shouldResume = !resumed
-                    resumed = true
-                    resumeLock.unlock()
+                    let shouldResume = gate.tryClaim()
 
                     if boundPort > 0 {
                         self.stateLock.lock()
@@ -181,12 +177,7 @@ public final class LocalDoHProxyServer: @unchecked Sendable {
                     let failureCallback = self.onListenerFailure
                     self.stateLock.unlock()
 
-                    resumeLock.lock()
-                    let shouldResume = !resumed
-                    resumed = true
-                    resumeLock.unlock()
-
-                    if shouldResume {
+                    if gate.tryClaim() {
                         continuation.resume(throwing: ServerError.listenerFailed(error.localizedDescription))
                     } else {
                         failureCallback?(error)
@@ -201,12 +192,7 @@ public final class LocalDoHProxyServer: @unchecked Sendable {
                     }
                     self.stateLock.unlock()
 
-                    resumeLock.lock()
-                    let shouldResume = !resumed
-                    resumed = true
-                    resumeLock.unlock()
-
-                    if shouldResume {
+                    if gate.tryClaim() {
                         continuation.resume(throwing: ServerError.failedToBindPort)
                     }
 
@@ -547,17 +533,12 @@ private final class RelaySession: @unchecked Sendable {
         let queue = self.queue
 
         return await withCheckedContinuation { continuation in
-            let finishLock = NSLock()
-            var finished = false
+            let gate = OneShotFlag()
 
             let timer = DispatchSource.makeTimerSource(queue: queue)
             timer.schedule(deadline: .now() + timeout)
             timer.setEventHandler {
-                finishLock.lock()
-                let shouldFinish = !finished
-                finished = true
-                finishLock.unlock()
-                if shouldFinish {
+                if gate.tryClaim() {
                     connection.stateUpdateHandler = nil
                     connection.cancel()
                     continuation.resume(returning: .failure(.posix(.ETIMEDOUT)))
@@ -568,32 +549,20 @@ private final class RelaySession: @unchecked Sendable {
             connection.stateUpdateHandler = { state in
                 switch state {
                 case .ready:
-                    finishLock.lock()
-                    let shouldFinish = !finished
-                    finished = true
-                    finishLock.unlock()
-                    if shouldFinish {
+                    if gate.tryClaim() {
                         timer.cancel()
                         connection.stateUpdateHandler = nil
                         continuation.resume(returning: .success(connection))
                     }
                 case let .failed(error), let .waiting(error):
-                    finishLock.lock()
-                    let shouldFinish = !finished
-                    finished = true
-                    finishLock.unlock()
-                    if shouldFinish {
+                    if gate.tryClaim() {
                         timer.cancel()
                         connection.stateUpdateHandler = nil
                         connection.cancel()
                         continuation.resume(returning: .failure(error))
                     }
                 case .cancelled:
-                    finishLock.lock()
-                    let shouldFinish = !finished
-                    finished = true
-                    finishLock.unlock()
-                    if shouldFinish {
+                    if gate.tryClaim() {
                         timer.cancel()
                         connection.stateUpdateHandler = nil
                         continuation.resume(returning: .failure(.posix(.ECANCELED)))
@@ -665,5 +634,19 @@ private final class RelaySession: @unchecked Sendable {
             buffer.append(contentsOf: chunk)
         }
         return buffer
+    }
+}
+
+/// Thread-safe one-shot claim flag for single-resume continuations.
+private final class OneShotFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var claimed = false
+
+    func tryClaim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if claimed { return false }
+        claimed = true
+        return true
     }
 }

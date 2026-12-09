@@ -9,6 +9,7 @@
 
 import XCTest
 import Network
+import WebKit
 @testable import Vela
 
 final class SecureDnsTests: XCTestCase {
@@ -157,9 +158,10 @@ final class SecureDnsTests: XCTestCase {
 
     // MARK: - End-to-end loopback SOCKS5 DoH proxy
 
+    @MainActor
     func testLocalDoHProxyServerResolvesAndRelaysHTTPViaDoH() async throws {
         let httpServer = try LocalHTTPServer(routes: [
-            "/doh-check": .html("Hello via DoH!")
+            "/doh-check": .html("<html><head><title>DoH OK</title></head><body>Hello via DoH!</body></html>")
         ])
         let baseURL = try await httpServer.start()
         defer { httpServer.stop() }
@@ -186,17 +188,21 @@ final class SecureDnsTests: XCTestCase {
         let proxyConfig = try XCTUnwrap(
             proxyServer.makeProxyConfiguration(dohEndpointHost: "mock.doh.test", allowFailover: false)
         )
-        let sessionConfig = URLSessionConfiguration.ephemeral
-        sessionConfig.proxyConfigurations = [proxyConfig]
-        sessionConfig.timeoutIntervalForRequest = 10
-        let session = URLSession(configuration: sessionConfig)
-        defer { session.invalidateAndCancel() }
+        let dataStore = WKWebsiteDataStore.nonPersistent()
+        dataStore.proxyConfigurations = [proxyConfig]
+
+        let webConfig = WKWebViewConfiguration()
+        webConfig.websiteDataStore = dataStore
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: webConfig)
+        let waiter = DoHWebLoadWaiter()
+        webView.navigationDelegate = waiter
 
         let targetURL = URL(string: "http://vela-doh-loopback.test:\(httpPort)/doh-check")!
-        let (data, response) = try await session.data(from: targetURL)
-        let httpResponse = try XCTUnwrap(response as? HTTPURLResponse)
-        XCTAssertEqual(httpResponse.statusCode, 200)
-        XCTAssertEqual(String(data: data, encoding: .utf8), "Hello via DoH!")
+        webView.load(URLRequest(url: targetURL))
+        try await waiter.wait()
+
+        let bodyText = try await webView.evaluateJavaScript("document.body.innerText") as? String
+        XCTAssertEqual(bodyText?.trimmingCharacters(in: .whitespacesAndNewlines), "Hello via DoH!")
 
         let stats = await resolver.statsSnapshot()
         XCTAssertGreaterThanOrEqual(stats.queryCount, 1)
@@ -342,5 +348,42 @@ final class SecureDnsTests: XCTestCase {
             }
         }
         return data
+    }
+}
+
+@MainActor
+private final class DoHWebLoadWaiter: NSObject, WKNavigationDelegate {
+    private var continuation: CheckedContinuation<Void, Error>?
+    private var completed = false
+
+    func wait() async throws {
+        if completed { return }
+        try await withCheckedThrowingContinuation { continuation in
+            self.continuation = continuation
+        }
+    }
+
+    nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        Task { @MainActor in
+            self.completed = true
+            self.continuation?.resume()
+            self.continuation = nil
+        }
+    }
+
+    nonisolated func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        Task { @MainActor in
+            self.completed = true
+            self.continuation?.resume(throwing: error)
+            self.continuation = nil
+        }
+    }
+
+    nonisolated func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        Task { @MainActor in
+            self.completed = true
+            self.continuation?.resume(throwing: error)
+            self.continuation = nil
+        }
     }
 }
