@@ -60,6 +60,8 @@ struct GeneralSettingsView: View {
                 .listRowSeparator(.hidden)
             } header: {
                 Text("界面布局")
+            } footer: {
+                Text(env.settings.interfaceLayout.detail)
             }
 
             // MARK: 标签与记录
@@ -131,6 +133,10 @@ struct GeneralSettingsView: View {
                 )
             } header: {
                 Text("标签与记录")
+            } footer: {
+                if tabsNotRetained {
+                    Text("已开启「不保留标签页」，启动恢复、后台新标签与最近关闭记录将暂时停用。")
+                }
             }
 
             // MARK: 历史保留时长
@@ -151,6 +157,8 @@ struct GeneralSettingsView: View {
                 .listRowSeparator(.hidden)
             } header: {
                 Text("历史保留时长")
+            } footer: {
+                Text(historyNotRetained ? "已开启「不保留历史」，当前不会写入新的浏览记录。" : "超过保留时长的本地历史将在启动时自动清理。")
             }
 
             // MARK: 网页与手势

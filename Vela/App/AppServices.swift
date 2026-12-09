@@ -52,6 +52,8 @@ public final class AppServices {
     public let contentBlocker: ContentBlocker
     /// 应用内代理: iOS 17+ native ProxyConfiguration binding for WebKit and URLSession.
     public let proxy: AppProxyService
+    /// 应用级安全 DNS (DoH): RFC 8484 resolver + loopback SOCKS5 proxy binding.
+    public let secureDns: SecureDnsService
     /// WebDAV 跨端双向同步调度器与合并引擎.
     public let webdavSync: WebDAVSyncService
 
@@ -74,6 +76,7 @@ public final class AppServices {
         self.commands = BrowserCommandCenter()
         self.contentBlocker = ContentBlocker(settings: settings)
         self.proxy = AppProxyService(settings: settings)
+        self.secureDns = SecureDnsService(settings: settings)
         self.permissionAudit = PermissionAuditService()
 
         // The picture used to belong to the home alone; it is the shell's
@@ -164,6 +167,7 @@ public final class AppServices {
         didBoot = true
 
         proxy.applyCurrentProxy()
+        secureDns.applyCurrentSettings()
         bookmarks.reload()
         // The home's shelf used to be bookmark ids; carry the grid an existing
         // install already had into the independent store exactly once.

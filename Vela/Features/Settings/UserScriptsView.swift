@@ -75,16 +75,43 @@ struct UserScriptsView: View {
             }
 
             Section {
-                Toggle("启用用户脚本", isOn: Binding(
-                    get: { env.settings.preferences.userScriptsEnabled },
-                    set: { value in env.settings.update { $0.userScriptsEnabled = value } }
-                ))
-                Toggle("自动检查更新", isOn: Binding(
-                    get: { env.settings.userScriptSettings.autoUpdateEnabled },
-                    set: { value in
-                        env.settings.updateUserScriptSettings { $0.autoUpdateEnabled = value }
-                    }
-                ))
+                SettingsToggleRow(
+                    title: "启用用户脚本",
+                    subtitle: "按脚本匹配规则自动注入页面增强功能",
+                    symbol: "curlybraces",
+                    tint: Color(uiColor: .systemGreen),
+                    isOn: Binding(
+                        get: { env.settings.preferences.userScriptsEnabled },
+                        set: { value in env.settings.update { $0.userScriptsEnabled = value } }
+                    )
+                )
+                SettingsToggleRow(
+                    title: "自动检查更新",
+                    subtitle: "定期检查已安装脚本的远程版本更新",
+                    symbol: "arrow.triangle.2.circlepath",
+                    tint: Color(uiColor: .systemBlue),
+                    isOn: Binding(
+                        get: { env.settings.userScriptSettings.autoUpdateEnabled },
+                        set: { value in
+                            env.settings.updateUserScriptSettings { $0.autoUpdateEnabled = value }
+                        }
+                    )
+                )
+            }
+
+            if !scripts.isEmpty {
+                Section {
+                    let enabledCount = scripts.filter(\.enabled).count
+                    let pendingCount = scripts.filter { env.userScripts.pendingUpdate(for: $0.id) != nil }.count
+                    SettingsMetricStrip(items: [
+                        SettingsMetricItem(title: "已安装", value: "\(scripts.count)"),
+                        SettingsMetricItem(title: "已启用", value: "\(enabledCount)", accent: Color(uiColor: .systemGreen)),
+                        SettingsMetricItem(title: "待更新", value: "\(pendingCount)", accent: pendingCount > 0 ? Color(uiColor: .systemOrange) : nil)
+                    ])
+                    .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
             }
 
             if scripts.isEmpty {

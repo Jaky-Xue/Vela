@@ -149,12 +149,41 @@ extension BrowserShellView {
 
     /// Runs one tile from the menu panel.
     ///
-    /// The menu closes first. A destination that is itself a sheet is queued
-    /// and presented from the menu sheet's `onDismiss` — the same update cannot
-    /// both dismiss one sheet and present another without racing UIKit's
-    /// presentation machinery.
+    /// Quick-toggle settings flip in place without closing the menu so users
+    /// can adjust several preferences in one visit. Destinations that present
+    /// a second sheet close the menu first and queue themselves for `onDismiss`.
     func handleMenuAction(_ action: VelaMenuAction) {
+        if handleQuickSettingsMenuAction(action) {
+            return
+        }
+
         showMenu = false
+        switch action {
+        case .searchEngine:
+            queueMenuPresentation(.settingsDestination(.searchEngine))
+            return
+        case .userAgent:
+            queueMenuPresentation(.settingsDestination(.userAgent))
+            return
+        case .appearance:
+            queueMenuPresentation(.settingsDestination(.appearance))
+            return
+        case .clearData:
+            queueMenuPresentation(.settingsDestination(.clearData))
+            return
+        case .sitePermissions:
+            queueMenuPresentation(.settingsDestination(.sitePermissions))
+            return
+        case .cloudSync:
+            queueMenuPresentation(.settingsDestination(.dataTransfer))
+            return
+        case .appProxy:
+            queueMenuPresentation(.settingsDestination(.proxy))
+            return
+        default:
+            break
+        }
+
         guard let tab = activeTab else {
             switch action {
             case .bookmarks: queueMenuPresentation(.bookmarks)
@@ -235,7 +264,64 @@ extension BrowserShellView {
             reloadActiveTab()
         case .settings:
             queueMenuPresentation(.settings)
+        case .darkMode, .adBlock, .secureDns, .appProxy, .userScripts,
+             .pinchZoom, .webrtcGuard, .httpsFirst, .searchEngine,
+             .userAgent, .appearance, .clearData, .sitePermissions, .cloudSync:
+            break
         }
+    }
+
+    /// Handles settings toggles that take effect immediately without closing
+    /// the menu sheet. Returns `true` when handled in place.
+    private func handleQuickSettingsMenuAction(_ action: VelaMenuAction) -> Bool {
+        switch action {
+        case .darkMode:
+            let currentlyDark = env.settings.appearanceMode.effectiveUserInterfaceStyle == .dark
+            env.settings.setAppearanceMode(currentlyDark ? .light : .dark)
+            return true
+        case .adBlock:
+            let next = !env.settings.contentBlocker.enabled
+            env.settings.updateContentBlocker { $0.enabled = next }
+            env.applyContentBlockerSettings()
+            return true
+        case .secureDns:
+            env.secureDns.toggleQuickMode()
+            return true
+        case .appProxy:
+            guard !env.proxy.proxySettings.profiles.isEmpty else {
+                return false
+            }
+            env.proxy.setEnabled(!env.proxy.proxySettings.enabled)
+            return true
+        case .userScripts:
+            let next = !env.settings.preferences.userScriptsEnabled
+            env.settings.update { $0.userScriptsEnabled = next }
+            return true
+        case .pinchZoom:
+            let next = !env.settings.preferences.allowsPinchZoom
+            env.settings.update { $0.forcedZoomEnabled = next }
+            env.tabManager.applyGestureZoomToAllWebViews()
+            return true
+        case .webrtcGuard:
+            let next = !env.settings.webRTCProtectionEnabled
+            env.settings.webRTCProtectionEnabled = next
+            if let tab = activeTab, !tab.isHome {
+                _ = tabManager.reload(tab: tab)
+            }
+            return true
+        case .httpsFirst:
+            let next = !env.settings.preferences.webSecurity.httpsFirstNavigation
+            env.settings.update { $0.webSecurity.httpsFirstNavigation = next }
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Closes the menu sheet and deep-links straight to a named Settings screen.
+    func handleMenuSettingsDestination(_ destination: SettingsDestination) {
+        showMenu = false
+        queueMenuPresentation(.settingsDestination(destination))
     }
 
     /// Queues a destination behind the menu sheet's dismissal.

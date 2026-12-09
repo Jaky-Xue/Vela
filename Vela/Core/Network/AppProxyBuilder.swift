@@ -169,29 +169,52 @@ public enum AppProxyBuilder {
     }
 }
 
-/// Thread-safe snapshot of active in-app proxy configurations so off-main-actor
-/// `URLSession` factories and WebKit data stores can read them synchronously.
+/// Thread-safe snapshot of active in-app proxy configurations (including the
+/// optional loopback Secure DNS DoH proxy) so off-main-actor `URLSession`
+/// factories and WebKit data stores can read them synchronously.
 public final class AppProxyRuntime: @unchecked Sendable {
     public static let shared = AppProxyRuntime()
 
     private let lock = NSLock()
     private var _webConfigurations: [ProxyConfiguration] = []
     private var _appServiceConfigurations: [ProxyConfiguration] = []
+    private var _dohConfiguration: ProxyConfiguration?
 
     public init() {}
 
+    /// Effective proxy configurations for WebKit data stores: user proxy first,
+    /// followed by the local DoH resolver proxy for any non-proxied/bypassed hosts.
     public var webConfigurations: [ProxyConfiguration] {
         lock.lock()
         defer { lock.unlock() }
+        if let doh = _dohConfiguration {
+            return _webConfigurations + [doh]
+        }
         return _webConfigurations
     }
 
-    public var appServiceConfigurations: [ProxyConfiguration] {
+    /// Explicit user-configured proxy configurations for app services, excluding
+    /// the local DoH loopback proxy (used by `DoHResolver` to avoid recursion).
+    public var userAppServiceConfigurations: [ProxyConfiguration] {
         lock.lock()
         defer { lock.unlock() }
         return _appServiceConfigurations
     }
 
+    /// Effective proxy configurations for foreground app-service URLSessions.
+    public var appServiceConfigurations: [ProxyConfiguration] {
+        lock.lock()
+        defer { lock.unlock() }
+        if let doh = _dohConfiguration {
+            return _appServiceConfigurations + [doh]
+        }
+        return _appServiceConfigurations
+    }
+
+    /// True only when an explicit user proxy is active for app services.
+    /// Background download sessions check this because out-of-process
+    /// `nsurlsessiond` does not reliably honor user proxy configs, whereas
+    /// local DoH should not disable background download resumption.
     public var hasActiveAppServiceProxy: Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -205,6 +228,12 @@ public final class AppProxyRuntime: @unchecked Sendable {
         lock.lock()
         _webConfigurations = webConfigurations
         _appServiceConfigurations = appServiceConfigurations
+        lock.unlock()
+    }
+
+    public func updateDoHConfiguration(_ configuration: ProxyConfiguration?) {
+        lock.lock()
+        _dohConfiguration = configuration
         lock.unlock()
     }
 

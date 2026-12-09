@@ -53,12 +53,17 @@ struct MenuPanelView: View {
     var pageTitle: String
     var onPerform: (VelaMenuAction) -> Void
     var onOpenShortcut: (MenuShortcut) -> Void
+    /// Optional deep link into a specific Settings screen from a tile's
+    /// context menu. Nil in standalone preview/test hosts.
+    var onOpenSettings: ((SettingsDestination) -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// Whether the panel is showing its editor instead of its grid.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isEditing = false
     @State private var showingShortcutEditor = false
+    @State private var toggleNotice: String?
+    @State private var toggleNoticeTask: Task<Void, Never>?
 
     /// The coordinate space the grid reports its slots in, and the one the
     /// carried tile is drawn in.
@@ -138,7 +143,7 @@ struct MenuPanelView: View {
     /// The editor is a list with drag handles and its own sections; the compact
     /// detent is too short to drag in without hunting for the row.
     private var panelDetents: Set<PresentationDetent> {
-        isEditing || dynamicTypeSize.isAccessibilitySize ? [.medium, .large] : [.height(460), .large]
+        isEditing || dynamicTypeSize.isAccessibilitySize ? [.medium, .large] : [.height(520), .large]
     }
 
     var body: some View {
@@ -250,6 +255,27 @@ struct MenuPanelView: View {
 
     private var headerRow: some View {
         HStack(spacing: BrowserSpacing.compact) {
+            if let toggleNotice {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(palette.accent)
+                        .frame(width: 7, height: 7)
+                    Text(toggleNotice)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.primaryText)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(palette.controlFill, in: Capsule())
+                .overlay {
+                    Capsule()
+                        .strokeBorder(palette.cardStroke, lineWidth: BrowserControlSize.hairline)
+                        .allowsHitTesting(false)
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.94)))
+            }
+
             Spacer(minLength: 0)
 
             Button {
@@ -307,7 +333,16 @@ struct MenuPanelView: View {
             guard enabled, draggingTileID == nil else { return }
             switch tile {
             case let .action(action):
+                let willToggleInPlace = action.togglesInPlace
+                    || (action == .appProxy && !settings.proxySettings.profiles.isEmpty)
+                let wasOn = modeIsOn(tile)
+                if willToggleInPlace {
+                    BrowserHaptics.selection()
+                }
                 onPerform(action)
+                if willToggleInPlace {
+                    announceToggle(action: action, turnedOn: !wasOn)
+                }
             case let .shortcut(shortcut):
                 onOpenShortcut(shortcut)
             }
@@ -338,10 +373,24 @@ struct MenuPanelView: View {
                     onResetSiteDisplay()
                 }
             }
+            if tile.action == .darkMode {
+                Button("跟随系统外观", systemImage: "circle.lefthalf.filled") {
+                    BrowserHaptics.selection()
+                    settings.setAppearanceMode(.system)
+                    showToggleNotice("外观已跟随系统")
+                }
+            }
+            if let action = tile.action,
+               let destination = Self.settingsDestination(for: action),
+               let onOpenSettings {
+                Button("前往「\(destination.title)」设置", systemImage: "gearshape") {
+                    onOpenSettings(destination)
+                }
+            }
         }
         .accessibilityLabel(tile.title)
         .accessibilityValue(
-            !enabled ? "不可用" : (tile.action == .privateTab || tile.action == .desktopSite)
+            !enabled ? "不可用" : (tile.action?.isSwitch == true)
                 ? (modeIsOn(tile) ? "已开启" : "已关闭")
                 : ""
         )
@@ -384,6 +433,7 @@ struct MenuPanelView: View {
                         )
                         .allowsHitTesting(false)
                 }
+                .animation(BrowserMotion.press(reduceMotion), value: isModeOn)
 
             Text(tile.menuTitle)
                 .font(BrowserTypography.caption.weight(.medium))
@@ -396,11 +446,87 @@ struct MenuPanelView: View {
         .opacity(enabled ? 1 : BrowserFeedbackStyle.disabledInk)
     }
 
-    /// Whether a switch tile is drawn as on. The panel does not own either
-    /// switch, so the state comes in from the shell.
+    /// Whether a switch tile is drawn as on. Reads live state from `settings`
+    /// and the shell-provided per-tab flags so every settings toggle reflects
+    /// changes immediately without requiring a separate environment object.
     private func modeIsOn(_ tile: MenuTile) -> Bool {
-        (tile.action == .privateTab && isPrivateMode)
-            || (tile.action == .desktopSite && isDesktopSiteOn)
+        guard let action = tile.action else { return false }
+        switch action {
+        case .privateTab:
+            return isPrivateMode
+        case .desktopSite:
+            return isDesktopSiteOn
+        case .darkMode:
+            switch settings.appearanceMode {
+            case .dark: return true
+            case .light: return false
+            case .system: return colorScheme == .dark
+            }
+        case .adBlock:
+            return settings.contentBlocker.enabled
+        case .secureDns:
+            return settings.secureDns.mode != .off
+        case .appProxy:
+            return settings.proxySettings.isEffectivelyEnabled
+        case .userScripts:
+            return settings.preferences.userScriptsEnabled
+        case .pinchZoom:
+            return settings.preferences.allowsPinchZoom
+        case .webrtcGuard:
+            return settings.webRTCProtectionEnabled
+        case .httpsFirst:
+            return settings.preferences.webSecurity.httpsFirstNavigation
+        default:
+            return false
+        }
+    }
+
+    private func announceToggle(action: VelaMenuAction, turnedOn: Bool) {
+        let message: String
+        switch action {
+        case .darkMode:
+            message = turnedOn ? "已切换 · 深色模式" : "已切换 · 浅色模式"
+        case .secureDns:
+            message = turnedOn ? "已开启 · 安全 DNS" : "已关闭 · 安全 DNS"
+        default:
+            message = "\(turnedOn ? "已开启" : "已关闭") · \(action.title)"
+        }
+        showToggleNotice(message)
+    }
+
+    private func showToggleNotice(_ text: String) {
+        toggleNoticeTask?.cancel()
+        withAnimation(BrowserMotion.notice(reduceMotion)) {
+            toggleNotice = text
+        }
+        toggleNoticeTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_700_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(BrowserMotion.notice(reduceMotion)) {
+                toggleNotice = nil
+            }
+        }
+    }
+
+    private static func settingsDestination(for action: VelaMenuAction) -> SettingsDestination? {
+        switch action {
+        case .darkMode, .appearance: return .appearance
+        case .adBlock: return .contentBlocker
+        case .secureDns: return .secureDns
+        case .appProxy: return .proxy
+        case .userScripts: return .userScripts
+        case .pinchZoom: return .general
+        case .webrtcGuard: return .webrtc
+        case .httpsFirst: return .safeBrowsing
+        case .searchEngine: return .searchEngine
+        case .userAgent: return .userAgent
+        case .clearData: return .clearData
+        case .sitePermissions: return .sitePermissions
+        case .cloudSync: return .dataTransfer
+        case .privateTab: return .privateBrowsing
+        case .hideElements: return .elementHide
+        default: return nil
+        }
     }
 
     // MARK: - Dragging a tile

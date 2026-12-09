@@ -221,6 +221,19 @@ extension TabNavigationFailure {
         )
     }
 
+    /// Produces a DNS lookup failure when the in-app DoH resolver explicitly
+    /// observed NXDOMAIN or resolution failure for the host behind a proxy error.
+    public static func dnsFailure(from error: NSError, url: String) -> TabNavigationFailure {
+        TabNavigationFailure(
+            kind: .dns,
+            title: Self.title(for: .dns),
+            detail: Self.detail(for: .dns, error: error),
+            url: url,
+            errorDomain: error.domain,
+            errorCode: error.code
+        )
+    }
+
     /// The failure a dead web content process produces.
     ///
     /// Separate from `make(from:url:)` because WebKit reports a crash through

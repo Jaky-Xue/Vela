@@ -87,7 +87,7 @@ public final class AppProxyService {
         }
         let appServiceConfigs = current.applyToAppServices ? webConfigs : []
         runtime.update(webConfigurations: webConfigs, appServiceConfigurations: appServiceConfigs)
-        WKWebsiteDataStore.default().proxyConfigurations = webConfigs
+        WKWebsiteDataStore.default().proxyConfigurations = runtime.webConfigurations
         NotificationCenter.default.post(name: .velaProxySettingsChanged, object: self)
     }
 

@@ -41,9 +41,16 @@ struct SafeBrowsingSettingsView: View {
             } header: {
                 Text("跟踪保护")
             } footer: {
-                Label(statusBadgeText, systemImage: level == .off ? "shield.slash" : "checkmark.shield.fill")
-                    .font(.footnote)
-                    .foregroundStyle(statusBadgeColor)
+                VStack(alignment: .leading, spacing: 5) {
+                    Label(statusBadgeText, systemImage: level == .off ? "shield.slash" : "checkmark.shield.fill")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(statusBadgeColor)
+
+                    Text(level.detail)
+                        .font(.footnote)
+                        .foregroundStyle(Color(uiColor: .secondaryLabel))
+                }
+                .padding(.top, 2)
             }
 
             // MARK: 安全连接
@@ -58,6 +65,32 @@ struct SafeBrowsingSettingsView: View {
                         set: { value in env.settings.update { $0.webSecurity.httpsFirstNavigation = value } }
                     )
                 )
+
+                NavigationLink {
+                    SecureDnsSettingsView()
+                } label: {
+                    HStack(spacing: 12) {
+                        SettingsRowIcon(destination: .secureDns, filled: true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("安全 DNS (DoH)")
+                                .font(.body)
+                                .foregroundStyle(palette.primaryText)
+                            Text("应用级加密域名解析")
+                                .font(.caption)
+                                .foregroundStyle(Color(uiColor: .secondaryLabel))
+                        }
+                        Spacer(minLength: 8)
+                        HStack(spacing: 6) {
+                            if env.secureDns.isEnabled {
+                                SettingsStatusDot(color: Color(uiColor: .systemGreen))
+                            }
+                            Text(env.secureDns.statusDetail)
+                                .font(.subheadline)
+                                .foregroundStyle(Color(uiColor: .secondaryLabel))
+                                .lineLimit(1)
+                        }
+                    }
+                }
             } header: {
                 Text("安全连接")
             }

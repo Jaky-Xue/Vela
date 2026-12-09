@@ -35,6 +35,20 @@ enum VelaMenuAction: String, CaseIterable, Identifiable, Sendable, Equatable {
     case scanQRCode
     case privateTab
     case reload
+    case darkMode
+    case adBlock
+    case secureDns
+    case appProxy
+    case userScripts
+    case pinchZoom
+    case webrtcGuard
+    case httpsFirst
+    case searchEngine
+    case userAgent
+    case appearance
+    case clearData
+    case sitePermissions
+    case cloudSync
     case settings
     /// Not a grid tile: offered on the private-tab tile's long-press menu when
     /// the browser is in private mode, which is the one manual way out of it.
@@ -62,6 +76,20 @@ enum VelaMenuAction: String, CaseIterable, Identifiable, Sendable, Equatable {
         case .scanQRCode: return "扫一扫"
         case .privateTab: return "无痕模式"
         case .reload: return "重新载入"
+        case .darkMode: return "深色模式"
+        case .adBlock: return "广告拦截"
+        case .secureDns: return "安全解析"
+        case .appProxy: return "应用代理"
+        case .userScripts: return "用户脚本"
+        case .pinchZoom: return "双指缩放"
+        case .webrtcGuard: return "防泄露"
+        case .httpsFirst: return "加密连接"
+        case .searchEngine: return "搜索引擎"
+        case .userAgent: return "网页标识"
+        case .appearance: return "主题外观"
+        case .clearData: return "清除数据"
+        case .sitePermissions: return "网站权限"
+        case .cloudSync: return "云端同步"
         case .settings: return "设置"
         case .leavePrivate: return "退出无痕"
         }
@@ -87,6 +115,20 @@ enum VelaMenuAction: String, CaseIterable, Identifiable, Sendable, Equatable {
         case .scanQRCode: return "qrcode.viewfinder"
         case .privateTab: return "eyeglasses"
         case .reload: return "arrow.clockwise"
+        case .darkMode: return "moon.stars"
+        case .adBlock: return "shield.lefthalf.filled"
+        case .secureDns: return "bolt.shield"
+        case .appProxy: return "network"
+        case .userScripts: return "curlybraces"
+        case .pinchZoom: return "arrow.up.left.and.arrow.down.right"
+        case .webrtcGuard: return "antenna.radiowaves.left.and.right.slash"
+        case .httpsFirst: return "lock.shield"
+        case .searchEngine: return "magnifyingglass.circle"
+        case .userAgent: return "safari"
+        case .appearance: return "paintpalette"
+        case .clearData: return "trash"
+        case .sitePermissions: return "hand.raised"
+        case .cloudSync: return "arrow.triangle.2.circlepath.circle"
         case .settings: return "gearshape"
         case .leavePrivate: return "eyeglasses.slash"
         }
@@ -99,6 +141,29 @@ enum VelaMenuAction: String, CaseIterable, Identifiable, Sendable, Equatable {
         switch self {
         case .addBookmark, .share, .pageTools, .findInPage, .novel,
              .hideElements, .desktopSite, .saveOfflinePage, .reload:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Whether this tile behaves as an on/off switch in the menu panel.
+    var isSwitch: Bool {
+        switch self {
+        case .privateTab, .desktopSite, .darkMode, .adBlock, .secureDns,
+             .appProxy, .userScripts, .pinchZoom, .webrtcGuard, .httpsFirst:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Quick settings toggles that flip immediately without dismissing the menu,
+    /// letting the user toggle multiple preferences in one visit.
+    var togglesInPlace: Bool {
+        switch self {
+        case .darkMode, .adBlock, .secureDns, .userScripts,
+             .pinchZoom, .webrtcGuard, .httpsFirst:
             return true
         default:
             return false

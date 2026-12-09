@@ -916,7 +916,21 @@ extension BrowserWebCoordinator: WKNavigationDelegate {
         tab.isLoading = false
         tab.estimatedProgress = 0
         tab.pendingUrl = ""
-        tab.lastFailure = TabNavigationFailure.make(from: nsError, url: tab.url)
+        let failingURL = trace(for: webView)?.url ?? tab.url
+        if let baseFailure = TabNavigationFailure.make(from: nsError, url: tab.url) {
+            let candidateHost = URL(string: tab.url)?.host
+                ?? URL(string: failingURL)?.host
+                ?? (nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL)?.host
+            if baseFailure.kind != .dns,
+               let candidateHost,
+               SecureDnsRuntime.shared.wasRecentlyDNSFailure(forHost: candidateHost) {
+                tab.lastFailure = TabNavigationFailure.dnsFailure(from: nsError, url: tab.url)
+            } else {
+                tab.lastFailure = baseFailure
+            }
+        } else {
+            tab.lastFailure = nil
+        }
         tab.canGoBack = webView.canGoBack
         tab.canGoForward = webView.canGoForward
         log(

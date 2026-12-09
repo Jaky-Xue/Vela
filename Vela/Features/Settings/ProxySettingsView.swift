@@ -57,15 +57,12 @@ struct ProxySettingsView: View {
 
             Section {
                 if proxySettings.profiles.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("还没有代理配置")
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(palette.primaryText)
-                        Text("支持连接到本机或局域网中的 HTTP、HTTPS、SOCKS5 代理端口。")
-                            .font(.footnote)
-                            .foregroundStyle(palette.secondaryText)
-                    }
-                    .padding(.vertical, 4)
+                    SettingsEmptyStateView(
+                        symbol: "network",
+                        title: "还没有代理配置",
+                        subtitle: "支持连接到本机或局域网中的 HTTP、HTTPS、SOCKS5 代理端口。",
+                        tint: Color(uiColor: .systemIndigo)
+                    )
                 } else {
                     ForEach(proxySettings.profiles) { profile in
                         let selected = proxySettings.activeProfile?.id == profile.id

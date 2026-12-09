@@ -84,6 +84,7 @@ extension SettingsDestination {
         case .passwords: return "密码与保险箱"
         case .privateBrowsing: return "无痕模式"
         case .safeBrowsing: return "安全浏览"
+        case .secureDns: return "安全 DNS"
         case .sitePermissions: return "网站权限"
         case .externalNavigation: return "外部应用跳转"
         case .webrtc: return "WebRTC 泄露防护"
@@ -110,6 +111,7 @@ extension SettingsDestination {
         case .passwords: return "key.fill"
         case .privateBrowsing: return "eyeglasses"
         case .safeBrowsing: return "checkmark.shield"
+        case .secureDns: return "bolt.shield"
         case .sitePermissions: return "lock.shield"
         case .externalNavigation: return "arrow.up.forward.app"
         case .webrtc: return "shield.lefthalf.filled"
@@ -152,6 +154,8 @@ extension SettingsDestination {
             return "无痕 隐私 私密 隐身 验证 锁定 private incognito"
         case .safeBrowsing:
             return "安全 浏览 跟踪 追踪 防跟踪 隐私 https 加密 证书 tracking protection https secure"
+        case .secureDns:
+            return "安全 dns doh 加密 解析 域名 服务器 阿里云 腾讯 cloudflare google quad9 secure dns over https"
         case .sitePermissions:
             return "网站 权限 摄像头 麦克风 位置 通知 permission camera microphone location"
         case .externalNavigation:

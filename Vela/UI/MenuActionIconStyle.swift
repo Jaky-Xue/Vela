@@ -78,6 +78,34 @@ extension VelaMenuAction {
             return VibrantTileColors(topHex: 0x7C3AED, bottomHex: 0x5B21B6, darkGlyphHex: 0xA78BFA)
         case .reload:
             return VibrantTileColors(topHex: 0x10B981, bottomHex: 0x047857, darkGlyphHex: 0x34D399)
+        case .darkMode:
+            return VibrantTileColors(topHex: 0x6366F1, bottomHex: 0x3730A3, darkGlyphHex: 0xA5B4FC)
+        case .adBlock:
+            return VibrantTileColors(topHex: 0x059669, bottomHex: 0x047857, darkGlyphHex: 0x34D399)
+        case .secureDns:
+            return VibrantTileColors(topHex: 0x0369A1, bottomHex: 0x0C4A6E, darkGlyphHex: 0x38BDF8)
+        case .appProxy:
+            return VibrantTileColors(topHex: 0x4F46E5, bottomHex: 0x3730A3, darkGlyphHex: 0x818CF8)
+        case .userScripts:
+            return VibrantTileColors(topHex: 0x16A34A, bottomHex: 0x15803D, darkGlyphHex: 0x4ADE80)
+        case .pinchZoom:
+            return VibrantTileColors(topHex: 0x0284C7, bottomHex: 0x0369A1, darkGlyphHex: 0x38BDF8)
+        case .webrtcGuard:
+            return VibrantTileColors(topHex: 0x0891B2, bottomHex: 0x0E7490, darkGlyphHex: 0x22D3EE)
+        case .httpsFirst:
+            return VibrantTileColors(topHex: 0x0D9488, bottomHex: 0x0F766E, darkGlyphHex: 0x2DD4BF)
+        case .searchEngine:
+            return VibrantTileColors(topHex: 0x2563EB, bottomHex: 0x1D4ED8, darkGlyphHex: 0x60A5FA)
+        case .userAgent:
+            return VibrantTileColors(topHex: 0xEA580C, bottomHex: 0xC2410C, darkGlyphHex: 0xFB923C)
+        case .appearance:
+            return VibrantTileColors(topHex: 0xC026D3, bottomHex: 0x86198F, darkGlyphHex: 0xE879F9)
+        case .clearData:
+            return VibrantTileColors(topHex: 0xE02424, bottomHex: 0xB01818, darkGlyphHex: 0xF87171)
+        case .sitePermissions:
+            return VibrantTileColors(topHex: 0x1D4ED8, bottomHex: 0x1E3A8A, darkGlyphHex: 0x60A5FA)
+        case .cloudSync:
+            return VibrantTileColors(topHex: 0x108A54, bottomHex: 0x0B6B40, darkGlyphHex: 0x34D399)
         case .settings:
             return VibrantTileColors(topHex: 0x636B78, bottomHex: 0x434A54, darkGlyphHex: 0xCBD5E1)
         }

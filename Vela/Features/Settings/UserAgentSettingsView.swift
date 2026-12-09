@@ -116,14 +116,19 @@ struct UserAgentSettingsView: View {
             }
 
             Section {
-                Toggle("桌面版按桌面宽度排版", isOn: Binding(
-                    get: { env.settings.preferences.desktopViewportEnabled ?? false },
-                    set: { value in
-                        env.settings.update { $0.desktopViewportEnabled = value }
-                        apply(reload: true)
-                    }
-                ))
-                .tint(palette.accent)
+                SettingsToggleRow(
+                    title: "桌面版按桌面宽度排版",
+                    subtitle: "桌面标识下将页面视口抬升至 1200px 宽度，避免窄屏触发布局降级",
+                    symbol: "macwindow",
+                    tint: Color(uiColor: .systemOrange),
+                    isOn: Binding(
+                        get: { env.settings.preferences.desktopViewportEnabled ?? false },
+                        set: { value in
+                            env.settings.update { $0.desktopViewportEnabled = value }
+                            apply(reload: true)
+                        }
+                    )
+                )
             } header: {
                 Text("桌面排版")
             }
@@ -225,6 +230,7 @@ struct UserAgentSettingsView: View {
     private func presetRow(_ preset: BrowserUserAgentPreset) -> some View {
         let isSelected = selectedPreset?.id == preset.id
         return Button {
+            BrowserHaptics.selection()
             // The preset carries its own layout: choosing a desktop string
             // lays the page out as a desktop document.
             env.settings.update { $0.customUserAgent = preset.userAgent ?? "" }

@@ -364,8 +364,27 @@ public enum SecureDnsMode: String, Codable, Sendable, CaseIterable, Identifiable
     public var displayName: String {
         switch self {
         case .automatic: return "自动"
-        case .secure: return "使用自定义服务器"
+        case .secure: return "严格 DoH"
         case .off: return "关闭"
+        }
+    }
+
+    public var detail: String {
+        switch self {
+        case .off:
+            return "使用设备或网络默认 DNS 解析，不启用应用级加密 DNS。"
+        case .automatic:
+            return "优先通过选定的 DoH 服务器加密解析域名；当 DoH 服务不可达时自动回退系统 DNS，兼顾隐私与连通性。"
+        case .secure:
+            return "所有网页与网络请求严格通过选定的 DoH 服务器解析，不回退明文 DNS，最大程度防止 DNS 劫持与嗅探。"
+        }
+    }
+
+    public var symbolName: String {
+        switch self {
+        case .off: return "shield.slash"
+        case .automatic: return "bolt.shield"
+        case .secure: return "lock.shield.fill"
         }
     }
 }

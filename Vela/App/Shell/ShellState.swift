@@ -299,6 +299,7 @@ final class ShellState {
         case .downloads: present(.downloads)
         case .offlinePages: present(.offlinePages)
         case .settings: present(.settings(nil))
+        case let .settingsDestination(destination): present(.settings(destination))
         case .bookshelf: onBookshelfRequested?()
         case .passwords: present(.passwords)
         case .qrScanner: present(.qrScanner)

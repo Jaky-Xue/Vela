@@ -134,6 +134,7 @@ struct SettingsSolidButton: View {
 struct SettingsChoiceCard<Graphic: View>: View {
     @Environment(\.browserPalette) private var palette
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var title: String
     var badge: String? = nil
@@ -181,6 +182,7 @@ struct SettingsChoiceCard<Graphic: View>: View {
                     shape.strokeBorder(palette.cardStroke, lineWidth: 1)
                 }
             }
+            .animation(BrowserMotion.press(reduceMotion), value: isSelected)
             .contentShape(shape)
         }
         .buttonStyle(SettingsPressButtonStyle())
@@ -237,6 +239,7 @@ private struct SettingsChoiceSymbolDisc: View {
 struct SettingsSelectionChip: View {
     @Environment(\.browserPalette) private var palette
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var title: String
     var isSelected: Bool
@@ -265,6 +268,7 @@ struct SettingsSelectionChip: View {
                         shape.strokeBorder(palette.cardStroke, lineWidth: 1)
                     }
                 }
+                .animation(BrowserMotion.press(reduceMotion), value: isSelected)
                 .contentShape(shape)
         }
         .buttonStyle(SettingsPressButtonStyle())
@@ -566,5 +570,179 @@ struct SettingsActionTile: View {
             .contentShape(shape)
         }
         .buttonStyle(SettingsPressButtonStyle())
+    }
+}
+
+// MARK: - Subtle Status Dot
+
+/// Quiet semantic indicator dot used beside trailing status text in Settings rows.
+struct SettingsStatusDot: View {
+    var color: Color
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .frame(width: 7, height: 7)
+            .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Quick Control Pill (Settings Root Strip)
+
+/// Compact interactive pill for 1-tap toggles at the top of Settings.
+struct SettingsQuickSwitchPill: View {
+    @Environment(\.browserPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var title: String
+    var symbol: String
+    var isOn: Bool
+    var activeColor: Color? = nil
+    var action: () -> Void
+
+    private var resolvedActive: Color { activeColor ?? palette.accent }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+        Button {
+            BrowserHaptics.selection()
+            action()
+        } label: {
+            VStack(spacing: 7) {
+                ZStack {
+                    Circle()
+                        .fill(
+                            isOn
+                                ? Color.white.opacity(0.22)
+                                : Color(uiColor: .tertiarySystemFill)
+                        )
+                    Image(systemName: symbol)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(isOn ? .white : palette.secondaryText)
+                }
+                .frame(width: 32, height: 32)
+
+                Text(title)
+                    .font(.system(size: 11.5, weight: isOn ? .semibold : .medium))
+                    .foregroundStyle(isOn ? .white : palette.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .padding(.horizontal, 4)
+            .background(
+                isOn
+                    ? resolvedActive
+                    : Color(uiColor: .secondarySystemGroupedBackground),
+                in: shape
+            )
+            .overlay {
+                if !isOn && contrast == .increased {
+                    shape.strokeBorder(palette.cardStroke, lineWidth: 1)
+                }
+            }
+            .animation(BrowserMotion.press(reduceMotion), value: isOn)
+            .contentShape(shape)
+        }
+        .buttonStyle(SettingsPressButtonStyle())
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityValue(isOn ? "已开启" : "已关闭")
+    }
+}
+
+// MARK: - Icon-Led Picker Row
+
+/// Native iOS grouped Picker row paired with the same 30×30 soft-tinted
+/// squircle symbol used by `SettingsToggleRow`, unifying all form controls.
+struct SettingsPickerRow<SelectionValue: Hashable, Options: View>: View {
+    @Environment(\.browserPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
+
+    var title: String
+    var subtitle: String? = nil
+    var symbol: String
+    var tint: Color? = nil
+    @Binding var selection: SelectionValue
+    var isDisabled: Bool = false
+    @ViewBuilder var options: () -> Options
+
+    private var iconTint: Color { tint ?? palette.accent }
+
+    var body: some View {
+        Picker(selection: $selection) {
+            options()
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(iconTint.opacity(colorScheme == .dark ? 0.22 : 0.12))
+                    Image(systemName: symbol)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(iconTint)
+                }
+                .frame(width: 30, height: 30)
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.body)
+                        .foregroundStyle(palette.primaryText)
+                    if let subtitle, !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+        .pickerStyle(.menu)
+        .tint(palette.accent)
+        .disabled(isDisabled)
+    }
+}
+
+// MARK: - Empty State Row
+
+/// Clean centered empty state card for Settings subpages with no items yet.
+struct SettingsEmptyStateView: View {
+    @Environment(\.browserPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
+
+    var symbol: String
+    var title: String
+    var subtitle: String
+    var tint: Color? = nil
+
+    private var iconTint: Color { tint ?? palette.accent }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(iconTint.opacity(colorScheme == .dark ? 0.20 : 0.11))
+                Image(systemName: symbol)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(iconTint)
+            }
+            .frame(width: 48, height: 48)
+            .accessibilityHidden(true)
+
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.primaryText)
+
+            Text(subtitle)
+                .font(.footnote)
+                .foregroundStyle(Color(uiColor: .secondaryLabel))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 18)
+        .padding(.horizontal, 12)
     }
 }

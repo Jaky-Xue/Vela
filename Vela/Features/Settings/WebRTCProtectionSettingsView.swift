@@ -56,6 +56,10 @@ struct WebRTCProtectionSettingsView: View {
                 .listRowSeparator(.hidden)
             } header: {
                 Text("防护模式")
+            } footer: {
+                Text(isEnabled ? selection.summary : "WebRTC 防护已关闭，网页可使用默认的点对点连接与地址探测能力。")
+                    .font(.footnote)
+                    .foregroundStyle(Color(uiColor: .secondaryLabel))
             }
         }
         .navigationTitle("WebRTC 泄露防护")

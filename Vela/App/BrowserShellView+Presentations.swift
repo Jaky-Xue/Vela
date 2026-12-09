@@ -111,7 +111,8 @@ extension BrowserShellView {
                 },
                 pageTitle: menuPanelTitle,
                 onPerform: handleMenuAction,
-                onOpenShortcut: handleMenuShortcut
+                onOpenShortcut: handleMenuShortcut,
+                onOpenSettings: handleMenuSettingsDestination
             )
             .environment(env)
         }

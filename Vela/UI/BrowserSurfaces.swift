@@ -142,11 +142,12 @@ struct SettingsListStyle: ViewModifier {
             .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
             .foregroundStyle(palette.primaryText)
             .tint(palette.accent)
-            .listSectionSpacing(18)
+            .listSectionSpacing(16)
             .listRowInsets(EdgeInsets(top: 10, leading: BrowserSpacing.regular,
                                       bottom: 10, trailing: BrowserSpacing.regular))
             .listRowSeparatorTint(Color(uiColor: .separator))
             .environment(\.defaultMinListRowHeight, 46)
+            .scrollDismissesKeyboard(.interactively)
             .textFieldStyle(.roundedBorder)
     }
 }

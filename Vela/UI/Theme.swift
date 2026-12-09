@@ -620,6 +620,7 @@ extension SettingsDestination {
         case .passwords: return 0xD97706
         case .privateBrowsing: return 0x7C3AED
         case .safeBrowsing: return 0x0D9488
+        case .secureDns: return 0x0369A1
         case .sitePermissions: return 0x1D4ED8
         case .externalNavigation: return 0xDC2626
         case .webrtc: return 0x0891B2
@@ -646,6 +647,7 @@ extension SettingsDestination {
         case .passwords: return 0xB45309
         case .privateBrowsing: return 0x5B21B6
         case .safeBrowsing: return 0x0F766E
+        case .secureDns: return 0x0C4A6E
         case .sitePermissions: return 0x1E3A8A
         case .externalNavigation: return 0xB91C1C
         case .webrtc: return 0x0E7490

@@ -168,10 +168,10 @@ struct MenuSettingsView: View {
                 Image(systemName: "link")
                     .font(.caption2)
                     .foregroundStyle(palette.secondaryText)
+            } else if tile.action?.isSwitch == true {
+                SettingsStatusCapsule(text: "快捷开关", color: palette.accent)
             } else if tile.requiresPage {
-                Text("需要网页")
-                    .font(.caption2)
-                    .foregroundStyle(palette.secondaryText)
+                SettingsStatusCapsule(text: "需要网页", color: Color(uiColor: .secondaryLabel))
             }
         }
         .contextMenu {

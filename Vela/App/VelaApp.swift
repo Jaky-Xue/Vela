@@ -194,6 +194,7 @@ private struct BrowserWindowRoot: View {
                     // re-pin on return so a page that missed the broadcast
                     // still matches the chrome.
                     applyAppearance()
+                    environment.secureDns.ensureRunningIfNeeded()
                     environment.webdavSync.handleAppDidBecomeActive()
                 @unknown default:
                     break

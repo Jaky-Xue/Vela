@@ -27,6 +27,7 @@ enum MenuPresentation: Equatable {
     case downloads
     case offlinePages
     case settings
+    case settingsDestination(SettingsDestination)
     case bookshelf
     case passwords
     case qrScanner

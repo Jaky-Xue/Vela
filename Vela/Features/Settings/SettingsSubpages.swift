@@ -25,15 +25,20 @@ struct SitePermissionsSettingsView: View {
         List {
             Section {
                 ForEach(SitePermissionKind.allCases) { kind in
-                    Picker(kind.displayName, selection: Binding(
-                        get: { env.settings.preferences.sitePermissions[kind] },
-                        set: { value in env.settings.setSitePermissionDefault(value, kind: kind) }
-                    )) {
+                    SettingsPickerRow(
+                        title: kind.displayName,
+                        subtitle: kind.requestSummary,
+                        symbol: kind.symbolName,
+                        tint: permissionTint(for: kind),
+                        selection: Binding(
+                            get: { env.settings.preferences.sitePermissions[kind] },
+                            set: { value in env.settings.setSitePermissionDefault(value, kind: kind) }
+                        )
+                    ) {
                         Text(SitePermissionRule.ask.displayName).tag(SitePermissionRule.ask)
                         Text(SitePermissionRule.allow.displayName).tag(SitePermissionRule.allow)
                         Text(SitePermissionRule.block.displayName).tag(SitePermissionRule.block)
                     }
-                    .pickerStyle(.menu)
                 }
             } header: {
                 Text("默认行为")
@@ -41,9 +46,11 @@ struct SitePermissionsSettingsView: View {
 
             Section {
                 if siteRules.isEmpty {
-                    Text("还没有按网站保存的权限")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    SettingsEmptyStateView(
+                        symbol: "lock.shield",
+                        title: "还没有按网站保存的权限",
+                        subtitle: "在网页请求权限时选择「以后对这个网站都这样」，对应规则会出现在这里。"
+                    )
                 } else {
                     ForEach(siteRules) { rule in
                         HStack(spacing: 10) {
@@ -117,9 +124,25 @@ struct SitePermissionsSettingsView: View {
             }
 
             Section {
-                Label("相机、麦克风与定位", systemImage: "camera")
+                Button {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        SettingsActionLabel(title: "前往 iOS 系统设置管理权限", systemImage: "gear")
+                        Spacer()
+                        Image(systemName: "arrow.up.forward")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color(uiColor: .tertiaryLabel))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             } header: {
                 Text("系统权限")
+            } footer: {
+                Text("相机、麦克风与定位的系统级授权由 iOS 单独管理。")
             }
         }
         .navigationTitle("网站权限")
@@ -130,6 +153,17 @@ struct SitePermissionsSettingsView: View {
             Button("清除", role: .destructive) { env.permissionAudit.clear() }
         } message: {
             Text("将移除此设备上的网站权限访问记录。")
+        }
+    }
+
+    private func permissionTint(for kind: SitePermissionKind) -> Color {
+        switch kind {
+        case .camera: return Color(uiColor: .systemBlue)
+        case .microphone: return Color(uiColor: .systemOrange)
+        case .location: return Color(uiColor: .systemGreen)
+        case .sensor: return Color(uiColor: .systemIndigo)
+        case .clipboard: return Color(uiColor: .systemTeal)
+        case .notification: return Color(uiColor: .systemRed)
         }
     }
 }
@@ -149,9 +183,11 @@ struct ElementHideSettingsView: View {
         List {
             if env.settings.manualElementHide.sites.isEmpty {
                 Section {
-                    Text("还没有隐藏任何元素")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    SettingsEmptyStateView(
+                        symbol: "eye.slash",
+                        title: "还没有隐藏任何元素",
+                        subtitle: "浏览网页时在菜单中选择「隐藏元素」，点选不需要的横幅或模块即可自动记住并屏蔽。"
+                    )
                 }
             } else {
                 ForEach(env.settings.manualElementHide.sites) { site in
@@ -218,6 +254,8 @@ struct ExternalNavigationSettingsView: View {
                 .listRowSeparator(.hidden)
             } header: {
                 Text("默认策略")
+            } footer: {
+                Text("控制网页尝试唤起第三方 App 时的默认行为；可为常用站点单独添加例外。")
             }
 
             Section {
@@ -563,33 +601,51 @@ struct DownloadSettingsView: View {
             }
 
             Section {
-                Toggle("分片多连接下载", isOn: Binding(
-                    get: { env.settings.downloadSettings.usesSegmentedDownloads },
-                    set: { value in
-                        env.settings.updateDownloadSettings { $0.segmentedDownloadsEnabled = value }
-                    }
-                ))
+                SettingsToggleRow(
+                    title: "分片多连接下载",
+                    subtitle: "将大文件切分为多个并发连接以提升下载速度",
+                    symbol: "bolt.horizontal.fill",
+                    tint: Color(uiColor: .systemBlue),
+                    isOn: Binding(
+                        get: { env.settings.downloadSettings.usesSegmentedDownloads },
+                        set: { value in
+                            env.settings.updateDownloadSettings { $0.segmentedDownloadsEnabled = value }
+                        }
+                    )
+                )
 
-                Picker("每个文件的分片数", selection: Binding(
-                    get: { env.settings.downloadSettings.segmentCount },
-                    set: { value in
-                        env.settings.updateDownloadSettings { $0.segmentsPerDownload = value }
-                    }
-                )) {
+                SettingsPickerRow(
+                    title: "每个文件的分片数",
+                    subtitle: "服务器支持断点续传时使用的并发段数",
+                    symbol: "square.split.2x2",
+                    tint: Color(uiColor: .systemIndigo),
+                    selection: Binding(
+                        get: { env.settings.downloadSettings.segmentCount },
+                        set: { value in
+                            env.settings.updateDownloadSettings { $0.segmentsPerDownload = value }
+                        }
+                    ),
+                    isDisabled: !env.settings.downloadSettings.usesSegmentedDownloads
+                ) {
                     ForEach(1...8, id: \.self) { count in
-                        Text("\(count)").tag(count)
+                        Text("\(count) 段").tag(count)
                     }
                 }
-                .disabled(!env.settings.downloadSettings.usesSegmentedDownloads)
 
-                Picker("同时下载数量", selection: Binding(
-                    get: { env.settings.downloadSettings.maxConcurrentDownloadCount },
-                    set: { value in
-                        env.settings.updateDownloadSettings { $0.maxConcurrentDownloads = value }
-                    }
-                )) {
+                SettingsPickerRow(
+                    title: "同时下载数量",
+                    subtitle: "队列中允许并行下载的最大任务数",
+                    symbol: "arrow.down.to.line.compact",
+                    tint: Color(uiColor: .systemTeal),
+                    selection: Binding(
+                        get: { env.settings.downloadSettings.maxConcurrentDownloadCount },
+                        set: { value in
+                            env.settings.updateDownloadSettings { $0.maxConcurrentDownloads = value }
+                        }
+                    )
+                ) {
                     ForEach(1...4, id: \.self) { count in
-                        Text("\(count)").tag(count)
+                        Text("\(count) 个").tag(count)
                     }
                 }
             } header: {

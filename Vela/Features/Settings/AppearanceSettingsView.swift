@@ -181,11 +181,15 @@ struct AppearanceSettingsView: View {
             }
 
             Section {
-                Toggle("显示图标名称", isOn: Binding(
-                    get: { env.settings.preferences.homeTileShowsTitle ?? false },
-                    set: { value in env.settings.update { $0.homeTileShowsTitle = value } }
-                ))
-                .tint(palette.accent)
+                SettingsToggleRow(
+                    title: "显示图标名称",
+                    subtitle: "在主页快捷图标下方显示网站名称",
+                    symbol: "textformat.abc",
+                    isOn: Binding(
+                        get: { env.settings.preferences.homeTileShowsTitle ?? false },
+                        set: { value in env.settings.update { $0.homeTileShowsTitle = value } }
+                    )
+                )
 
                 VStack(spacing: 6) {
                     HStack {
