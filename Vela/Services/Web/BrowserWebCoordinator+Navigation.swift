@@ -424,7 +424,8 @@ extension BrowserWebCoordinator: WKNavigationDelegate {
                     webView: webView,
                     suggestedFileName: navigationResponse.response.suggestedFilename ?? "download",
                     mimeType: navigationResponse.response.mimeType ?? "",
-                    totalBytes: navigationResponse.response.expectedContentLength
+                    totalBytes: navigationResponse.response.expectedContentLength,
+                    initialResponse: navigationResponse.response as? HTTPURLResponse
                 )
                 decisionHandler(.cancel)
                 return

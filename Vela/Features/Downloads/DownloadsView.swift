@@ -169,6 +169,23 @@ struct DownloadsView: View {
     }
 
     private func downloadSubtitle(_ task: DownloadTask) -> String {
+        if task.status == .running {
+            var parts: [String] = []
+            if task.receivedBytes > 0 {
+                parts.append(task.displaySize)
+            } else {
+                parts.append(task.status.displayName)
+            }
+            if let metrics = downloads.transferMetrics[task.guid] {
+                if !metrics.formattedSpeed.isEmpty {
+                    parts.append(metrics.formattedSpeed)
+                }
+                if let eta = metrics.formattedETA {
+                    parts.append(eta)
+                }
+            }
+            return parts.joined(separator: " · ")
+        }
         if task.status.isTerminal || task.receivedBytes > 0 {
             return "\(task.status.displayName) · \(task.displaySize)"
         }

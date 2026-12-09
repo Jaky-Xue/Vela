@@ -31,6 +31,8 @@ public final class DownloadService: NSObject {
     public private(set) var tasks: [DownloadTask] = []
     public private(set) var activeCount: Int = 0
     public private(set) var lastError: String?
+    public private(set) var transferMetrics: [String: DownloadTransferMetrics] = [:]
+    private var speedTrackers: [String: DownloadSpeedTracker] = [:]
     private var privateSessions: [String: String] = [:]
     private var prompts: [String: QueuedDownload] = [:]
 
@@ -83,17 +85,21 @@ public final class DownloadService: NSObject {
         weak var webView: WKWebView?
         /// A manifest loaded for a resume; when present the probe is skipped.
         var manifest: SegmentedDownloadManifest?
+        /// Metadata already observed from WebKit's navigation response.
+        var initialResponse: HTTPURLResponse?
 
         init(
             task: DownloadTask,
             request: URLRequest,
             webView: WKWebView?,
-            manifest: SegmentedDownloadManifest? = nil
+            manifest: SegmentedDownloadManifest? = nil,
+            initialResponse: HTTPURLResponse? = nil
         ) {
             self.task = task
             self.request = request
             self.webView = webView
             self.manifest = manifest
+            self.initialResponse = initialResponse
         }
     }
 
@@ -339,7 +345,8 @@ public final class DownloadService: NSObject {
         webView: WKWebView,
         suggestedFileName: String,
         mimeType: String,
-        totalBytes: Int64
+        totalBytes: Int64,
+        initialResponse: HTTPURLResponse? = nil
     ) {
         let seeded = suggestedFileName.isEmpty
             ? (request.url?.lastPathComponent ?? "download")
@@ -356,7 +363,12 @@ public final class DownloadService: NSObject {
             status: .pending,
             totalBytes: max(totalBytes, 0)
         )
-        let item = QueuedDownload(task: task, request: request, webView: webView)
+        let item = QueuedDownload(
+            task: task,
+            request: request,
+            webView: webView,
+            initialResponse: initialResponse
+        )
 
         guard accepts(boundary) else { return }
         if settings.downloadSettings.confirmBeforeDownload {
@@ -491,16 +503,37 @@ public final class DownloadService: NSObject {
         reload(privacyMode: task.privacyMode)
         refreshActiveCount()
 
-        let prepared = await preparedRequest(for: item)
+        var prepared = await preparedRequest(for: item)
         guard isLive(task), activeGuids.contains(guid), (try? repository.task(guid: guid))?.status == .running else { return }
         preparedRequests[guid] = prepared
 
+        var precomputedProbe: DownloadProbeResult?
         // URLSession sits under full ATS while web content is allowed
-        // cleartext. A plain-http file would fail here, so hand it straight to
-        // WebKit, whose download shares the web view's exception.
+        // cleartext. When HTTPS 优先 is enabled and the host is a public
+        // domain, probe the upgraded https:// URL once before falling back to
+        // WebKit's single-stream download.
         if prepared.url?.scheme?.lowercased() != "https" {
-            fallbackToWebKit(guid: guid, error: SegmentedDownloadError.unexpectedStatus(0))
-            return
+            if settings.preferences.webSecurity.httpsFirstNavigation,
+               let originalURL = prepared.url,
+               let upgradedURL = HTTPSUpgradePolicy.upgradedURL(for: originalURL, exemptHosts: []) {
+                var upgradedRequest = prepared
+                upgradedRequest.url = upgradedURL
+                let probe = await SegmentedDownloadSession.probe(request: upgradedRequest)
+                guard isLive(task), activeGuids.contains(guid), (try? repository.task(guid: guid))?.status == .running else { return }
+                let mimeIsHTML = (probe.contentType ?? "").lowercased().contains("text/html")
+                let expectedHTML = task.mimeType.lowercased().contains("html")
+                if probe.isSuccessStatus && (!mimeIsHTML || expectedHTML) {
+                    prepared = upgradedRequest
+                    preparedRequests[guid] = prepared
+                    precomputedProbe = probe
+                } else {
+                    fallbackToWebKit(guid: guid, error: SegmentedDownloadError.unexpectedStatus(0))
+                    return
+                }
+            } else {
+                fallbackToWebKit(guid: guid, error: SegmentedDownloadError.unexpectedStatus(0))
+                return
+            }
         }
 
         var plan: SegmentedDownloadManifest?
@@ -509,8 +542,22 @@ public final class DownloadService: NSObject {
             // these ranges and this destination.
             plan = existing
         } else if settings.downloadSettings.usesSegmentedDownloads {
-            let probe = await SegmentedDownloadSession.probe(request: prepared)
-            guard isLive(task), activeGuids.contains(guid), (try? repository.task(guid: guid))?.status == .running else { return }
+            let probe: DownloadProbeResult
+            if let precomputedProbe {
+                probe = precomputedProbe
+            } else if let initial = item.initialResponse {
+                let inspected = DownloadRequestPolicy.probeResult(from: initial)
+                if inspected.supportsRanges {
+                    probe = inspected
+                } else {
+                    probe = await SegmentedDownloadSession.probe(request: prepared)
+                    guard isLive(task), activeGuids.contains(guid), (try? repository.task(guid: guid))?.status == .running else { return }
+                }
+            } else {
+                probe = await SegmentedDownloadSession.probe(request: prepared)
+                guard isLive(task), activeGuids.contains(guid), (try? repository.task(guid: guid))?.status == .running else { return }
+            }
+
             if probe.supportsRanges {
                 let total = probe.totalBytes > 0 ? probe.totalBytes : task.totalBytes
                 if total > 0 {
@@ -525,7 +572,9 @@ public final class DownloadService: NSObject {
                             totalBytes: total,
                             count: settings.downloadSettings.segmentCount
                         ),
-                        singleStream: false
+                        singleStream: false,
+                        etag: probe.etag,
+                        lastModified: probe.lastModified
                     )
                     task.totalBytes = total
                 }
@@ -629,8 +678,14 @@ public final class DownloadService: NSObject {
             request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         }
 
-        let cookies = await cookies(from: webView.configuration.websiteDataStore)
-        let fields = HTTPCookie.requestHeaderFields(with: cookies)
+        let allCookies = await cookies(from: webView.configuration.websiteDataStore)
+        let scopedCookies: [HTTPCookie]
+        if let targetURL = request.url {
+            scopedCookies = DownloadRequestPolicy.matchingCookies(allCookies, for: targetURL)
+        } else {
+            scopedCookies = []
+        }
+        let fields = HTTPCookie.requestHeaderFields(with: scopedCookies)
         for (key, value) in fields {
             if let existing = request.value(forHTTPHeaderField: key) {
                 request.setValue(existing + "; " + value, forHTTPHeaderField: key)
@@ -668,11 +723,25 @@ public final class DownloadService: NSObject {
         }
 
         guard let task = updated else { return }
+        recordTransferSpeed(guid: guid, receivedBytes: task.receivedBytes, totalBytes: task.totalBytes)
         let now = Date()
         if now.timeIntervalSince(lastProgressPersist[guid] ?? .distantPast) > 0.75 {
             lastProgressPersist[guid] = now
             persist(task)
         }
+    }
+
+    private func recordTransferSpeed(guid: String, receivedBytes: Int64, totalBytes: Int64) {
+        var tracker = speedTrackers[guid] ?? DownloadSpeedTracker()
+        if let metrics = tracker.record(receivedBytes: receivedBytes, totalBytes: totalBytes) {
+            transferMetrics[guid] = metrics
+        }
+        speedTrackers[guid] = tracker
+    }
+
+    private func clearTransferSpeed(guid: String) {
+        speedTrackers.removeValue(forKey: guid)
+        transferMetrics.removeValue(forKey: guid)
     }
 
     private func updateTaskInMemory(_ task: DownloadTask) {
@@ -685,6 +754,7 @@ public final class DownloadService: NSObject {
         segmentedSessions.removeValue(forKey: guid)
         activeGuids.remove(guid)
         lastProgressPersist.removeValue(forKey: guid)
+        clearTransferSpeed(guid: guid)
         preparedRequests.removeValue(forKey: guid)
         sourceWebViews.removeValue(forKey: guid)
         refreshActiveCount()
@@ -834,6 +904,7 @@ public final class DownloadService: NSObject {
         // response keeps `totalBytes` at zero and the UI stays indeterminate.
         task.totalBytes = totalBytes > 0 ? totalBytes : 0
         task.updatedAt = Date()
+        recordTransferSpeed(guid: guid, receivedBytes: task.receivedBytes, totalBytes: task.totalBytes)
         persist(task)
 
         if let index = tasks.firstIndex(where: { $0.guid == guid }) {
@@ -868,6 +939,7 @@ public final class DownloadService: NSObject {
         sourceWebViews.removeValue(forKey: guid)
         preparedRequests.removeValue(forKey: guid)
         lastProgressPersist.removeValue(forKey: guid)
+        clearTransferSpeed(guid: guid)
         activeGuids.remove(guid)
         SegmentedDownloadSession.discardArtifacts(guid: guid, destinationPath: task.destinationPath)
         refreshActiveCount()
@@ -901,6 +973,7 @@ public final class DownloadService: NSObject {
         sourceWebViews.removeValue(forKey: guid)
         preparedRequests.removeValue(forKey: guid)
         lastProgressPersist.removeValue(forKey: guid)
+        clearTransferSpeed(guid: guid)
         activeGuids.remove(guid)
         if resumeData == nil {
             SegmentedDownloadSession.discardArtifacts(guid: guid, destinationPath: task.destinationPath)
@@ -1036,6 +1109,7 @@ public final class DownloadService: NSObject {
         preparedRequests.removeValue(forKey: guid)
         sourceWebViews.removeValue(forKey: guid)
         lastProgressPersist.removeValue(forKey: guid)
+        clearTransferSpeed(guid: guid)
         activeGuids.remove(guid)
         refreshActiveCount()
         pumpQueue()
@@ -1107,6 +1181,7 @@ public final class DownloadService: NSObject {
         }
         progressObservations[guid]?.invalidate()
         progressObservations.removeValue(forKey: guid)
+        clearTransferSpeed(guid: guid)
     }
 
     // MARK: - Deleting
@@ -1124,6 +1199,7 @@ public final class DownloadService: NSObject {
         sourceWebViews.removeValue(forKey: guid)
         preparedRequests.removeValue(forKey: guid)
         lastProgressPersist.removeValue(forKey: guid)
+        clearTransferSpeed(guid: guid)
         activeGuids.remove(guid)
         if let task = try? repository.task(guid: guid) {
             SegmentedDownloadSession.discardArtifacts(guid: guid, destinationPath: task.destinationPath)
@@ -1176,6 +1252,7 @@ public final class DownloadService: NSObject {
             sourceWebViews.removeValue(forKey: task.guid)
             preparedRequests.removeValue(forKey: task.guid)
             lastProgressPersist.removeValue(forKey: task.guid)
+            clearTransferSpeed(guid: task.guid)
             activeGuids.remove(task.guid)
             if let url = task.destinationUrl, FileManager.default.fileExists(atPath: url.path) {
                 do { try FileManager.default.removeItem(at: url) }

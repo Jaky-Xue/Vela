@@ -53,6 +53,13 @@ struct SegmentedDownloadManifest: Codable, Equatable, Sendable {
     var backgroundIdentifier: String? = nil
     var windowId: String? = nil
     var privateSessionId: String? = nil
+    /// Server entity validators for `If-Range` safety across pauses/restarts.
+    var etag: String? = nil
+    var lastModified: String? = nil
+
+    var ifRangeValidator: String? {
+        DownloadRequestPolicy.ifRangeValidator(etag: etag, lastModified: lastModified)
+    }
 
     var completedBytes: Int64 {
         segments.reduce(into: 0) { total, segment in
@@ -161,9 +168,15 @@ final class SegmentedDownloadSession: NSObject, URLSessionDownloadDelegate, @unc
         // session may still be unwinding from a pause, and creating a second
         // URLSession under its identifier would attach this transfer to the
         // one that is being cancelled.
-        let identifier = Self.makeIdentifier(guid: guid)
-        manifest.backgroundIdentifier = identifier
-        let configuration = Self.backgroundConfiguration(identifier: identifier)
+        let configuration: URLSessionConfiguration
+        if AppProxyRuntime.shared.hasActiveAppServiceProxy {
+            manifest.backgroundIdentifier = nil
+            configuration = Self.proxiedForegroundConfiguration()
+        } else {
+            let identifier = Self.makeIdentifier(guid: guid)
+            manifest.backgroundIdentifier = identifier
+            configuration = Self.backgroundConfiguration(identifier: identifier)
+        }
         let session = URLSession(
             configuration: configuration,
             delegate: self,
@@ -175,6 +188,7 @@ final class SegmentedDownloadSession: NSObject, URLSessionDownloadDelegate, @unc
         onManifest(snapshot)
 
         lock.lock()
+        let ifRange = manifest.ifRangeValidator
         for (index, segment) in manifest.segments.enumerated() where !segment.completed {
             var segmentRequest = request
             if !manifest.singleStream {
@@ -182,6 +196,9 @@ final class SegmentedDownloadSession: NSObject, URLSessionDownloadDelegate, @unc
                     "bytes=\(segment.start)-\(segment.end)",
                     forHTTPHeaderField: "Range"
                 )
+                if let ifRange {
+                    segmentRequest.setValue(ifRange, forHTTPHeaderField: "If-Range")
+                }
             }
             let task = session.downloadTask(with: segmentRequest)
             // The task outlives the process. Its description is how a
@@ -221,6 +238,18 @@ final class SegmentedDownloadSession: NSObject, URLSessionDownloadDelegate, @unc
         configuration.timeoutIntervalForResource = 60 * 60 * 24
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.httpMaximumConnectionsPerHost = 8
+        return configuration
+    }
+
+    /// Used when an in-app proxy is active, because iOS's out-of-process
+    /// background daemon does not reliably honor custom `ProxyConfiguration`s.
+    static func proxiedForegroundConfiguration() -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.default
+        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForResource = 60 * 60 * 24
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.httpMaximumConnectionsPerHost = 8
+        AppProxyRuntime.shared.applyToAppServiceSession(configuration)
         return configuration
     }
 
@@ -594,6 +623,11 @@ final class SegmentedDownloadSession: NSObject, URLSessionDownloadDelegate, @unc
             return
         }
 
+        if status == 412 || status == 416 {
+            requestFallback(SegmentedDownloadError.unexpectedStatus(status))
+            return
+        }
+
         guard status == 206 || status == 0 else {
             finish(.failure(SegmentedDownloadError.unexpectedStatus(status)))
             return
@@ -730,29 +764,42 @@ final class SegmentedDownloadSession: NSObject, URLSessionDownloadDelegate, @unc
 
     // MARK: - Probe
 
-    /// Whether `request` can be split into ranges, and the total length.
+    /// Whether `request` can be split into ranges, its total length, and
+    /// entity validators.
     ///
-    /// Uses HEAD, which has no body to download. A server that rejects HEAD or
-    /// omits `Accept-Ranges` gets the single-stream path.
-    static func probe(request: URLRequest) async -> (supportsRanges: Bool, totalBytes: Int64, contentType: String?) {
+    /// Tries `HEAD` first (no body). If the server rejects `HEAD` (common on
+    /// presigned S3/OSS/R2 URLs) or omits `Accept-Ranges` / `Content-Length`,
+    /// falls back to a 1-byte `GET` (`Range: bytes=0-0`).
+    static func probe(request: URLRequest) async -> DownloadProbeResult {
+        let session = AppProxyRuntime.shared.makeEphemeralSession(
+            timeoutForRequest: 15,
+            timeoutForResource: 20
+        )
+        defer { session.invalidateAndCancel() }
+
         var head = request
         head.httpMethod = "HEAD"
-        do {
-            let (_, response) = try await URLSession.shared.data(for: head)
-            guard let http = response as? HTTPURLResponse else {
-                return (false, 0, nil)
+        var bestResult = DownloadProbeResult()
+        if let (_, response) = try? await session.data(for: head),
+           let http = response as? HTTPURLResponse {
+            bestResult = DownloadRequestPolicy.probeResult(from: http)
+            if bestResult.supportsRanges {
+                return bestResult
             }
-            let total = http.expectedContentLength > 0
-                ? http.expectedContentLength
-                : Int64(http.value(forHTTPHeaderField: "Content-Length") ?? "") ?? 0
-            let accept = (http.value(forHTTPHeaderField: "Accept-Ranges") ?? "").lowercased()
-            let supports = http.statusCode / 100 == 2
-                && accept.contains("bytes")
-                && total > 1_048_576
-            return (supports, max(total, 0), http.mimeType)
-        } catch {
-            return (false, 0, nil)
         }
+
+        var rangeProbe = request
+        rangeProbe.httpMethod = "GET"
+        rangeProbe.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        rangeProbe.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        if let (_, response) = try? await session.data(for: rangeProbe),
+           let http = response as? HTTPURLResponse {
+            let ranged = DownloadRequestPolicy.probeResult(from: http)
+            if ranged.supportsRanges || ranged.totalBytes > bestResult.totalBytes || !bestResult.isSuccessStatus {
+                return ranged
+            }
+        }
+        return bestResult
     }
 
     /// Splits `totalBytes` into at most `count` contiguous ranges.
