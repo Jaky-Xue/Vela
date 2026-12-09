@@ -21,7 +21,7 @@ final class BrowserDatabaseMigrationTests: XCTestCase {
         try db.execute("INSERT INTO downloads (guid,request_url,suggested_file_name,status,created_at,updated_at) VALUES ('kept','https://example.com/file','file','paused',0,0)")
         try db.execute("ALTER TABLE user_scripts DROP COLUMN metadata_block")
         try BrowserDatabase.migrate(db)
-        XCTAssertEqual(try version(db), 14)
+        XCTAssertEqual(try version(db), Int64(BrowserSchema.velaSchemaVersion))
         XCTAssertEqual(try db.scalarInt("SELECT COUNT(*) FROM downloads WHERE guid = 'kept'"), 1)
         XCTAssertEqual(try db.scalarInt("SELECT COUNT(*) FROM pragma_table_info('user_scripts') WHERE name = 'metadata_block'"), 1)
     }
@@ -39,7 +39,7 @@ final class BrowserDatabaseMigrationTests: XCTestCase {
         XCTAssertEqual(try db.scalarInt("SELECT COUNT(*) FROM pragma_table_info('downloads') WHERE name = 'window_id'"), 0)
         try db.execute("DROP TRIGGER reject_version")
         try BrowserDatabase.migrate(db)
-        XCTAssertEqual(try version(db), 14)
+        XCTAssertEqual(try version(db), Int64(BrowserSchema.velaSchemaVersion))
     }
     func testFutureVersionRejectedBeforeSchemaChanges() throws {
         let db = try SQLiteDatabase(path: ":memory:")
@@ -58,7 +58,7 @@ final class BrowserDatabaseMigrationTests: XCTestCase {
             try db.execute("DELETE FROM browser_schema_state")
             throw Interrupted.stopped
         })
-        XCTAssertEqual(try version(db), 14)
+        XCTAssertEqual(try version(db), Int64(BrowserSchema.velaSchemaVersion))
         XCTAssertEqual(try db.scalarInt("SELECT COUNT(*) FROM browser_schema_state WHERE value = 'retained'"), 1)
     }
     func testRepeatedOpenReturnsSameConnection() throws {
