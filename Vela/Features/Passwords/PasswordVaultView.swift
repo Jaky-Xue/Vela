@@ -77,6 +77,7 @@ struct PasswordVaultView: View {
                     notice = "已保存「\(saved.title)」"
                 }
             }
+            .presentationSizing(.page)
         }
         .alert(
             notice ?? "",
@@ -492,6 +493,7 @@ struct PasswordDetailView: View {
                         onChanged()
                     }
                 }
+                .presentationSizing(.page)
             }
             .alert(
                 notice ?? "",
@@ -621,6 +623,9 @@ struct PasswordEditorView: View {
             }
             .navigationTitle(existing ? "编辑密码" : "新建密码")
             .navigationBarTitleDisplayMode(.inline)
+            .browserListSurface()
+            .scrollDismissesKeyboard(.interactively)
+            .browserKeyboardDismissToolbar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") {

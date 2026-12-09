@@ -8,13 +8,8 @@
 //  Location, clipboard reads and notifications do not: WebKit exposes no
 //  per-site hook for them, so the only place a browser can ask is the page's
 //  own API. This bridge wraps those APIs at document start, posts a question
-//  to the host, and defers to the platform implementation only after the user
-//  answers.
-//
-//  The wrappers never guess. If the message handler is missing — an older
-//  build, or a frame the host did not instrument — the request is allowed
-//  through unchanged, because breaking a site to gate a permission the host
-//  cannot record would be the wrong failure.
+//  to the host (carrying page URL and title), and defers to the platform
+//  implementation or native notification delivery only after authorization.
 //
 
 import Foundation
@@ -35,15 +30,38 @@ extension WebPageScripts {
                   window.webkit.messageHandlers.velaPermissionAsk);
       }
 
-      function post(kind, callback) {
+      function currentContext() {
+        var href = '';
+        var title = '';
+        try { href = String(window.location && window.location.href || ''); } catch (_e) {}
+        try { title = String(document && document.title || ''); } catch (_e) {}
+        return { url: href, title: title };
+      }
+
+      function post(kind, extra, callback) {
+        if (typeof extra === 'function') {
+          callback = extra;
+          extra = null;
+        }
         if (!handlerAvailable()) { callback(true); return; }
         var id = 'perm-' + (++sequence) + '-' + Date.now();
         pending[id] = callback;
+        var ctx = currentContext();
+        var message = {
+          id: id,
+          kind: String(kind || ''),
+          url: ctx.url,
+          pageTitle: ctx.title
+        };
+        if (extra && typeof extra === 'object') {
+          for (var key in extra) {
+            if (Object.prototype.hasOwnProperty.call(extra, key)) {
+              message[key] = extra[key];
+            }
+          }
+        }
         try {
-          window.webkit.messageHandlers.velaPermissionAsk.postMessage({
-            id: id,
-            kind: String(kind || '')
-          });
+          window.webkit.messageHandlers.velaPermissionAsk.postMessage(message);
         } catch (error) {
           delete pending[id];
           callback(false);
@@ -71,15 +89,7 @@ extension WebPageScripts {
                  POSITION_UNAVAILABLE: 2, TIMEOUT: 3 };
       }
 
-      // Location. The wrapper gates the page's call and then defers to the
-      // browser's own implementation; a denial supplies the platform's error
-      // shape so a site's failure path runs.
-      //
-      // The wrappers are installed where the platform keeps them — on
-      // `Geolocation.prototype`, not as own properties of the instance — and
-      // answer `toString` as the platform's own functions do, so a site's bot
-      // check does not read the permission gate as a tampered browser
-      // (`markNativeHelper` has the reason and the list of APIs involved).
+      // Location.
       try {
         var geolocation = navigator.geolocation;
         if (geolocation) {
@@ -143,9 +153,7 @@ extension WebPageScripts {
         }
       } catch (error) {}
 
-      // Clipboard reads. Writes are left alone: putting text on the clipboard
-      // is not the disclosure reading it is. The wrappers live on
-      // `Clipboard.prototype` and answer as the platform's own.
+      // Clipboard reads.
       try {
         var clipboard = navigator.clipboard;
         if (clipboard) {
@@ -183,31 +191,81 @@ extension WebPageScripts {
         }
       } catch (error) {}
 
-      // Notifications. WKWebView has no system notification surface; the gate
-      // is still meaningful because a site reads the answer and stops asking.
+      // Notifications: bridges both requestPermission and `new Notification(...)`
+      // into iOS local notifications via UNUserNotificationCenter.
       try {
-        if (window.Notification && typeof window.Notification.requestPermission === 'function') {
-          var nativeRequestPermission = window.Notification.requestPermission;
-          velaInstall(window.Notification, 'requestPermission', velaNative(function (callback) {
-            var self = this;
-            var args = arguments;
-            return new Promise(function (resolve) {
-              post('notification', function (allowed) {
-                if (!allowed) {
-                  if (typeof callback === 'function') {
-                    try { callback('denied'); } catch (error) {}
-                  }
-                  resolve('denied');
-                  return;
-                }
-                try {
-                  resolve(nativeRequestPermission.apply(self, args));
-                } catch (error) {
-                  resolve('default');
-                }
-              });
+        var currentPermission = 'default';
+        var NativeNotification = window.Notification;
+
+        function VelaNotification(title, options) {
+          this.title = String(title || '');
+          this.body = options && options.body ? String(options.body) : '';
+          this.tag = options && options.tag ? String(options.tag) : '';
+          this.onclick = null;
+          this.onerror = null;
+          var self = this;
+          post('notification', {
+            action: 'deliver',
+            title: this.title,
+            body: this.body
+          }, function (allowed) {
+            if (!allowed && typeof self.onerror === 'function') {
+              try { self.onerror(new Event('error')); } catch (_e) {}
+            }
+          });
+        }
+
+        VelaNotification.prototype.close = function () {};
+        VelaNotification.prototype.addEventListener = function () {};
+        VelaNotification.prototype.removeEventListener = function () {};
+
+        var requestPerm = velaNative(function (callback) {
+          return new Promise(function (resolve) {
+            post('notification', { action: 'request' }, function (allowed) {
+              var answer = allowed ? 'granted' : 'denied';
+              currentPermission = answer;
+              if (typeof callback === 'function') {
+                try { callback(answer); } catch (error) {}
+              }
+              resolve(answer);
             });
-          }, 'requestPermission'));
+          });
+        }, 'requestPermission');
+
+        if (NativeNotification) {
+          try { currentPermission = NativeNotification.permission || 'default'; } catch (_e) {}
+          velaInstall(NativeNotification, 'requestPermission', requestPerm);
+          var WrappedNotification = velaNative(function (title, options) {
+            return new VelaNotification(title, options);
+          }, 'Notification');
+          WrappedNotification.prototype = VelaNotification.prototype;
+          WrappedNotification.requestPermission = requestPerm;
+          try {
+            Object.defineProperty(WrappedNotification, 'permission', {
+              get: function () { return currentPermission; },
+              configurable: true
+            });
+          } catch (_e) {}
+          try {
+            Object.defineProperty(window, 'Notification', {
+              value: WrappedNotification,
+              configurable: true,
+              writable: true
+            });
+          } catch (_e) {}
+        } else {
+          VelaNotification.requestPermission = requestPerm;
+          try {
+            Object.defineProperty(VelaNotification, 'permission', {
+              get: function () { return currentPermission; },
+              configurable: true
+            });
+            Object.defineProperty(window, 'Notification', {
+              value: VelaNotification,
+              configurable: true,
+              writable: true
+            });
+          } catch (_e) {}
         }
       } catch (error) {}
     })();

@@ -216,12 +216,14 @@ struct SearchEngineSettingsView: View {
             CustomSearchEngineForm(engine: nil) { engine in
                 env.settings.addCustomSearchEngine(engine)
             }
+            .presentationSizing(.page)
         }
         .sheet(item: $editingEngine) { engine in
             CustomSearchEngineForm(engine: engine) { updated in
                 env.settings.removeCustomSearchEngine(id: engine.id)
                 env.settings.addCustomSearchEngine(updated)
             }
+            .presentationSizing(.page)
         }
     }
 }
@@ -270,6 +272,7 @@ private struct CustomSearchEngineForm: View {
             .navigationTitle(engine == nil ? "添加搜索引擎" : "编辑搜索引擎")
             .navigationBarTitleDisplayMode(.inline)
             .settingsList()
+            .browserKeyboardDismissToolbar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }

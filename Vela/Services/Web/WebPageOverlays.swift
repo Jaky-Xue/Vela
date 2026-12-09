@@ -28,9 +28,11 @@ public final class WebPageOverlays {
     /// answers the shell's dialog.
     public var javascriptDialog: JavaScriptDialog?
 
-    /// A non-`http(s)` URL the page asked to open, held while the policy is
-    /// `ask`. A policy of `allow` or `block` never reaches here.
+    /// A non-`http(s)` URL or Universal Link the page asked to open, held while
+    /// the policy is `ask`. A policy of `allow` or `block` never reaches here.
     public var externalNavigation: ExternalNavigationRequest?
+    /// Transient error notice when launching an external app failed (e.g. not installed).
+    public var externalNavigationNotice: String?
 
     /// A camera or microphone request waiting on the user.
     public var permissionRequest: SitePermissionRequest?
@@ -110,7 +112,29 @@ public struct ExternalNavigationRequest: Identifiable, Sendable {
     public let id = UUID()
     public var url: URL
     public var sourceHost: String
+    public var sourceURL: String = ""
+    public var targetAppName: String
+    public var isUniversalLink: Bool = false
     public var tabId: String
+    public var onStayInBrowser: (@MainActor @Sendable () -> Void)? = nil
+
+    public init(
+        url: URL,
+        sourceHost: String,
+        sourceURL: String = "",
+        targetAppName: String? = nil,
+        isUniversalLink: Bool = false,
+        tabId: String,
+        onStayInBrowser: (@MainActor @Sendable () -> Void)? = nil
+    ) {
+        self.url = url
+        self.sourceHost = sourceHost
+        self.sourceURL = sourceURL
+        self.targetAppName = targetAppName ?? ExternalAppDirectory.appName(for: url)
+        self.isUniversalLink = isUniversalLink
+        self.tabId = tabId
+        self.onStayInBrowser = onStayInBrowser
+    }
 
     /// The scheme's human name, used by the prompt copy.
     public var displayScheme: String {
@@ -129,6 +153,8 @@ public struct SitePermissionRequest: Identifiable {
     /// The tab that asked. A navigation in that tab retires the request.
     public var tabId: String
     public var host: String
+    public var pageURL: String = ""
+    public var pageTitle: String = ""
     /// The kind shown in the prompt.
     public var kind: SitePermissionKind
     /// Every kind the answer applies to. A media request for camera and
@@ -137,6 +163,7 @@ public struct SitePermissionRequest: Identifiable {
     /// Whether the tab is private. A private tab's answer is never written to
     /// the site rules: 无痕 promises that nothing about the session outlives it.
     public var isPrivate: Bool
+    public var systemStatus: SystemPermissionStatus = .authorized
     public var respond: (Bool) -> Void
 
     /// The kinds named in the prompt, e.g. 相机与麦克风.

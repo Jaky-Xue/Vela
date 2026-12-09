@@ -66,6 +66,28 @@ struct SafeBrowsingSettingsView: View {
                     )
                 )
 
+                SettingsToggleRow(
+                    title: "发送「请勿跟踪」(DNT)",
+                    subtitle: "向网页声明 navigator.doNotTrack = 1，请求网站停止跨站追踪",
+                    symbol: "hand.raised.shield.fill",
+                    tint: Color(uiColor: .systemIndigo),
+                    isOn: Binding(
+                        get: { env.settings.preferences.webSecurity.sendDoNotTrack },
+                        set: { value in env.settings.update { $0.webSecurity.sendDoNotTrack = value } }
+                    )
+                )
+
+                SettingsToggleRow(
+                    title: "严格拒绝无效证书",
+                    subtitle: "TLS 证书链异常时直接拦截连接，防止降级或中间人劫持",
+                    symbol: "checkmark.seal.fill",
+                    tint: Color(uiColor: .systemOrange),
+                    isOn: Binding(
+                        get: { env.settings.preferences.webSecurity.refuseInvalidCertificates },
+                        set: { value in env.settings.update { $0.webSecurity.refuseInvalidCertificates = value } }
+                    )
+                )
+
                 NavigationLink {
                     SecureDnsSettingsView()
                 } label: {

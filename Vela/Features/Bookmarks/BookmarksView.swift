@@ -279,6 +279,7 @@ struct BookmarksView: View {
                     bookmarks.updateUrl(id: node.id, url: url)
                 }
             }
+            .presentationSizing(.page)
         }
     }
 
@@ -701,6 +702,8 @@ struct BookmarkEditSheet: View {
             .navigationTitle(node.isFolder ? "编辑文件夹" : "编辑书签")
             .navigationBarTitleDisplayMode(.inline)
             .browserListSurface()
+            .scrollDismissesKeyboard(.interactively)
+            .browserKeyboardDismissToolbar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }

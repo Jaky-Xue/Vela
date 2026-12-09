@@ -10,164 +10,6 @@ import SwiftUI
 import UIKit
 import WebKit
 
-// MARK: - Site permissions
-
-struct SitePermissionsSettingsView: View {
-    @Environment(AppEnvironment.self) private var env
-    @Environment(\.browserPalette) private var palette
-    @State private var confirmClearingAudit = false
-
-    private var siteRules: [SitePermissionSiteRule] {
-        env.settings.preferences.sitePermissionRules ?? []
-    }
-
-    var body: some View {
-        List {
-            Section {
-                ForEach(SitePermissionKind.allCases) { kind in
-                    SettingsPickerRow(
-                        title: kind.displayName,
-                        subtitle: kind.requestSummary,
-                        symbol: kind.symbolName,
-                        tint: permissionTint(for: kind),
-                        selection: Binding(
-                            get: { env.settings.preferences.sitePermissions[kind] },
-                            set: { value in env.settings.setSitePermissionDefault(value, kind: kind) }
-                        )
-                    ) {
-                        Text(SitePermissionRule.ask.displayName).tag(SitePermissionRule.ask)
-                        Text(SitePermissionRule.allow.displayName).tag(SitePermissionRule.allow)
-                        Text(SitePermissionRule.block.displayName).tag(SitePermissionRule.block)
-                    }
-                }
-            } header: {
-                Text("默认行为")
-            }
-
-            Section {
-                if siteRules.isEmpty {
-                    SettingsEmptyStateView(
-                        symbol: "lock.shield",
-                        title: "还没有按网站保存的权限",
-                        subtitle: "在网页请求权限时选择「以后对这个网站都这样」，对应规则会出现在这里。"
-                    )
-                } else {
-                    ForEach(siteRules) { rule in
-                        HStack(spacing: 10) {
-                            Image(systemName: rule.kind.symbolName)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(palette.accent)
-                                .frame(width: 22)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(rule.host)
-                                    .font(.subheadline)
-                                Text(rule.kind.displayName)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 6)
-                            Text(rule.rule.displayName)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(rule.rule == .allow ? .green : .red)
-                            Button(role: .destructive) {
-                                env.settings.removeSitePermissionRule(id: rule.id)
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(Color(uiColor: .systemRed))
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("移除这条权限")
-                        }
-                    }
-                }
-            } header: {
-                Text("按网站保存")
-            }
-
-            Section {
-                if env.permissionAudit.records.isEmpty {
-                    Text("还没有访问记录")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(env.permissionAudit.records.prefix(100))) { record in
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: record.kind.symbolName)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(record.decision == .allowed ? .green : .red)
-                                .frame(width: 22)
-                                .padding(.top, 2)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(record.host)
-                                    .font(.subheadline)
-                                Text("\(record.kind.displayName) · \(record.decision.displayName) · \(record.scope.displayName)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 6)
-                            Text(record.createdAt.formatted(date: .numeric, time: .shortened))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.trailing)
-                        }
-                    }
-                    Button(role: .destructive) {
-                        confirmClearingAudit = true
-                    } label: {
-                        SettingsActionLabel(title: "清除访问记录", systemImage: "trash", isDestructive: true)
-                    }
-                }
-            } header: {
-                Text("访问记录")
-            }
-
-            Section {
-                Button {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        UIApplication.shared.open(url)
-                    }
-                } label: {
-                    HStack(spacing: 12) {
-                        SettingsActionLabel(title: "前往 iOS 系统设置管理权限", systemImage: "gear")
-                        Spacer()
-                        Image(systemName: "arrow.up.forward")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color(uiColor: .tertiaryLabel))
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            } header: {
-                Text("系统权限")
-            } footer: {
-                Text("相机、麦克风与定位的系统级授权由 iOS 单独管理。")
-            }
-        }
-        .navigationTitle("网站权限")
-        .navigationBarTitleDisplayMode(.inline)
-        .settingsList()
-        .alert("清除访问记录？", isPresented: $confirmClearingAudit) {
-            Button("取消", role: .cancel) {}
-            Button("清除", role: .destructive) { env.permissionAudit.clear() }
-        } message: {
-            Text("将移除此设备上的网站权限访问记录。")
-        }
-    }
-
-    private func permissionTint(for kind: SitePermissionKind) -> Color {
-        switch kind {
-        case .camera: return Color(uiColor: .systemBlue)
-        case .microphone: return Color(uiColor: .systemOrange)
-        case .location: return Color(uiColor: .systemGreen)
-        case .sensor: return Color(uiColor: .systemIndigo)
-        case .clipboard: return Color(uiColor: .systemTeal)
-        case .notification: return Color(uiColor: .systemRed)
-        }
-    }
-}
-
 // MARK: - Hidden elements
 
 /// The selectors the element picker added, grouped by site.
@@ -230,7 +72,10 @@ struct ElementHideSettingsView: View {
 
 struct ExternalNavigationSettingsView: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.browserPalette) private var palette
     @State private var newHost = ""
+    @State private var newPolicy: ExternalNavigationAppOpenPolicy = .ask
+    @State private var confirmClearingAudit = false
 
     var body: some View {
         List {
@@ -255,26 +100,32 @@ struct ExternalNavigationSettingsView: View {
             } header: {
                 Text("默认策略")
             } footer: {
-                Text("控制网页尝试唤起第三方 App 时的默认行为；可为常用站点单独添加例外。")
+                Text(policyDescription(env.settings.preferences.externalNavigationDefault))
             }
 
             Section {
-                HStack(spacing: 10) {
-                    SettingsInputRow(title: "网站域名", prompt: "example.com", text: $newHost, keyboard: .URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                    SettingsSolidButton(
-                        title: "添加",
-                        symbol: "plus",
-                        tone: .accent,
-                        compact: true,
-                        action: addRule
-                    )
-                    .frame(width: 92)
-                    .disabled(newHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .opacity(newHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
+                SettingsInputRow(title: "网站域名", prompt: "example.com", text: $newHost, keyboard: .URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+
+                Picker("例外策略", selection: $newPolicy) {
+                    ForEach(ExternalNavigationAppOpenPolicy.allCases) { policy in
+                        Text(policy.displayName).tag(policy)
+                    }
                 }
+                .pickerStyle(.segmented)
+
+                SettingsSolidButton(
+                    title: "添加例外规则",
+                    symbol: "plus",
+                    tone: .tinted,
+                    compact: true,
+                    action: addRule
+                )
+                .disabled(newHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .opacity(newHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
+                .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
             } header: {
                 Text("添加例外")
             }
@@ -293,9 +144,10 @@ struct ExternalNavigationSettingsView: View {
                                 Text(rule.host)
                                     .foregroundStyle(.primary)
                                 Spacer()
-                                Text(rule.policy.displayName)
-                                    .foregroundStyle(.secondary)
-                                    .font(.subheadline)
+                                SettingsStatusCapsule(
+                                    text: rule.policy.displayName,
+                                    color: policyColor(for: rule.policy)
+                                )
                             }
                         }
                     }
@@ -308,10 +160,76 @@ struct ExternalNavigationSettingsView: View {
                     Text("网站例外")
                 }
             }
+
+            Section {
+                if env.externalNavigationAudit.records.isEmpty {
+                    Text("还没有外部应用跳转记录")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(env.externalNavigationAudit.records.prefix(80))) { record in
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: outcomeSymbol(for: record.outcome))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(outcomeColor(for: record.outcome))
+                                .frame(width: 22)
+                                .padding(.top, 2)
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text(record.targetAppName)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(palette.primaryText)
+                                    SettingsStatusCapsule(
+                                        text: record.outcome.displayName,
+                                        color: outcomeColor(for: record.outcome)
+                                    )
+                                }
+                                Text("\(record.sourceHost.isEmpty ? "当前网页" : record.sourceHost) · \(record.isUniversalLink ? "通用链接" : "\(record.scheme)://")")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 6)
+
+                            Text(record.createdAt.formatted(date: .numeric, time: .shortened))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.trailing)
+                        }
+                    }
+
+                    Button(role: .destructive) {
+                        confirmClearingAudit = true
+                    } label: {
+                        SettingsActionLabel(title: "清除跳转记录", systemImage: "trash", isDestructive: true)
+                    }
+                }
+            } header: {
+                Text("最近跳转记录")
+            }
         }
         .navigationTitle("外部应用跳转")
         .navigationBarTitleDisplayMode(.inline)
         .settingsList()
+        .alert("清除跳转记录？", isPresented: $confirmClearingAudit) {
+            Button("取消", role: .cancel) {}
+            Button("清除", role: .destructive) { env.externalNavigationAudit.clear() }
+        } message: {
+            Text("将移除此设备上的外部应用跳转记录。")
+        }
+    }
+
+    private func policyDescription(_ policy: ExternalNavigationAppOpenPolicy) -> String {
+        switch policy {
+        case .block:
+            return "阻止：拦截第三方 App 协议并将支持的通用链接强制留在 Vela 内打开。"
+        case .ask:
+            return "询问：网页尝试唤起外部 App 或通用链接跳转时弹窗确认，支持记住单个网站。"
+        case .allow:
+            return "允许：允许网页直接唤起已安装的第三方 App；未安装时通用链接自动回退浏览器内打开。"
+        }
     }
 
     private func policySymbol(for policy: ExternalNavigationAppOpenPolicy) -> String {
@@ -330,16 +248,43 @@ struct ExternalNavigationSettingsView: View {
         }
     }
 
+    private func policyColor(for policy: ExternalNavigationAppOpenPolicy) -> Color {
+        switch policy {
+        case .ask: return Color(uiColor: .systemBlue)
+        case .allow: return Color(uiColor: .systemGreen)
+        case .block: return Color(uiColor: .systemRed)
+        }
+    }
+
+    private func outcomeSymbol(for outcome: ExternalNavigationOutcome) -> String {
+        switch outcome {
+        case .opened: return "arrow.up.forward.app.fill"
+        case .blocked: return "hand.raised.fill"
+        case .stayedInBrowser: return "safari.fill"
+        case .failedNotInstalled: return "exclamationmark.triangle.fill"
+        }
+    }
+
+    private func outcomeColor(for outcome: ExternalNavigationOutcome) -> Color {
+        switch outcome {
+        case .opened: return Color(uiColor: .systemGreen)
+        case .blocked: return Color(uiColor: .systemRed)
+        case .stayedInBrowser: return Color(uiColor: .systemBlue)
+        case .failedNotInstalled: return Color(uiColor: .systemOrange)
+        }
+    }
+
     private func addRule() {
         let host = newHost
             .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
             .replacingOccurrences(of: "https://", with: "")
             .replacingOccurrences(of: "http://", with: "")
             .split(separator: "/")
             .first
             .map(String.init) ?? ""
         guard !host.isEmpty else { return }
-        env.settings.setExternalNavigationRule(host: host, policy: .ask)
+        env.settings.setExternalNavigationRule(host: host, policy: newPolicy)
         newHost = ""
     }
 }

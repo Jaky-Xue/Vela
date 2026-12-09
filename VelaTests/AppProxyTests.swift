@@ -152,4 +152,35 @@ final class AppProxyTests: XCTestCase {
         XCTAssertEqual(reloaded.proxySettings.activeProfile?.port, 7890)
         XCTAssertFalse(reloaded.proxySettings.applyToAppServices)
     }
+
+    func testSanitizePortInputHandlesFullWidthNonDigitsAndLengthCap() {
+        XCTAssertEqual(AppProxyBuilder.sanitizePortInput("７８９０"), "7890")
+        XCTAssertEqual(AppProxyBuilder.sanitizePortInput("abc1080xyz"), "1080")
+        XCTAssertEqual(AppProxyBuilder.sanitizePortInput("12345678"), "12345")
+        XCTAssertEqual(AppProxyBuilder.sanitizePortInput(":8080/"), "8080")
+    }
+
+    func testParseProxyURISupportsHTTPHTTPSAndSOCKS5WithCredentialsAndIPv6() {
+        let socks = AppProxyBuilder.parseProxyURI("socks5://alice:p%40ss@127.0.0.1:1080#HomeProxy")
+        XCTAssertEqual(socks?.profile.protocolType, .socks5)
+        XCTAssertEqual(socks?.profile.host, "127.0.0.1")
+        XCTAssertEqual(socks?.profile.port, 1080)
+        XCTAssertEqual(socks?.profile.username, "alice")
+        XCTAssertEqual(socks?.password, "p@ss")
+        XCTAssertEqual(socks?.profile.name, "HomeProxy")
+        XCTAssertTrue(socks?.profile.requiresAuth ?? false)
+
+        let httpsDefault = AppProxyBuilder.parseProxyURI("https://proxy.example.com")
+        XCTAssertEqual(httpsDefault?.profile.protocolType, .https)
+        XCTAssertEqual(httpsDefault?.profile.port, 8443)
+        XCTAssertFalse(httpsDefault?.profile.requiresAuth ?? true)
+
+        let ipv6 = AppProxyBuilder.parseProxyURI("http://[::1]:7890")
+        XCTAssertEqual(ipv6?.profile.protocolType, .http)
+        XCTAssertEqual(ipv6?.profile.cleanedHost, "::1")
+        XCTAssertEqual(ipv6?.profile.port, 7890)
+
+        XCTAssertNil(AppProxyBuilder.parseProxyURI("not a proxy uri"))
+        XCTAssertNil(AppProxyBuilder.parseProxyURI("ftp://127.0.0.1:21"))
+    }
 }

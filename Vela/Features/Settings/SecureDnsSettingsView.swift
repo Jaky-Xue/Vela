@@ -238,12 +238,14 @@ struct SecureDnsSettingsView: View {
                 CustomDoHServerEditorSheet(existing: nil)
             }
             .browserAmbientSheet()
+            .presentationSizing(.page)
         }
         .sheet(item: $editingServer) { profile in
             NavigationStack {
                 CustomDoHServerEditorSheet(existing: profile)
             }
             .browserAmbientSheet()
+            .presentationSizing(.page)
         }
     }
 
@@ -394,6 +396,7 @@ private struct CustomDoHServerEditorSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .settingsList()
         .scrollDismissesKeyboard(.interactively)
+        .browserKeyboardDismissToolbar()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("取消") { dismiss() }

@@ -98,14 +98,18 @@ struct BrowserListSurface: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.interactively)
             // The field shows through the list's veil; `solid` resolves to the
             // opaque palette surface this screen always had.
             .background {
-                if colorScheme == .light {
-                    Color(uiColor: .systemGroupedBackground)
-                } else {
-                    AmbientSurfaceFill(opacity: 0.92)
+                Group {
+                    if colorScheme == .light {
+                        Color(uiColor: .systemGroupedBackground)
+                    } else {
+                        AmbientSurfaceFill(opacity: 0.92)
+                    }
                 }
+                .ignoresSafeArea()
             }
             .toolbarBackground(palette.chromeBackground, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
@@ -137,7 +141,7 @@ struct SettingsListStyle: ViewModifier {
         content
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
             .toolbarBackground(.automatic, for: .navigationBar)
             .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
             .foregroundStyle(palette.primaryText)
@@ -191,6 +195,24 @@ extension View {
     /// Applies the settings screens' shared list treatment.
     func settingsList() -> some View {
         modifier(SettingsListStyle())
+    }
+
+    /// Adds a single keyboard dismiss bar on leaf editor sheets so long
+    /// text/URL/numeric editors never trap the user without a dismissal control.
+    func browserKeyboardDismissToolbar() -> some View {
+        modifier(BrowserKeyboardDismissToolbar())
+    }
+}
+
+private struct BrowserKeyboardDismissToolbar: ViewModifier {
+    func body(content: Content) -> some View {
+        content.toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完成") { KeyboardGeometry.dismissKeyboard() }
+                    .fontWeight(.semibold)
+            }
+        }
     }
 }
 

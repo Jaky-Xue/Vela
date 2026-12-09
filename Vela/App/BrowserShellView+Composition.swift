@@ -191,6 +191,7 @@ extension BrowserShellView {
                 TabsOverviewView(
                     homePreview: homePreview,
                     homePreviewTabId: homePreviewTabId,
+                    keyboardInset: keyboardInsetAboveSafeArea,
                     onClose: {
                         showTabsOverview = false
                         homePreview = nil
@@ -208,7 +209,14 @@ extension BrowserShellView {
             // rotation, and a layer does not.
             if showQRScanner {
                 QRScannerView(
-                    onRecognize: { handleScannedText($0) },
+                    onOpenURL: { url in
+                        showQRScanner = false
+                        tabManager.openTab(url: url, openSource: .user)
+                    },
+                    onSearchText: { query in
+                        showQRScanner = false
+                        searchScannedText(query)
+                    },
                     onClose: { showQRScanner = false }
                 )
                 .transition(.opacity)

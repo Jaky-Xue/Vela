@@ -104,6 +104,7 @@ struct OmniboxSuggestionListView: View {
             // the card draws, so it cannot chase its own layout.
             .frame(height: listHeight, alignment: .top)
             .scrollIndicators(.visible)
+            .scrollDismissesKeyboard(.interactively)
             .onChange(of: viewModel.highlightedId) { _, id in
                 // Keyboard navigation can walk past the card's edge, so the
                 // highlighted row is always pulled into view.
@@ -131,7 +132,8 @@ struct OmniboxSuggestionListView: View {
         }
         // Every row but the last is followed by a 0.5pt separator.
         if rows > 0 { height += CGFloat(rows - 1) * 0.5 }
-        return min(height, maxHeight)
+        let pasteAllowance: CGFloat = viewModel.clipboardHint != nil ? (rowHeight + 0.5) : 0
+        return min(height, max(0, maxHeight - pasteAllowance))
     }
 
     @ViewBuilder

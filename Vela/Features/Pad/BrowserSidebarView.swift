@@ -27,6 +27,7 @@ struct BrowserSidebarView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var onClose: (() -> Void)? = nil
+    var keyboardInset: CGFloat = 0
 
     @State private var mode: BrowserSessionPrivacyMode = .regular
     @State private var searchQuery = ""
@@ -233,6 +234,9 @@ struct BrowserSidebarView: View {
             .padding(.bottom, 12)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        .contentMargins(.bottom, keyboardInset, for: .scrollContent)
+        .contentMargins(.bottom, keyboardInset, for: .scrollIndicators)
     }
 
     private var lockedState: some View {

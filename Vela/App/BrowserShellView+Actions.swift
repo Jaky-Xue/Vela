@@ -83,6 +83,18 @@ extension BrowserShellView {
         syncAddressText()
     }
 
+    /// Searches a non-URL payload scanned from QR/barcodes using the active search engine.
+    func searchScannedText(_ raw: String) {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        if let url = env.settings.preferences.searchEngine.activeEngine.searchUrl(for: text) {
+            tabManager.openTab(url: url, openSource: .user)
+        } else {
+            UIPasteboard.general.string = text
+            qrCopyNotice = text
+        }
+    }
+
     /// Acts on a scanned QR payload. A web address opens in a new tab —
     /// routed through 无痕模式 like every other new page; anything else is
     /// copied, with the payload named in the notice so the copy is

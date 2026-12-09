@@ -83,7 +83,7 @@ public final class LocalDoHProxyServer: @unchecked Sendable {
         var allowSystemFallback: Bool
     }
 
-    private let queue = DispatchQueue(label: "org.vela.doh.proxy", qos: .userInitiated, attributes: .concurrent)
+    private let queue = DispatchQueue(label: "org.vela.doh.proxy", qos: .userInitiated)
     private let stateLock = NSLock()
     private var listener: NWListener?
     private var currentPort: UInt16?
@@ -144,8 +144,8 @@ public final class LocalDoHProxyServer: @unchecked Sendable {
         return try await withCheckedThrowingContinuation { continuation in
             let gate = OneShotFlag()
 
-            newListener.stateUpdateHandler = { [weak self] state in
-                guard let self else { return }
+            newListener.stateUpdateHandler = { [weak self, weak newListener] state in
+                guard let self, let newListener else { return }
                 switch state {
                 case .ready:
                     let boundPort = newListener.port?.rawValue ?? 0
@@ -266,7 +266,8 @@ public final class LocalDoHProxyServer: @unchecked Sendable {
 
     private func accept(_ client: NWConnection) {
         let sessionID = UUID()
-        let session = RelaySession(client: client, queue: queue) { [weak self] in
+        let sessionQueue = DispatchQueue(label: "org.vela.doh.session.\(sessionID.uuidString)", qos: .userInitiated)
+        let session = RelaySession(client: client, queue: sessionQueue) { [weak self] in
             self?.removeSession(id: sessionID)
         }
 
@@ -276,7 +277,7 @@ public final class LocalDoHProxyServer: @unchecked Sendable {
 
         let snapshotPolicy = currentPolicy()
         let runtime = self.runtime
-        client.start(queue: queue)
+        client.start(queue: sessionQueue)
 
         Task.detached(priority: .userInitiated) {
             await session.runHandshakeAndRelay(
@@ -554,7 +555,7 @@ private final class RelaySession: @unchecked Sendable {
                         connection.stateUpdateHandler = nil
                         continuation.resume(returning: .success(connection))
                     }
-                case let .failed(error), let .waiting(error):
+                case let .failed(error):
                     if gate.tryClaim() {
                         timer.cancel()
                         connection.stateUpdateHandler = nil
@@ -603,8 +604,11 @@ private final class RelaySession: @unchecked Sendable {
 
     private func sendData(_ data: Data, on connection: NWConnection) async -> Bool {
         await withCheckedContinuation { continuation in
+            let gate = OneShotFlag()
             connection.send(content: data, completion: .contentProcessed { error in
-                continuation.resume(returning: error == nil)
+                if gate.tryClaim() {
+                    continuation.resume(returning: error == nil)
+                }
             })
         }
     }
@@ -615,9 +619,12 @@ private final class RelaySession: @unchecked Sendable {
         buffer.reserveCapacity(count)
 
         while buffer.count < count {
+            if lock.withLock({ isClosed }) { return nil }
             let remaining = count - buffer.count
             let chunk: Data? = await withCheckedContinuation { continuation in
+                let gate = OneShotFlag()
                 connection.receive(minimumIncompleteLength: 1, maximumLength: remaining) { data, _, isComplete, error in
+                    guard gate.tryClaim() else { return }
                     if error != nil {
                         continuation.resume(returning: nil)
                     } else if let data, !data.isEmpty {

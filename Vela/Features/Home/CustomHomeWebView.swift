@@ -113,7 +113,7 @@ private struct CustomHomeWebViewRepresentable: UIViewRepresentable {
         Coordinator(parent: self)
     }
 
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIView(context: Context) -> CustomHomeWebContainer {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = isPrivate ? .nonPersistent() : .default()
         if isPrivate {
@@ -137,14 +137,16 @@ private struct CustomHomeWebViewRepresentable: UIViewRepresentable {
         webView.uiDelegate = context.coordinator
         webView.scrollView.delegate = context.coordinator
         webView.scrollView.contentInsetAdjustmentBehavior = .automatic
+        webView.scrollView.keyboardDismissMode = .interactive
         webView.allowsBackForwardNavigationGestures = false
         applyAppearance(to: webView)
 
         context.coordinator.loadIfNeeded(in: webView, force: true)
-        return webView
+        return CustomHomeWebContainer(webView: webView)
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {
+    func updateUIView(_ container: CustomHomeWebContainer, context: Context) {
+        let webView = container.webView
         let previous = context.coordinator.parent
         context.coordinator.parent = self
         applyAppearance(to: webView)
@@ -379,5 +381,95 @@ private final class WeakCustomHomeBridge: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         target?.userContentController(userContentController, didReceive: message)
+    }
+}
+
+/// Hosts the custom homepage `WKWebView` so docked keyboards add bottom scroll
+/// insets without shrinking or reflowing the page viewport.
+private final class CustomHomeWebContainer: UIView {
+    let webView: WKWebView
+    private nonisolated(unsafe) var keyboardChangeObserver: NSObjectProtocol?
+    private nonisolated(unsafe) var keyboardHideObserver: NSObjectProtocol?
+    private var lastKeyboardFrameOnScreen: CGRect?
+
+    init(webView: WKWebView) {
+        self.webView = webView
+        super.init(frame: .zero)
+        backgroundColor = .clear
+
+        addSubview(webView)
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: topAnchor),
+            webView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            webView.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+
+        keyboardChangeObserver = NotificationCenter.default.addObserver(
+            forName: UIResponder.keyboardWillChangeFrameNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            MainActor.assumeIsolated {
+                let value = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue
+                self?.lastKeyboardFrameOnScreen = value?.cgRectValue
+                self?.applyKeyboardBottomInset()
+            }
+        }
+        keyboardHideObserver = NotificationCenter.default.addObserver(
+            forName: UIResponder.keyboardWillHideNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.lastKeyboardFrameOnScreen = nil
+                self?.applyKeyboardBottomInset()
+            }
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        return nil
+    }
+
+    deinit {
+        if let keyboardChangeObserver {
+            NotificationCenter.default.removeObserver(keyboardChangeObserver)
+        }
+        if let keyboardHideObserver {
+            NotificationCenter.default.removeObserver(keyboardHideObserver)
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        applyKeyboardBottomInset()
+    }
+
+    private func applyKeyboardBottomInset() {
+        let inset: CGFloat
+        if let window,
+           !KeyboardGeometry.hasPresentedModal(in: window),
+           let keyboardFrameOnScreen = lastKeyboardFrameOnScreen {
+            let windowOnScreen = window.convert(window.bounds, to: window.screen.coordinateSpace)
+            let viewOnScreen = convert(bounds, to: window.screen.coordinateSpace)
+            inset = KeyboardGeometry.scrollBottomInset(
+                keyboardFrameOnScreen: keyboardFrameOnScreen,
+                windowFrameOnScreen: windowOnScreen,
+                viewFrameOnScreen: viewOnScreen,
+                viewSafeAreaBottom: safeAreaInsets.bottom
+            )
+        } else {
+            inset = 0
+        }
+
+        let scrollView = webView.scrollView
+        guard abs(scrollView.contentInset.bottom - inset) > 0.5
+                || abs(scrollView.verticalScrollIndicatorInsets.bottom - inset) > 0.5 else {
+            return
+        }
+        scrollView.contentInset.bottom = inset
+        scrollView.verticalScrollIndicatorInsets.bottom = inset
     }
 }

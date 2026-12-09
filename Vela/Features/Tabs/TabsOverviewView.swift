@@ -23,6 +23,10 @@ struct TabsOverviewView: View {
     /// The home tab the print belongs to. A print from one mode or tab is
     /// never shown on another card.
     var homePreviewTabId: String? = nil
+    /// Docked keyboard occlusion above the window's bottom safe area so
+    /// searching tabs can scroll all cards clear of the keyboard without
+    /// compressing the grid layout.
+    var keyboardInset: CGFloat = 0
     /// Closes the overview. The overview is a layer in the shell's own
     /// hierarchy rather than a presented controller, so there is no
     /// presentation to dismiss — the shell owns the flag, and hands the way
@@ -450,10 +454,10 @@ struct TabsOverviewView: View {
             let availableWidth = max(0, geo.size.width - 2 * horizontalInset)
             let spacing = BrowserSpacing.regular
             let count = max(1, Int((availableWidth + spacing) / (minimum + spacing)))
-            // Wide cards in landscape, upright ones in portrait, clamped
-            // where a wide card stops reading as a page and starts reading
-            // as a letterbox.
-            let aspect = min(1.5, max(0.72, geo.size.width / max(geo.size.height, 1)))
+            let ratio = geo.size.width / max(geo.size.height, 1)
+            let aspect = horizontalSizeClass == .regular
+                ? min(1.15, max(0.80, ratio))
+                : min(1.02, max(0.72, ratio))
             let bucket = Int((aspect * 100).rounded())
 
             ScrollView {
@@ -488,6 +492,9 @@ struct TabsOverviewView: View {
             // pins it to its top: no bounce, no offset, nothing for a
             // rotation to leave parked above the header.
             .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
+            .contentMargins(.bottom, keyboardInset, for: .scrollContent)
+            .contentMargins(.bottom, keyboardInset, for: .scrollIndicators)
         }
     }
 
@@ -516,22 +523,27 @@ struct TabsOverviewView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity)
+        .padding(.bottom, keyboardInset)
     }
 
     private var lockedState: some View {
-        VStack(spacing: BrowserSpacing.regular) {
-            AccentGlyphBadge(systemImage: "lock.fill", size: 64, iconSize: 28)
-            Text("无痕标签页已锁定")
-                .font(.headline)
-                .foregroundStyle(palette.primaryText)
-            Text("需要验证身份才能查看无痕标签页。")
-                .font(.subheadline)
-                .foregroundStyle(palette.secondaryText)
-                .multilineTextAlignment(.center)
-            Button("解锁") { pendingPrivateUnlock = true }
-                .buttonStyle(.borderedProminent)
+        ScrollView {
+            VStack(spacing: BrowserSpacing.regular) {
+                AccentGlyphBadge(systemImage: "lock.fill", size: 64, iconSize: 28)
+                Text("无痕标签页已锁定")
+                    .font(.headline)
+                    .foregroundStyle(palette.primaryText)
+                Text("需要验证身份才能查看无痕标签页。")
+                    .font(.subheadline)
+                    .foregroundStyle(palette.secondaryText)
+                    .multilineTextAlignment(.center)
+                Button("解锁") { pendingPrivateUnlock = true }
+                    .buttonStyle(.borderedProminent)
+            }
+            .padding(40)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 360)
         }
-        .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -590,6 +602,7 @@ private struct TabCard: View {
     /// web view to ask and keeps its placeholder until it has been opened
     /// once.
     @State private var snapshot: UIImage?
+    @State private var swipeOffsetX: CGFloat = 0
 
     var body: some View {
         VStack(spacing: BrowserSpacing.tight) {
@@ -603,16 +616,8 @@ private struct TabCard: View {
                     radius: palette.visualStyle.resolvedElevation(.card).radius,
                     y: palette.visualStyle.resolvedElevation(.card).y)
 
-            // A private card carries no caption. Its title and host are the
-            // one part of the card a blur cannot cover — the picture is
-            // smeared, but the line underneath would still print the page's
-            // name for anyone glancing at the screen. The card keeps its
-            // silhouette and its close button; the label stays on the
-            // accessibility element for VoiceOver.
             if tab.privacyMode != .private {
                 HStack(spacing: BrowserSpacing.tight) {
-                    // The start page has no site to identify, so its title stands
-                    // alone — a letter swatch in front of 主页 is noise.
                     if !tab.isHome {
                         SiteIconView(
                             host: tab.displayHost,
@@ -630,6 +635,27 @@ private struct TabCard: View {
                 .onTapGesture(perform: onSelect)
             }
         }
+        .offset(x: swipeOffsetX)
+        .opacity(max(0.25, 1.0 - Double(abs(swipeOffsetX)) / 180.0))
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 24)
+                .onChanged { value in
+                    guard abs(value.translation.width) > abs(value.translation.height) * 1.35 else { return }
+                    swipeOffsetX = value.translation.width
+                }
+                .onEnded { value in
+                    let dx = abs(value.translation.width)
+                    let dy = abs(value.translation.height)
+                    if dx > dy * 1.35, dx > 88 {
+                        BrowserHaptics.lightImpact()
+                        onClose()
+                    } else {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                            swipeOffsetX = 0
+                        }
+                    }
+                }
+        )
         .contentShape(Rectangle())
         .contextMenu {
             Button(tab.pinned ? "取消固定" : "固定标签页", systemImage: tab.pinned ? "pin.slash" : "pin", action: onPin)

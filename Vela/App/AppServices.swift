@@ -32,6 +32,10 @@ public final class AppServices {
     public let downloads: DownloadService
     /// The process-wide record of site-permission answers.
     public let permissionAudit: PermissionAuditService
+    /// Live iOS OS authorization state & requester for site permissions.
+    public let systemPermissions: SystemPermissionService
+    /// The process-wide record of external app handoffs.
+    public let externalNavigationAudit: ExternalNavigationAuditService
     public let searchHistory: SearchHistoryRepository
     /// The low-level script table, used by the web engine's injection path.
     public let userScriptRepository: UserScriptRepository
@@ -78,6 +82,8 @@ public final class AppServices {
         self.proxy = AppProxyService(settings: settings)
         self.secureDns = SecureDnsService(settings: settings)
         self.permissionAudit = PermissionAuditService()
+        self.systemPermissions = SystemPermissionService()
+        self.externalNavigationAudit = ExternalNavigationAuditService()
 
         // The picture used to belong to the home alone; it is the shell's
         // background now. Carrying it over at launch keeps the picture an
@@ -104,7 +110,16 @@ public final class AppServices {
         // A failure here leaves the repositories unusable, so they are built
         // against a best-effort connection and every call site already treats a
         // thrown error as a no-op write.
-        let safeConnection = connection ?? (try! SQLiteDatabase(path: ":memory:"))
+        let safeConnection: SQLiteDatabase
+        if let connection {
+            safeConnection = connection
+        } else if let memoryConnection = try? SQLiteDatabase(path: ":memory:") {
+            safeConnection = memoryConnection
+        } else {
+            let fallbackPath = FileManager.default.temporaryDirectory
+                .appendingPathComponent("vela-fallback-\(UUID().uuidString).db").path
+            safeConnection = (try? SQLiteDatabase(path: fallbackPath)) ?? SQLiteDatabase.unavailableStub()
+        }
 
         let bookmarkRepository = BookmarkRepository(database: safeConnection)
         let historyRepository = HistoryRepository(database: safeConnection)

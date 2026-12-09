@@ -129,6 +129,7 @@ struct LoginSettingsView: View {
         .sheet(isPresented: $showingAddAccount) {
             addAccountSheet
                 .browserAmbientSheet()
+                .presentationSizing(.page)
         }
         // The sign-in page opens in front of the settings, in a small window,
         // and shares the browser's cookie jar: what is signed in there is
@@ -356,6 +357,9 @@ struct LoginSettingsView: View {
             }
             .navigationTitle("添加账号")
             .navigationBarTitleDisplayMode(.inline)
+            .settingsList()
+            .scrollDismissesKeyboard(.interactively)
+            .browserKeyboardDismissToolbar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { showingAddAccount = false }

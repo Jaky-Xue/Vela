@@ -243,16 +243,17 @@ struct PageToolsView: View {
     }
 
     private func exportPDF() {
+        guard busyLabel == nil else { return }
         busyLabel = "正在生成 PDF…"
         let webView = webView
         let name = displayTitle
         Task { @MainActor in
+            defer { busyLabel = nil }
             let result: Result<Data, Error> = await withCheckedContinuation { continuation in
                 webView.createPDF(configuration: WKPDFConfiguration()) { result in
                     continuation.resume(returning: result)
                 }
             }
-            busyLabel = nil
             switch result {
             case let .success(data):
                 do {
@@ -268,16 +269,17 @@ struct PageToolsView: View {
     }
 
     private func captureScreenshot() {
+        guard busyLabel == nil else { return }
         busyLabel = "正在截图…"
         let webView = webView
         let name = displayTitle
         Task { @MainActor in
+            defer { busyLabel = nil }
             let image: UIImage? = await withCheckedContinuation { continuation in
                 webView.takeSnapshot(with: nil) { image, _ in
                     continuation.resume(returning: image)
                 }
             }
-            busyLabel = nil
             guard let image, let data = image.pngData() else {
                 notice = "无法截图：网页没有可截取的内容。"
                 return

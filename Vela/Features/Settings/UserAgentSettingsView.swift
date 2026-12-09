@@ -236,9 +236,10 @@ struct UserAgentSettingsView: View {
             env.settings.update { $0.customUserAgent = preset.userAgent ?? "" }
             apply(reload: true)
         } label: {
-            HStack {
+            HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(preset.title)
+                        .font(.body.weight(isSelected ? .semibold : .regular))
                         .foregroundStyle(palette.primaryText)
                     Text(preset.claimedSummary)
                         .font(.footnote)
@@ -247,12 +248,13 @@ struct UserAgentSettingsView: View {
                 }
                 Spacer(minLength: 8)
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20, weight: .light))
-                    .foregroundStyle(isSelected ? palette.accent : palette.secondaryText.opacity(0.55))
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(isSelected ? palette.accent : Color(uiColor: .tertiaryLabel))
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     /// Pushes the identifier onto every open tab, and reloads the active one when

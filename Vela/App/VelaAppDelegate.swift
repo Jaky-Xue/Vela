@@ -2,19 +2,22 @@
 //  VelaAppDelegate.swift
 //  Vela
 //
-//  The one thing SwiftUI's lifecycle does not expose: the call iOS makes when
-//  it has events for a background `URLSession`.
-//
-//  `application(_:handleEventsForBackgroundURLSession:completionHandler:)` has
-//  no SwiftUI equivalent. Without it, a background transfer that finishes while
-//  the app is not running is delivered to nothing, and the system's completion
-//  handler is never called — which reads, from the URLSession daemon's side, as
-//  an app that ignored its own download.
+//  Handles background URLSession reconnection events and foreground local
+//  notification presentation for bridged website notifications.
 //
 
 import UIKit
+import UserNotifications
 
-final class VelaAppDelegate: NSObject, UIApplicationDelegate {
+final class VelaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
     func application(
         _ application: UIApplication,
         handleEventsForBackgroundURLSession identifier: String,
@@ -24,5 +27,13 @@ final class VelaAppDelegate: NSObject, UIApplicationDelegate {
             identifier: identifier,
             completion: completionHandler
         )
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound, .list])
     }
 }

@@ -166,12 +166,14 @@ struct NewTabHomeView: View {
                 )
             }
             .browserAmbientSheet()
+            .presentationSizing(.page)
         }
         .sheet(isPresented: $showingNewFavorite) {
             HomeFavoriteEditSheet(settings: settings, favorite: nil) { title, url, showsTitle in
                 favoritesService.add(url: url, title: title, showsTitle: showsTitle)
             }
             .browserAmbientSheet()
+            .presentationSizing(.page)
         }
     }
 

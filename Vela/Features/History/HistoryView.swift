@@ -26,6 +26,7 @@ struct HistoryView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var searchText = ""
+    @State private var searchResults: [HistoryUrl] = []
     @State private var selectedEntry: HistoryUrl?
     @State private var recentlyRemoved: [HistoryUrl] = []
     @State private var showClearConfirm = false
@@ -41,11 +42,6 @@ struct HistoryView: View {
 
     private var isSearching: Bool {
         !searchText.trimmingCharacters(in: .whitespaces).isEmpty
-    }
-
-    /// Search results, or the day-grouped list.
-    private var searchResults: [HistoryUrl] {
-        history.search(searchText)
     }
 
     var body: some View {
@@ -126,6 +122,16 @@ struct HistoryView: View {
             HistoryDetailSheet(entry: entry, visits: history.visits(for: entry))
         }
         .onAppear { history.reload() }
+        .task(id: searchText) {
+            let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else {
+                searchResults = []
+                return
+            }
+            try? await Task.sleep(nanoseconds: 140_000_000)
+            guard !Task.isCancelled else { return }
+            searchResults = history.search(trimmed)
+        }
     }
 
     @ViewBuilder
@@ -150,6 +156,7 @@ struct HistoryView: View {
                     .font(.system(size: 10, weight: .bold))
                     .rotationEffect(.degrees(folded ? 0 : 90))
             }
+            .frame(minHeight: 38)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

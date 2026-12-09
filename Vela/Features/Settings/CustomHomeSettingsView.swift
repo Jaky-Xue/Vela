@@ -197,6 +197,7 @@ struct CustomHomeSettingsView: View {
                 }
             }
             .browserAmbientSheet()
+            .presentationSizing(.page)
         }
     }
 
@@ -316,6 +317,7 @@ private struct CustomHomeEditorSheet: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
+            .layoutPriority(1)
 
             Divider()
 
@@ -323,10 +325,13 @@ private struct CustomHomeEditorSheet: View {
                 .font(.system(.footnote, design: .monospaced))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .scrollDismissesKeyboard(.interactively)
                 .padding(.horizontal, 8)
         }
         .navigationTitle("编辑自定义 HTML")
         .navigationBarTitleDisplayMode(.inline)
+        .browserKeyboardDismissToolbar()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("取消") { dismiss() }

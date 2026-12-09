@@ -94,11 +94,17 @@ struct FilterSourcesSettingsView: View {
                     .font(.footnote).foregroundStyle(palette.secondaryText)
             }
         }
+        .settingsList()
         .navigationTitle("过滤规则")
         .navigationBarTitleDisplayMode(.inline)
-        .settingsList()
-        .sheet(isPresented: $showAddSource) { addSourceSheet }
-        .sheet(isPresented: $showRules) { ruleSheet }
+        .sheet(isPresented: $showAddSource) {
+            addSourceSheet
+                .presentationSizing(.page)
+        }
+        .sheet(isPresented: $showRules) {
+            ruleSheet
+                .presentationSizing(.page)
+        }
         .alert("移除订阅？", isPresented: Binding(
             get: { subscriptionToRemove != nil },
             set: { if !$0 { subscriptionToRemove = nil } }
@@ -122,7 +128,10 @@ struct FilterSourcesSettingsView: View {
                 if blocker.isCompiling { ProgressView("添加中…") }
                 if let message { Section { Text(message).font(.footnote).foregroundStyle(.orange) } }
             }
-            .settingsList().navigationTitle("添加订阅").navigationBarTitleDisplayMode(.inline)
+            .settingsList()
+            .navigationTitle("添加订阅")
+            .navigationBarTitleDisplayMode(.inline)
+            .browserKeyboardDismissToolbar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(blocker.isCompiling ? "关闭" : "取消") { showAddSource = false } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -136,19 +145,41 @@ struct FilterSourcesSettingsView: View {
     }
     private var ruleSheet: some View {
         NavigationStack {
-            List {
-                Section("规则内容") {
-                    ZStack(alignment: .topLeading) {
-                        if customText.isEmpty { Text("例如：||tracker.example^\n##.ad-banner").foregroundStyle(palette.secondaryText).padding(8) }
-                        TextEditor(text: $customText).scrollContentBackground(.hidden)
-                            .font(.system(.body, design: .monospaced)).frame(minHeight: 260)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .accessibilityLabel("自定义过滤规则").disabled(blocker.isCompiling)
-                    }
+            VStack(spacing: 0) {
+                if let message {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                    Divider()
                 }
-                if let message { Section { Text(message).font(.footnote).foregroundStyle(.orange) } }
+                ZStack(alignment: .topLeading) {
+                    if customText.isEmpty {
+                        Text("例如：||tracker.example^\n##.ad-banner")
+                            .font(.system(.body, design: .monospaced))
+                            .foregroundStyle(palette.secondaryText)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .allowsHitTesting(false)
+                    }
+                    TextEditor(text: $customText)
+                        .scrollContentBackground(.hidden)
+                        .font(.system(.body, design: .monospaced))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.horizontal, 8)
+                        .scrollDismissesKeyboard(.interactively)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityLabel("自定义过滤规则")
+                        .disabled(blocker.isCompiling)
+                }
             }
-            .settingsList().navigationTitle("自定义规则").navigationBarTitleDisplayMode(.inline)
+            .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+            .navigationTitle("自定义规则")
+            .navigationBarTitleDisplayMode(.inline)
+            .browserKeyboardDismissToolbar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(blocker.isCompiling ? "关闭" : "取消") { showRules = false } }
                 ToolbarItem(placement: .confirmationAction) { Button(blocker.isCompiling ? "保存中" : "保存") { Task {

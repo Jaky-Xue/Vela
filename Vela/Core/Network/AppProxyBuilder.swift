@@ -88,6 +88,72 @@ public enum AppProxyBuilder {
         return result
     }
 
+    public static func sanitizePortInput(_ raw: String) -> String {
+        var digits = ""
+        digits.reserveCapacity(5)
+        for scalar in raw.unicodeScalars {
+            let asciiDigit: Character?
+            if scalar.value >= 0x30 && scalar.value <= 0x39 {
+                asciiDigit = Character(scalar)
+            } else if scalar.value >= 0xFF10 && scalar.value <= 0xFF19 {
+                asciiDigit = UnicodeScalar(scalar.value - 0xFF10 + 0x30).map(Character.init)
+            } else {
+                asciiDigit = nil
+            }
+            if let asciiDigit {
+                digits.append(asciiDigit)
+                if digits.count >= 5 { break }
+            }
+        }
+        return digits
+    }
+
+    public static func parseProxyURI(_ raw: String) -> (profile: ProxyProfile, password: String)? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let components = URLComponents(string: trimmed),
+              let scheme = components.scheme?.lowercased(),
+              let rawHost = components.host?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !rawHost.isEmpty else {
+            return nil
+        }
+
+        let protocolType: ProxyProtocol
+        switch scheme {
+        case "http":
+            protocolType = .http
+        case "https":
+            protocolType = .https
+        case "socks", "socks5", "socks5h":
+            protocolType = .socks5
+        default:
+            return nil
+        }
+
+        let port: Int
+        if let explicitPort = components.port {
+            guard (1...65_535).contains(explicitPort) else { return nil }
+            port = explicitPort
+        } else {
+            port = protocolType.defaultPort
+        }
+
+        let username = (components.user ?? "").removingPercentEncoding ?? (components.user ?? "")
+        let password = (components.password ?? "").removingPercentEncoding ?? (components.password ?? "")
+        let requiresAuth = !username.isEmpty || !password.isEmpty
+        let name = (components.fragment ?? "").removingPercentEncoding ?? ""
+
+        let profile = ProxyProfile(
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+            protocolType: protocolType,
+            host: rawHost,
+            port: port,
+            requiresAuth: requiresAuth,
+            username: username
+        )
+        return (profile, password)
+    }
+
     public static func validate(_ profile: ProxyProfile, password: String) throws {
         let host = profile.cleanedHost
         guard !host.isEmpty else { throw AppProxyValidationError.emptyHost }
@@ -114,7 +180,9 @@ public enum AppProxyBuilder {
         password: String
     ) throws -> ProxyConfiguration {
         try validate(profile, password: password)
-        guard let port = NWEndpoint.Port(rawValue: UInt16(profile.port)) else {
+        guard (1...65_535).contains(profile.port),
+              let numericPort = UInt16(exactly: profile.port),
+              let port = NWEndpoint.Port(rawValue: numericPort) else {
             throw AppProxyValidationError.invalidPort
         }
         let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(profile.cleanedHost), port: port)

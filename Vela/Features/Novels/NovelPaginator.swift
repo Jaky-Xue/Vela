@@ -13,28 +13,28 @@ import UIKit
 // MARK: - Content parser
 
 enum NovelContentParser {
-    private static let blockBreakRegex = try! NSRegularExpression(
+    private static let blockBreakRegex = try? NSRegularExpression(
         pattern: #"(?i)<\s*(?:br\s*/?|/\s*(?:p|div|h[1-6]|li|blockquote|section|article)|hr\s*/?)\s*>"#
     )
-    private static let stripTagsRegex = try! NSRegularExpression(pattern: #"<[^>]+>"#)
-    private static let numericEntityRegex = try! NSRegularExpression(pattern: #"&#(?:x([0-9a-fA-F]+)|(\d+));"#)
+    private static let stripTagsRegex = try? NSRegularExpression(pattern: #"<[^>]+>"#)
+    private static let numericEntityRegex = try? NSRegularExpression(pattern: #"&#(?:x([0-9a-fA-F]+)|(\d+));"#)
 
     /// Converts chapter HTML into clean trimmed paragraphs, removing an initial
     /// duplicate chapter title line when the site echoed it inside the body.
     static func paragraphs(from html: String, chapterTitle: String = "") -> [String] {
         guard !html.isEmpty else { return [] }
         let nsRange = NSRange(html.startIndex..<html.endIndex, in: html)
-        let withBreaks = blockBreakRegex.stringByReplacingMatches(
+        let withBreaks = blockBreakRegex?.stringByReplacingMatches(
             in: html,
             range: nsRange,
             withTemplate: "\n"
-        )
+        ) ?? html
         let noTagsRange = NSRange(withBreaks.startIndex..<withBreaks.endIndex, in: withBreaks)
-        let stripped = stripTagsRegex.stringByReplacingMatches(
+        let stripped = stripTagsRegex?.stringByReplacingMatches(
             in: withBreaks,
             range: noTagsRange,
             withTemplate: ""
-        )
+        ) ?? withBreaks
         let decoded = decodeEntities(stripped)
 
         let trimChars = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{3000}\u{00A0}"))
@@ -74,25 +74,27 @@ enum NovelContentParser {
             .replacingOccurrences(of: "&rsquo;", with: "’")
 
         // Decode numeric entities (&#x4E2D; / &#20013;)
-        let ns = output as NSString
-        let matches = numericEntityRegex.matches(in: output, range: NSRange(location: 0, length: ns.length))
-        if !matches.isEmpty {
-            var mutable = output
-            for match in matches.reversed() {
-                var scalarValue: UInt32?
-                if match.range(at: 1).location != NSNotFound {
-                    let hex = ns.substring(with: match.range(at: 1))
-                    scalarValue = UInt32(hex, radix: 16)
-                } else if match.range(at: 2).location != NSNotFound {
-                    let dec = ns.substring(with: match.range(at: 2))
-                    scalarValue = UInt32(dec, radix: 10)
+        if let numericEntityRegex {
+            let ns = output as NSString
+            let matches = numericEntityRegex.matches(in: output, range: NSRange(location: 0, length: ns.length))
+            if !matches.isEmpty {
+                var mutable = output
+                for match in matches.reversed() {
+                    var scalarValue: UInt32?
+                    if match.range(at: 1).location != NSNotFound {
+                        let hex = ns.substring(with: match.range(at: 1))
+                        scalarValue = UInt32(hex, radix: 16)
+                    } else if match.range(at: 2).location != NSNotFound {
+                        let dec = ns.substring(with: match.range(at: 2))
+                        scalarValue = UInt32(dec, radix: 10)
+                    }
+                    if let scalarValue, let scalar = UnicodeScalar(scalarValue),
+                       let swiftRange = Range(match.range, in: mutable) {
+                        mutable.replaceSubrange(swiftRange, with: String(scalar))
+                    }
                 }
-                if let scalarValue, let scalar = UnicodeScalar(scalarValue),
-                   let swiftRange = Range(match.range, in: mutable) {
-                    mutable.replaceSubrange(swiftRange, with: String(scalar))
-                }
+                output = mutable
             }
-            output = mutable
         }
 
         // Decode &amp; last so double-encoded entities are not mangled.

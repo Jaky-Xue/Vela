@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct ProxySettingsView: View {
     @Environment(AppEnvironment.self) private var env
@@ -52,7 +53,7 @@ struct ProxySettingsView: View {
             } header: {
                 Text("状态")
             } footer: {
-                Text("基于 iOS 17 原生代理能力，无需 VPN 描述文件或 NetworkExtension。切换配置后对新建立的连接立即生效，已打开的网页可刷新以切换线路。")
+                Text("基于系统原生代理能力，无需 VPN 描述文件或 NetworkExtension。切换配置后对新建立的连接立即生效，已打开的网页可刷新以切换线路。")
             }
 
             Section {
@@ -182,7 +183,9 @@ struct ProxySettingsView: View {
                     isNew: true
                 )
             }
+            .environment(env)
             .browserAmbientSheet()
+            .presentationSizing(.page)
         }
         .sheet(item: $editingProfile) { profile in
             NavigationStack {
@@ -192,7 +195,9 @@ struct ProxySettingsView: View {
                     isNew: false
                 )
             }
+            .environment(env)
             .browserAmbientSheet()
+            .presentationSizing(.page)
         }
     }
 
@@ -209,6 +214,15 @@ struct ProxySettingsView: View {
 }
 
 private struct ProxyProfileEditorView: View {
+    private enum Field: Hashable {
+        case name
+        case host
+        case port
+        case username
+        case password
+        case domains
+    }
+
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
     @Environment(\.dismiss) private var dismiss
@@ -227,8 +241,12 @@ private struct ProxyProfileEditorView: View {
     @State private var bypassText: String
     @State private var matchText: String
     @State private var errorMessage: String?
+    @State private var importNotice: String?
     @State private var testResult: ProxyProbeResult?
     @State private var isTesting = false
+    @FocusState private var focusedField: Field?
+
+    private static let quickPorts = [7890, 1080, 8080, 10808, 8888]
 
     private let threeColumns = [
         GridItem(.flexible(), spacing: 8),
@@ -252,12 +270,13 @@ private struct ProxyProfileEditorView: View {
     }
 
     private func buildCandidate() -> ProxyProfile {
-        ProxyProfile(
+        let cleanedPort = AppProxyBuilder.sanitizePortInput(portText)
+        return ProxyProfile(
             id: initialProfile.id,
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
             protocolType: protocolType,
             host: host,
-            port: Int(portText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0,
+            port: Int(cleanedPort) ?? 0,
             requiresAuth: requiresAuth,
             username: username,
             routingMode: routingMode,
@@ -268,61 +287,222 @@ private struct ProxyProfileEditorView: View {
     }
 
     var body: some View {
-        List {
-            Section {
-                LazyVGrid(columns: threeColumns, spacing: 8) {
-                    ForEach(ProxyProtocol.allCases) { proto in
-                        SettingsSelectionChip(
-                            title: proto.displayName,
-                            isSelected: protocolType == proto
+        ScrollViewReader { scrollProxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    clipboardImportSection
+                    protocolSection
+                    serverSection
+                    authSection
+                    routingSection
+                    testSection
+
+                    if !isNew {
+                        SettingsSolidButton(
+                            title: "删除此配置",
+                            symbol: "trash",
+                            tone: .destructiveTinted,
+                            compact: true
                         ) {
-                            let oldDefault = String(protocolType.defaultPort)
-                            protocolType = proto
-                            if portText.trimmingCharacters(in: .whitespaces).isEmpty || portText == oldDefault {
-                                portText = String(proto.defaultPort)
+                            focusedField = nil
+                            env.proxy.deleteProfile(id: initialProfile.id)
+                            dismiss()
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .padding(.bottom, 28)
+            }
+            .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: focusedField) { _, field in
+                guard let field else { return }
+                withAnimation(.easeOut(duration: 0.22)) {
+                    scrollProxy.scrollTo(field, anchor: .center)
+                }
+            }
+        }
+        .navigationTitle(isNew ? "添加代理" : "编辑代理")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("取消") {
+                    focusedField = nil
+                    dismiss()
+                }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("保存") { save() }
+            }
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完成") { focusedField = nil }
+                    .fontWeight(.semibold)
+            }
+        }
+    }
+
+    private var clipboardImportSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SettingsSolidButton(
+                title: "从剪贴板导入代理链接",
+                symbol: "doc.on.clipboard",
+                tone: .tinted,
+                compact: true
+            ) {
+                importFromClipboard()
+            }
+
+            if let importNotice {
+                Text(importNotice)
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryText)
+                    .padding(.horizontal, 4)
+            }
+        }
+    }
+
+    private var protocolSection: some View {
+        editorSection(title: "协议") {
+            LazyVGrid(columns: threeColumns, spacing: 8) {
+                ForEach(ProxyProtocol.allCases) { proto in
+                    SettingsSelectionChip(
+                        title: proto.displayName,
+                        isSelected: protocolType == proto
+                    ) {
+                        let oldDefault = String(protocolType.defaultPort)
+                        protocolType = proto
+                        let trimmedPort = AppProxyBuilder.sanitizePortInput(portText)
+                        if trimmedPort.isEmpty || trimmedPort == oldDefault {
+                            portText = String(proto.defaultPort)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var serverSection: some View {
+        editorSection(title: "服务器") {
+            VStack(spacing: 0) {
+                fieldRow(title: "名称", isLast: false) {
+                    TextField("可选，如家庭代理", text: $name)
+                        .focused($focusedField, equals: .name)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .host }
+                }
+                .id(Field.name)
+
+                fieldRow(title: "地址", isLast: false) {
+                    TextField("127.0.0.1 或 proxy.example.com", text: $host)
+                        .focused($focusedField, equals: .host)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .port }
+                }
+                .id(Field.host)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 12) {
+                        Text("端口")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(palette.secondaryText)
+                            .frame(width: 48, alignment: .leading)
+
+                        TextField("1–65535", text: $portText)
+                            .focused($focusedField, equals: .port)
+                            .keyboardType(.numbersAndPunctuation)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .monospacedDigit()
+                            .submitLabel(.done)
+                            .onSubmit { focusedField = nil }
+                            .onChange(of: portText) { _, newValue in
+                                let sanitized = AppProxyBuilder.sanitizePortInput(newValue)
+                                if sanitized != newValue {
+                                    portText = sanitized
+                                }
+                            }
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(Self.quickPorts, id: \.self) { port in
+                                Button {
+                                    BrowserHaptics.selection()
+                                    portText = String(port)
+                                } label: {
+                                    Text(String(port))
+                                        .font(.caption.weight(.medium))
+                                        .monospacedDigit()
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(
+                                            portText == String(port)
+                                                ? palette.accent.opacity(0.18)
+                                                : Color(uiColor: .tertiarySystemFill),
+                                            in: Capsule()
+                                        )
+                                        .foregroundStyle(
+                                            portText == String(port) ? palette.accent : palette.secondaryText
+                                        )
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
                 }
-                .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-            } header: {
-                Text("协议")
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .id(Field.port)
             }
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
 
-            Section {
-                TextField("名称（可选，如家庭代理）", text: $name)
-                TextField("服务器地址（如 127.0.0.1 或 proxy.example.com）", text: $host)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                TextField("端口（1–65535）", text: $portText)
-                    .keyboardType(.numberPad)
-            } header: {
-                Text("服务器")
-            }
-
-            Section {
+    private var authSection: some View {
+        editorSection(
+            title: "身份认证",
+            footer: requiresAuth ? "密码仅加密保存在本机钥匙串中，不随配置同步。" : nil
+        ) {
+            VStack(spacing: 0) {
                 Toggle("需要身份认证", isOn: $requiresAuth)
                     .tint(palette.accent)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+
                 if requiresAuth {
-                    TextField("用户名", text: $username)
-                        .textContentType(.username)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    SecureField("密码", text: $password)
-                        .textContentType(.password)
-                }
-            } header: {
-                Text("身份认证")
-            } footer: {
-                if requiresAuth {
-                    Text("密码仅加密保存在本机钥匙串中，不随配置同步。")
+                    Divider().padding(.leading, 14)
+                    fieldRow(title: "用户", isLast: false) {
+                        TextField("用户名", text: $username)
+                            .focused($focusedField, equals: .username)
+                            .textContentType(.username)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .submitLabel(.next)
+                            .onSubmit { focusedField = .password }
+                    }
+                    .id(Field.username)
+                    fieldRow(title: "密码", isLast: true) {
+                        SecureField("密码", text: $password)
+                            .focused($focusedField, equals: .password)
+                            .textContentType(.password)
+                            .submitLabel(.done)
+                            .onSubmit { focusedField = nil }
+                    }
+                    .id(Field.password)
                 }
             }
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
 
-            Section {
+    private var routingSection: some View {
+        editorSection(title: "域名分流", footer: routingMode.subtitle) {
+            VStack(alignment: .leading, spacing: 12) {
                 Picker("分流方式", selection: $routingMode) {
                     ForEach(ProxyRoutingMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
@@ -330,18 +510,18 @@ private struct ProxyProfileEditorView: View {
                 }
                 .pickerStyle(.segmented)
 
-                Text(routingMode.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(palette.secondaryText)
-
                 if routingMode == .global {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("绕过域名（每行一个或逗号分隔）")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(palette.secondaryText)
                         TextEditor(text: $bypassText)
+                            .focused($focusedField, equals: .domains)
                             .font(.system(.footnote, design: .monospaced))
+                            .scrollContentBackground(.hidden)
                             .frame(minHeight: 88)
+                            .padding(8)
+                            .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     }
@@ -351,79 +531,127 @@ private struct ProxyProfileEditorView: View {
                             .font(.caption.weight(.medium))
                             .foregroundStyle(palette.secondaryText)
                         TextEditor(text: $matchText)
+                            .focused($focusedField, equals: .domains)
                             .font(.system(.footnote, design: .monospaced))
+                            .scrollContentBackground(.hidden)
                             .frame(minHeight: 88)
+                            .padding(8)
+                            .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     }
                 }
-            } header: {
-                Text("域名分流")
             }
-
-            Section {
-                SettingsSolidButton(
-                    title: isTesting ? "正在测试…" : "测试连接",
-                    symbol: "network",
-                    tone: .tinted,
-                    isLoading: isTesting,
-                    compact: true
-                ) {
-                    runTest()
-                }
-                .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
-
-                if let testResult {
-                    HStack(spacing: 8) {
-                        Image(systemName: testResult.isSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(testResult.isSuccess ? Color(uiColor: .systemGreen) : Color(uiColor: .systemRed))
-                        Text(testResult.summaryText)
-                            .font(.footnote)
-                            .foregroundStyle(testResult.isSuccess ? palette.primaryText : Color(uiColor: .systemRed))
-                    }
-                }
-
-                if let errorMessage {
-                    HStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.circle.fill")
-                            .foregroundStyle(Color(uiColor: .systemRed))
-                        Text(errorMessage)
-                            .font(.footnote)
-                            .foregroundStyle(Color(uiColor: .systemRed))
-                    }
-                }
-            }
-
-            if !isNew {
-                Section {
-                    SettingsSolidButton(
-                        title: "删除此配置",
-                        symbol: "trash",
-                        tone: .destructiveTinted,
-                        compact: true
-                    ) {
-                        env.proxy.deleteProfile(id: initialProfile.id)
-                        dismiss()
-                    }
-                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
-                }
-            }
+            .padding(14)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .id(Field.domains)
         }
-        .navigationTitle(isNew ? "添加代理" : "编辑代理")
-        .navigationBarTitleDisplayMode(.inline)
-        .settingsList()
-        .scrollDismissesKeyboard(.interactively)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("取消") { dismiss() }
+    }
+
+    private var testSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SettingsSolidButton(
+                title: isTesting ? "正在测试…" : "测试连接",
+                symbol: "network",
+                tone: .tinted,
+                isLoading: isTesting,
+                compact: true
+            ) {
+                runTest()
             }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("保存") { save() }
+
+            if let testResult {
+                HStack(spacing: 8) {
+                    Image(systemName: testResult.isSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(testResult.isSuccess ? Color(uiColor: .systemGreen) : Color(uiColor: .systemRed))
+                    Text(testResult.summaryText)
+                        .font(.footnote)
+                        .foregroundStyle(testResult.isSuccess ? palette.primaryText : Color(uiColor: .systemRed))
+                }
+                .padding(.horizontal, 4)
+            }
+
+            if let errorMessage {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .foregroundStyle(Color(uiColor: .systemRed))
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundStyle(Color(uiColor: .systemRed))
+                }
+                .padding(.horizontal, 4)
             }
         }
     }
 
+    private func editorSection<Content: View>(
+        title: String,
+        footer: String? = nil,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(title)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Color(uiColor: .secondaryLabel))
+                .padding(.horizontal, 6)
+
+            content()
+
+            if let footer, !footer.isEmpty {
+                Text(footer)
+                    .font(.caption)
+                    .foregroundStyle(Color(uiColor: .secondaryLabel))
+                    .padding(.horizontal, 6)
+            }
+        }
+    }
+
+    private func fieldRow<FieldContent: View>(
+        title: String,
+        isLast: Bool,
+        @ViewBuilder content: () -> FieldContent
+    ) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(palette.secondaryText)
+                    .frame(width: 48, alignment: .leading)
+                content()
+                    .font(.body)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+
+            if !isLast {
+                Divider().padding(.leading, 14)
+            }
+        }
+    }
+
+    private func importFromClipboard() {
+        focusedField = nil
+        errorMessage = nil
+        let raw = UIPasteboard.general.string ?? ""
+        guard let parsed = AppProxyBuilder.parseProxyURI(raw) else {
+            importNotice = "剪贴板中没有识别到有效的 http://、https:// 或 socks5:// 代理链接。"
+            return
+        }
+        protocolType = parsed.profile.protocolType
+        host = parsed.profile.host
+        portText = String(parsed.profile.port)
+        if !parsed.profile.name.isEmpty {
+            name = parsed.profile.name
+        }
+        requiresAuth = parsed.profile.requiresAuth
+        username = parsed.profile.username
+        password = parsed.password
+        importNotice = "已从剪贴板导入 \(parsed.profile.endpointSummary)"
+        BrowserHaptics.selection()
+    }
+
     private func runTest() {
+        focusedField = nil
         errorMessage = nil
         testResult = nil
         isTesting = true
@@ -437,6 +665,7 @@ private struct ProxyProfileEditorView: View {
     }
 
     private func save() {
+        focusedField = nil
         errorMessage = nil
         let candidate = buildCandidate()
         do {

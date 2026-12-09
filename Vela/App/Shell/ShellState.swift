@@ -85,6 +85,8 @@ final class ShellState {
     var rejectedInput = ""
     /// A scanned payload that was copied rather than opened.
     var qrCopyNotice: String?
+    /// Live text inside the active JavaScript `prompt()` alert.
+    var javascriptPromptText: String = ""
 
     // MARK: - Tab overview
 
@@ -228,6 +230,21 @@ final class ShellState {
 
     func isPresented(kind: ShellOverlay.Kind) -> Bool {
         overlays.contains { $0.kind == kind }
+    }
+
+    /// Whether a modal sheet/cover presented by the shell currently owns focus
+    /// and any visible keyboard.
+    var hasPresentedSheet: Bool {
+        overlays.contains { overlay in
+            switch overlay.kind {
+            case .menu, .bookmarks, .history, .downloads, .offlinePages,
+                 .settings, .passwords, .bookshelf, .share,
+                 .addBookmarkChoice, .siteCapabilities, .pageTools:
+                return true
+            case .tabsOverview, .qrScanner, .findBar:
+                return false
+            }
+        }
     }
 
     /// A sheet binding for an overlay kind.

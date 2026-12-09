@@ -7,6 +7,7 @@
 
 import Foundation
 import UIKit
+import UserNotifications
 import WebKit
 
 // MARK: - UI delegate
@@ -207,10 +208,13 @@ extension BrowserWebCoordinator: WKUIDelegate {
             case .cameraAndMicrophone: kinds = [.camera, .microphone]
             @unknown default: kinds = [.camera]
             }
+            let tab = self.tab(for: webView)
             self.requestPermission(
                 kinds: kinds,
                 host: origin.host,
-                tabId: self.tab(for: webView)?.id ?? ""
+                pageURL: webView.url?.absoluteString ?? tab?.url ?? "",
+                pageTitle: tab?.title ?? "",
+                tabId: tab?.id ?? ""
             ) { allowed in
                 decisionHandler(allowed ? .grant : .deny)
             }
@@ -225,10 +229,13 @@ extension BrowserWebCoordinator: WKUIDelegate {
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
         Task { @MainActor in
+            let tab = self.tab(for: webView)
             self.requestPermission(
                 kinds: [.sensor],
                 host: origin.host,
-                tabId: self.tab(for: webView)?.id ?? ""
+                pageURL: webView.url?.absoluteString ?? tab?.url ?? "",
+                pageTitle: tab?.title ?? "",
+                tabId: tab?.id ?? ""
             ) { allowed in
                 decisionHandler(allowed ? .grant : .deny)
             }
@@ -246,29 +253,76 @@ extension BrowserWebCoordinator: WKUIDelegate {
         overlays.permissionRequest = nil
 
         let rule: SitePermissionRule = allow ? .allow : .block
-        // 无痕 never writes a site rule: the promise of the mode is that the
-        // next session starts from nothing, and a persistent exception would
-        // be exactly the trace it is supposed to leave behind.
         let persistsSiteRule = remember && !request.isPrivate
         let scope: SitePermissionScope = persistsSiteRule
             ? .site
             : (request.isPrivate ? .once : .session)
-        for kind in request.coveredKinds {
-            if persistsSiteRule {
-                settings.setSitePermissionRule(rule, host: request.host, kind: kind)
-            } else if !request.isPrivate {
-                permissionSessionDecisions[Self.permissionKey(host: request.host, kind: kind)] = rule
+
+        if !allow {
+            for kind in request.coveredKinds {
+                if persistsSiteRule {
+                    settings.setSitePermissionRule(.block, host: request.host, kind: kind)
+                } else if !request.isPrivate {
+                    permissionSessionDecisions[Self.permissionKey(host: request.host, kind: kind)] = .block
+                }
+                if !request.isPrivate {
+                    permissionAudit.record(
+                        host: request.host,
+                        kind: kind,
+                        decision: .denied,
+                        scope: scope,
+                        pageURL: request.pageURL,
+                        pageTitle: request.pageTitle,
+                        eventType: .request
+                    )
+                }
             }
-            if !request.isPrivate {
-                permissionAudit.record(
-                    host: request.host,
-                    kind: kind,
-                    decision: allow ? .allowed : .denied,
-                    scope: scope
-                )
-            }
+            request.respond(false)
+            return
         }
-        request.respond(allow)
+
+        Task { @MainActor [weak self] in
+            guard let self else {
+                request.respond(false)
+                return
+            }
+            var osGranted = true
+            for kind in request.coveredKinds {
+                let status = await self.systemPermissions.requestSystemAuthorization(for: kind)
+                if !status.isUsable {
+                    osGranted = false
+                    if !request.isPrivate {
+                        self.permissionAudit.record(
+                            host: request.host,
+                            kind: kind,
+                            decision: .denied,
+                            scope: scope,
+                            pageURL: request.pageURL,
+                            pageTitle: request.pageTitle,
+                            eventType: .systemDenied
+                        )
+                    }
+                } else {
+                    if persistsSiteRule {
+                        self.settings.setSitePermissionRule(.allow, host: request.host, kind: kind)
+                    } else if !request.isPrivate {
+                        self.permissionSessionDecisions[Self.permissionKey(host: request.host, kind: kind)] = .allow
+                    }
+                    if !request.isPrivate {
+                        self.permissionAudit.record(
+                            host: request.host,
+                            kind: kind,
+                            decision: .allowed,
+                            scope: scope,
+                            pageURL: request.pageURL,
+                            pageTitle: request.pageTitle,
+                            eventType: .request
+                        )
+                    }
+                }
+            }
+            request.respond(osGranted)
+        }
     }
 
     /// Retires a prompt whose tab navigated away.
@@ -285,7 +339,10 @@ extension BrowserWebCoordinator: WKUIDelegate {
                 host: request.host,
                 kind: request.kind,
                 decision: .denied,
-                scope: .once
+                scope: .once,
+                pageURL: request.pageURL,
+                pageTitle: request.pageTitle,
+                eventType: .request
             )
         }
         request.respond(false)
@@ -300,7 +357,10 @@ extension BrowserWebCoordinator: WKUIDelegate {
     func requestPermission(
         kinds: [SitePermissionKind],
         host: String,
+        pageURL: String = "",
+        pageTitle: String = "",
         tabId: String,
+        eventType: SitePermissionEventType = .request,
         respond: @escaping (Bool) -> Void
     ) {
         let ordered = SitePermissionKind.allCases.filter { kinds.contains($0) }
@@ -325,14 +385,43 @@ extension BrowserWebCoordinator: WKUIDelegate {
             }
 
         if resolved.contains(where: { $0.rule == .block }) {
-            recordAutomaticDecisions(resolved, host: host, shouldRecord: !isPrivate)
+            recordAutomaticDecisions(
+                resolved,
+                host: host,
+                pageURL: pageURL,
+                pageTitle: pageTitle,
+                eventType: eventType,
+                shouldRecord: !isPrivate
+            )
             respond(false)
             return
         }
 
         if resolved.allSatisfy({ $0.rule == .allow }) {
-            recordAutomaticDecisions(resolved, host: host, shouldRecord: !isPrivate)
-            respond(true)
+            Task { @MainActor [weak self] in
+                guard let self else {
+                    respond(false)
+                    return
+                }
+                var allOSGranted = true
+                for item in resolved {
+                    let osStatus = await self.systemPermissions.requestSystemAuthorization(for: item.kind)
+                    let granted = osStatus.isUsable
+                    if !granted { allOSGranted = false }
+                    if !isPrivate {
+                        self.permissionAudit.record(
+                            host: host,
+                            kind: item.kind,
+                            decision: granted ? .allowed : .denied,
+                            scope: item.scope,
+                            pageURL: pageURL,
+                            pageTitle: pageTitle,
+                            eventType: granted ? eventType : .systemDenied
+                        )
+                    }
+                }
+                respond(allOSGranted)
+            }
             return
         }
 
@@ -345,7 +434,10 @@ extension BrowserWebCoordinator: WKUIDelegate {
                     host: host,
                     kind: ordered[0],
                     decision: .denied,
-                    scope: .once
+                    scope: .once,
+                    pageURL: pageURL,
+                    pageTitle: pageTitle,
+                    eventType: eventType
                 )
             }
             respond(false)
@@ -353,12 +445,16 @@ extension BrowserWebCoordinator: WKUIDelegate {
         }
 
         let askKind = resolved.first(where: { $0.rule == .ask })?.kind ?? ordered[0]
+        let currentOSStatus = systemPermissions.status(for: askKind)
         overlays.permissionRequest = SitePermissionRequest(
             tabId: tabId,
             host: host,
+            pageURL: pageURL,
+            pageTitle: pageTitle,
             kind: askKind,
             coveredKinds: ordered,
             isPrivate: isPrivate,
+            systemStatus: currentOSStatus,
             respond: respond
         )
     }
@@ -382,6 +478,9 @@ extension BrowserWebCoordinator: WKUIDelegate {
     private func recordAutomaticDecisions(
         _ resolved: [(kind: SitePermissionKind, rule: SitePermissionRule, scope: SitePermissionScope)],
         host: String,
+        pageURL: String,
+        pageTitle: String,
+        eventType: SitePermissionEventType,
         shouldRecord: Bool
     ) {
         guard shouldRecord else { return }
@@ -390,7 +489,10 @@ extension BrowserWebCoordinator: WKUIDelegate {
                 host: host,
                 kind: item.kind,
                 decision: item.rule == .allow ? .allowed : .denied,
-                scope: item.scope
+                scope: item.scope,
+                pageURL: pageURL,
+                pageTitle: pageTitle,
+                eventType: eventType
             )
         }
     }
@@ -408,13 +510,58 @@ extension BrowserWebCoordinator: WKUIDelegate {
     func handlePermissionAsk(_ message: WKScriptMessage, webView: WKWebView) {
         guard message.frameInfo.isMainFrame,
               let tab = tab(for: webView),
-              let host = URL(string: tab.url)?.host, !host.isEmpty,
               let payload = message.body as? [String: Any],
               let requestId = payload["id"] as? String,
               let rawKind = payload["kind"] as? String,
               let kind = SitePermissionKind(rawValue: rawKind) else { return }
 
-        requestPermission(kinds: [kind], host: host, tabId: tab.id) { allowed in
+        let reportedURL = (payload["url"] as? String) ?? webView.url?.absoluteString ?? tab.url
+        let reportedTitle = (payload["pageTitle"] as? String) ?? tab.title
+        guard let host = URL(string: reportedURL)?.host ?? URL(string: tab.url)?.host, !host.isEmpty else {
+            return
+        }
+
+        let action = (payload["action"] as? String) ?? "request"
+        if kind == .notification, action == "deliver" {
+            let title = ((payload["title"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let body = (payload["body"] as? String) ?? ""
+            requestPermission(
+                kinds: [.notification],
+                host: host,
+                pageURL: reportedURL,
+                pageTitle: reportedTitle,
+                tabId: tab.id,
+                eventType: .usage
+            ) { allowed in
+                if allowed, !title.isEmpty {
+                    let content = UNMutableNotificationContent()
+                    content.title = title
+                    content.subtitle = host
+                    content.body = body
+                    content.sound = .default
+                    let request = UNNotificationRequest(
+                        identifier: "vela-web-\(UUID().uuidString)",
+                        content: content,
+                        trigger: nil
+                    )
+                    UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
+                }
+                let literal = self.jsonLiteral(requestId)
+                let flag = allowed ? "true" : "false"
+                let script = "window.__velaPermissionResolve(\(literal), \(flag));"
+                webView.evaluateJavaScript(script, completionHandler: nil)
+            }
+            return
+        }
+
+        requestPermission(
+            kinds: [kind],
+            host: host,
+            pageURL: reportedURL,
+            pageTitle: reportedTitle,
+            tabId: tab.id,
+            eventType: .usage
+        ) { allowed in
             let literal = self.jsonLiteral(requestId)
             let flag = allowed ? "true" : "false"
             let script = "window.__velaPermissionResolve(\(literal), \(flag));"

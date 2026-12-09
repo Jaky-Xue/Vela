@@ -244,6 +244,15 @@ public final class SQLiteDatabase: @unchecked Sendable {
     private let lock = NSRecursiveLock()
     public let path: String
 
+    private init(stubPath: String) {
+        self.path = stubPath
+        self.handle = nil
+    }
+
+    public static func unavailableStub() -> SQLiteDatabase {
+        SQLiteDatabase(stubPath: ":unavailable:")
+    }
+
     public init(path: String) throws {
         self.path = path
         var connection: OpaquePointer?

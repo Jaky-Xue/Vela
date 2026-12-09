@@ -1141,7 +1141,7 @@ struct AmbientSurfaceFill: View {
 extension View {
     /// Paints a surface that respects the chosen background style.
     func browserSurfaceBackground(opacity: Double = 0.62) -> some View {
-        background { AmbientSurfaceFill(opacity: opacity) }
+        background { AmbientSurfaceFill(opacity: opacity).ignoresSafeArea() }
     }
 
     /// Gives a presented sheet the app's background instead of the system's.

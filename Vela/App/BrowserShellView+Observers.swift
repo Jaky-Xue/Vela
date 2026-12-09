@@ -62,6 +62,9 @@ extension BrowserShellView {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.keyboardWillChangeFrameNotification)) { note in
             handleKeyboardFrameChange(note)
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.keyboardWillHideNotification)) { _ in
+            handleKeyboardWillHide()
+        }
     }
 
     /// The observers that follow the active document.
@@ -134,19 +137,38 @@ extension BrowserShellView {
 
     /// The keyboard's rise and fall. The card tracks it; the chrome ignores it.
     func handleKeyboardFrameChange(_ note: Notification) {
+        let hasModal = shell.hasPresentedSheet
+            || env.overlays.permissionRequest != nil
+            || env.overlays.elementPick != nil
+            || env.overlays.pendingUserScriptInstall != nil
+            || env.overlays.javascriptDialog != nil
+        if hasModal {
+            if keyboardHeight != 0 {
+                keyboardHeight = 0
+            }
+            return
+        }
+
         let end = (note.userInfo?[UIApplication.keyboardFrameEndUserInfoKey] as? NSValue)?
             .cgRectValue ?? .zero
-        let window = shell.windowFrameOnScreen
-        let intersection = window.intersection(end)
-        let coversWindowBottom = !intersection.isNull
-            && intersection.maxY >= window.maxY - 1
-            && intersection.width >= window.width * 0.85
-        let occlusion = coversWindowBottom ? intersection.height : 0
+        let window = shell.windowFrameOnScreen.isEmpty
+            ? KeyboardGeometry.activeKeyWindowFrameOnScreen()
+            : shell.windowFrameOnScreen
+        let occlusion = KeyboardGeometry.dockedOcclusion(
+            keyboardFrameOnScreen: end,
+            in: window
+        )
         guard abs(occlusion - keyboardHeight) > 0.5 else { return }
         // No implicit animation here: this notification can arrive many times
         // while the keyboard is dragged, and animating every frame compounds
         // into the stall the report describes.
         keyboardHeight = occlusion
+    }
+
+    func handleKeyboardWillHide() {
+        if keyboardHeight != 0 {
+            keyboardHeight = 0
+        }
     }
 
     /// The shell state that belongs to the tab on screen, not to the window.

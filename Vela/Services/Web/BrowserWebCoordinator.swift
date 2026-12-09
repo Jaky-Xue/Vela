@@ -48,6 +48,10 @@ public final class BrowserWebCoordinator: NSObject {
     let userScripts: UserScriptRepository
     /// The shared record of permission answers, written on every decision.
     let permissionAudit: PermissionAuditService
+    /// Queries and requests real iOS OS permissions.
+    let systemPermissions: SystemPermissionService
+    /// The shared record of external application jump requests.
+    let externalNavigationAudit: ExternalNavigationAuditService
     weak var tabManager: TabManager?
     var downloadWindowId: String?
     var downloadPrivateSessionId: String?
@@ -86,6 +90,7 @@ public final class BrowserWebCoordinator: NSObject {
         return cache
     }()
     var userScriptCommandFrames: [String: WKFrameInfo] = [:]
+    var cachedEnabledScripts: [InstalledUserScriptState]?
     @ObservationIgnored private let userScriptValueObserver = UserScriptValueObserver()
     @ObservationIgnored let userScriptPolicyObserver = UserScriptValueObserver()
     @ObservationIgnored private let proxyObserver = NotificationObserverToken()
@@ -168,6 +173,8 @@ public final class BrowserWebCoordinator: NSObject {
         downloads: DownloadService,
         userScripts: UserScriptRepository,
         permissionAudit: PermissionAuditService,
+        systemPermissions: SystemPermissionService = SystemPermissionService(),
+        externalNavigationAudit: ExternalNavigationAuditService = ExternalNavigationAuditService(),
         navigationLog: NavigationLog
     ) {
         self.overlays = overlays
@@ -177,6 +184,8 @@ public final class BrowserWebCoordinator: NSObject {
         self.downloads = downloads
         self.userScripts = userScripts
         self.permissionAudit = permissionAudit
+        self.systemPermissions = systemPermissions
+        self.externalNavigationAudit = externalNavigationAudit
         self.navigationLog = navigationLog
         super.init()
         observeScriptPolicy()
@@ -225,6 +234,7 @@ public final class BrowserWebCoordinator: NSObject {
     /// are meaningless without it.
     func cleanupClosedTab(_ tab: BrowserTabState) {
         pendingAppLinkReloads.removeValue(forKey: tab.id)
+        httpsUpgradeOrigins.removeValue(forKey: tab.id)
         let prefix = "\(tab.id)|"
         for key in Array(userScriptXHRTasks.keys) where key.hasPrefix(prefix) {
             userScriptXHRTasks.removeValue(forKey: key)?.cancel()
@@ -512,42 +522,115 @@ public final class BrowserWebCoordinator: NSObject {
     func handleExternalScheme(_ url: URL, from webView: WKWebView, tab: BrowserTabState) {
         guard let scheme = url.scheme?.lowercased() else { return }
 
-        let host = URL(string: tab.url)?.host ?? ""
+        let sourceURL = webView.url?.absoluteString ?? tab.url
+        let host = URL(string: sourceURL)?.host ?? URL(string: tab.url)?.host ?? ""
 
         switch resolvedExternalPolicy(scheme: scheme, host: host) {
         case .allow:
-            UIApplication.shared.open(url)
+            openExternalURL(
+                url,
+                sourceHost: host,
+                sourceURL: sourceURL,
+                isUniversalLink: false,
+                isPrivate: tab.privacyMode == .private
+            )
         case .block:
-            break
+            if tab.privacyMode != .private {
+                externalNavigationAudit.record(
+                    sourceHost: host,
+                    sourceURL: sourceURL,
+                    targetURL: url,
+                    isUniversalLink: false,
+                    outcome: .blocked
+                )
+            }
         case .ask:
             overlays.externalNavigation = ExternalNavigationRequest(
                 url: url,
                 sourceHost: host,
+                sourceURL: sourceURL,
+                isUniversalLink: false,
                 tabId: tab.id
             )
         }
     }
 
-    /// The policy that actually applies to a non-`http(s)` navigation.
-    ///
-    /// An app deep link — `bilibili://`, `zhihu://`, `taobao://` and the rest —
-    /// is what a page uses to pull someone out of the browser mid-read, usually
-    /// from an "open in app" overlay the user did not ask for. Prompting still
-    /// interrupts them, every single time, so those are blocked unless the user
-    /// has ruled on this site themselves.
-    ///
-    /// A global default is not consent for every site on the web, which is why
-    /// the check is for an explicit rule rather than for the default. The
-    /// handoff schemes above are the exception: they exist to leave the browser,
-    /// so they follow the configured default.
+    /// Resolves the external-navigation policy for custom URL schemes.
+    /// Explicit per-site exceptions always override the global three-mode default
+    /// (`阻止` / `询问` / `允许`).
     func resolvedExternalPolicy(scheme: String, host: String) -> ExternalNavigationAppOpenPolicy {
-        if Self.handoffSchemes.contains(scheme) {
-            return settings.externalNavigationPolicy(for: host)
+        settings.externalNavigationPolicy(for: host)
+    }
+
+    /// Resolves the external-navigation policy for a Universal Link navigation.
+    /// Checks an explicit rule on either the destination host or the current
+    /// page host before falling back to the global default.
+    func resolvedUniversalLinkPolicy(destinationHost: String?, sourceHost: String?) -> ExternalNavigationAppOpenPolicy {
+        if let destinationHost, !destinationHost.isEmpty,
+           settings.hasExplicitExternalNavigationRule(for: destinationHost) {
+            return settings.externalNavigationPolicy(for: destinationHost)
         }
-        if settings.hasExplicitExternalNavigationRule(for: host) {
-            return settings.externalNavigationPolicy(for: host)
+        if let sourceHost, !sourceHost.isEmpty,
+           settings.hasExplicitExternalNavigationRule(for: sourceHost) {
+            return settings.externalNavigationPolicy(for: sourceHost)
         }
-        return .block
+        return settings.preferences.externalNavigationDefault
+    }
+
+    func openExternalURL(
+        _ url: URL,
+        sourceHost: String,
+        sourceURL: String,
+        isUniversalLink: Bool,
+        isPrivate: Bool,
+        onFallbackInBrowser: (@MainActor () -> Void)? = nil
+    ) {
+        let options: [UIApplication.OpenExternalURLOptionsKey: Any] = isUniversalLink
+            ? [.universalLinksOnly: true]
+            : [:]
+
+        UIApplication.shared.open(url, options: options) { [weak self] success in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if success {
+                    if !isPrivate {
+                        self.externalNavigationAudit.record(
+                            sourceHost: sourceHost,
+                            sourceURL: sourceURL,
+                            targetURL: url,
+                            isUniversalLink: isUniversalLink,
+                            outcome: .opened
+                        )
+                    }
+                    return
+                }
+
+                if let onFallbackInBrowser {
+                    if !isPrivate {
+                        self.externalNavigationAudit.record(
+                            sourceHost: sourceHost,
+                            sourceURL: sourceURL,
+                            targetURL: url,
+                            isUniversalLink: isUniversalLink,
+                            outcome: .stayedInBrowser
+                        )
+                    }
+                    onFallbackInBrowser()
+                } else {
+                    if !isPrivate {
+                        self.externalNavigationAudit.record(
+                            sourceHost: sourceHost,
+                            sourceURL: sourceURL,
+                            targetURL: url,
+                            isUniversalLink: isUniversalLink,
+                            outcome: .failedNotInstalled
+                        )
+                    }
+                    let appName = ExternalAppDirectory.appName(for: url)
+                    self.overlays.externalNavigationNotice = "未能打开「\(appName)」，设备上可能未安装该应用或系统拒绝了跳转。"
+                }
+            }
+        }
     }
 
     // MARK: - Universal links
@@ -623,24 +706,44 @@ public final class BrowserWebCoordinator: NSObject {
         }
     }
 
-    /// Opens an external URL, optionally remembering the decision.
+    /// Opens an external URL, stays in browser, and optionally remembers the decision.
     public func confirmExternalNavigation(allow: Bool, remember: Bool) {
         guard let request = overlays.externalNavigation else { return }
-        defer { overlays.externalNavigation = nil }
+        overlays.externalNavigation = nil
 
-        if remember, !request.sourceHost.isEmpty {
+        let isPrivate = tabManager?.tab(id: request.tabId)?.privacyMode == .private
+        let rememberHost = request.sourceHost.isEmpty ? (request.url.host ?? "") : request.sourceHost
+        if remember, !isPrivate, !rememberHost.isEmpty {
             settings.setExternalNavigationRule(
-                host: request.sourceHost,
+                host: rememberHost,
                 policy: allow ? .allow : .block
             )
         }
         if allow {
-            UIApplication.shared.open(request.url)
+            openExternalURL(
+                request.url,
+                sourceHost: request.sourceHost,
+                sourceURL: request.sourceURL,
+                isUniversalLink: request.isUniversalLink,
+                isPrivate: isPrivate,
+                onFallbackInBrowser: request.onStayInBrowser
+            )
+        } else {
+            if !isPrivate {
+                externalNavigationAudit.record(
+                    sourceHost: request.sourceHost,
+                    sourceURL: request.sourceURL,
+                    targetURL: request.url,
+                    isUniversalLink: request.isUniversalLink,
+                    outcome: request.isUniversalLink ? .stayedInBrowser : .blocked
+                )
+            }
+            request.onStayInBrowser?()
         }
     }
 
     public func dismissExternalNavigation() {
-        overlays.externalNavigation = nil
+        confirmExternalNavigation(allow: false, remember: false)
     }
 
     // MARK: - Find in page
@@ -719,6 +822,26 @@ extension BrowserWebCoordinator: BrowserWebViewConfigurationProviding {
             controller.addUserScript(
                 WKUserScript(
                     source: rtcGuard,
+                    injectionTime: .atDocumentStart,
+                    forMainFrameOnly: false
+                )
+            )
+        }
+
+        if settings.preferences.webSecurity.sendDoNotTrack {
+            let dntScript = """
+            (function () {
+              try {
+                Object.defineProperty(navigator, 'doNotTrack', {
+                  get: function () { return '1'; },
+                  configurable: true
+                });
+              } catch (_e) {}
+            })();
+            """
+            controller.addUserScript(
+                WKUserScript(
+                    source: dntScript,
                     injectionTime: .atDocumentStart,
                     forMainFrameOnly: false
                 )
@@ -851,7 +974,14 @@ extension BrowserWebCoordinator: BrowserWebViewConfigurationProviding {
            tab.privacyMode != .private,
            let pageURL = url,
            !WebAccountProvider.isProtectedSignInHost(pageURL.host ?? "") {
-            let installed = (try? userScripts.enabledScripts()) ?? []
+            let installed: [InstalledUserScriptState]
+            if let cached = cachedEnabledScripts {
+                installed = cached
+            } else {
+                let loaded = (try? userScripts.enabledScripts()) ?? []
+                cachedEnabledScripts = loaded
+                installed = loaded
+            }
             let injectable = installed.filter(UserScriptInjector.hasCompleteDependencies).sorted { lhs, rhs in
                 if lhs.createdAt == rhs.createdAt { return lhs.id < rhs.id }
                 return lhs.createdAt < rhs.createdAt

@@ -18,6 +18,7 @@ extension BrowserWebCoordinator {
             let settings = notification.object as? SettingsService
             Task { @MainActor [weak self] in
                 guard let self, repository === self.userScripts || settings === self.settings else { return }
+                self.cachedEnabledScripts = nil
                 self.preparedUserScriptSources.removeAllObjects()
                 for (key, world) in self.userScriptWorlds {
                     let parts = key.split(separator: "|").map(String.init)
@@ -62,16 +63,24 @@ extension BrowserWebCoordinator {
             guard UserScriptInjector.hasCompleteDependencies(script),
                   let snapshot = try? userScripts.storageSnapshot(scriptId: scriptId) else { return }
             let cacheKey = "\(scriptId)|\(script.updatedAt.timeIntervalSinceReferenceDate)" as NSString
-            let source: String
             if let cached = preparedUserScriptSources.object(forKey: cacheKey) {
-                source = cached as String
-            } else {
-                source = UserScriptInjector.preparedSource(for: script)
-                preparedUserScriptSources.setObject(source as NSString, forKey: cacheKey, cost: source.utf8.count)
+                let start = UserScriptInjector.authorizedSource(cached as String, token: token, tabId: tab.id,
+                                                                world: world, values: snapshot.values, revision: snapshot.revision)
+                webView.evaluateJavaScript(start, in: frame, in: .world(name: world)) { _ in }
+                return
             }
-            let start = UserScriptInjector.authorizedSource(source, token: token, tabId: tab.id,
-                                                            world: world, values: snapshot.values, revision: snapshot.revision)
-            webView.evaluateJavaScript(start, in: frame, in: .world(name: world)) { _ in }
+            Task { @MainActor [weak self, weak webView] in
+                let prepared = await Task.detached(priority: .userInitiated) {
+                    UserScriptInjector.preparedSource(for: script)
+                }.value
+                guard let self, let webView,
+                      self.userScriptWorlds[contextKey] == world,
+                      self.userScriptFrames[frameKey] != nil else { return }
+                self.preparedUserScriptSources.setObject(prepared as NSString, forKey: cacheKey, cost: prepared.utf8.count)
+                let start = UserScriptInjector.authorizedSource(prepared, token: token, tabId: tab.id,
+                                                                world: world, values: snapshot.values, revision: snapshot.revision)
+                webView.evaluateJavaScript(start, in: frame, in: .world(name: world)) { _ in }
+            }
             return
         }
         guard userScriptFrames[frameKey] != nil else { return }

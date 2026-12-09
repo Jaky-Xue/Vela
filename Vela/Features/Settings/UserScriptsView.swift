@@ -220,6 +220,7 @@ struct UserScriptsView: View {
         }
         .sheet(isPresented: $showingInstall) {
             installSheet
+                .presentationSizing(.page)
         }
         .alert(
             "删除「\(pendingDelete?.displayName ?? "")」？",
@@ -363,6 +364,8 @@ struct UserScriptsView: View {
             }
             .navigationTitle("安装用户脚本")
             .navigationBarTitleDisplayMode(.inline)
+            .settingsList()
+            .browserKeyboardDismissToolbar()
             // The picker is presented from the sheet, not from the list
             // behind it: a presentation asked for by a covered view does not
             // appear, which is why choosing a file did nothing at all.
@@ -766,12 +769,15 @@ struct UserScriptDetailView: View {
         } message: { Text("恢复到 " + (rollbackVersion?.version ?? "上一版本") + "；保留数据与本地规则。") }
         .sheet(isPresented: $showEditor) {
             editorSheet
+                .presentationSizing(.page)
         }
         .sheet(isPresented: $showRuleEditor) {
             ruleEditorSheet
+                .presentationSizing(.page)
         }
         .sheet(isPresented: $showUpdateURLSheet) {
             updateURLSheet
+                .presentationSizing(.page)
         }
         .sheet(isPresented: $showSourceShare) {
             ShareSheet(items: [env.userScripts.exportSource(for: current, includingLocalRules: shareIncludesLocalRules)])
@@ -810,6 +816,7 @@ struct UserScriptDetailView: View {
             .navigationTitle("设置更新地址")
             .navigationBarTitleDisplayMode(.inline)
             .settingsList()
+            .browserKeyboardDismissToolbar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { showUpdateURLSheet = false }
@@ -862,6 +869,7 @@ struct UserScriptDetailView: View {
 
             }
             .settingsList()
+            .browserKeyboardDismissToolbar()
             .onAppear { showAdvancedRules = !includeText.isEmpty || !excludeMatchText.isEmpty }
             .navigationTitle("匹配规则")
             .navigationBarTitleDisplayMode(.inline)
@@ -933,10 +941,12 @@ struct UserScriptDetailView: View {
                     // the source read as cut off, especially on a long script.
                     .frame(maxHeight: .infinity)
                     .scrollContentBackground(.hidden)
+                    .scrollDismissesKeyboard(.interactively)
                     .padding(.horizontal, 8)
             }
             .navigationTitle("编辑代码")
             .navigationBarTitleDisplayMode(.inline)
+            .browserKeyboardDismissToolbar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") {

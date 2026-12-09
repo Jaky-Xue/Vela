@@ -53,7 +53,7 @@ extension BrowserShellView {
         // The offset is still tracked while pinned — the search page can move
         // the page under it, and a stale reading here would make the first
         // scroll after closing it jump by that distance.
-        guard !omnibox.isEditing, !showFindBar else {
+        guard !omnibox.isEditing, !showFindBar, keyboardHeight <= 0.5 else {
             scrollTracker.lastOffset = offset
             scrollTracker.resetTravel()
             return

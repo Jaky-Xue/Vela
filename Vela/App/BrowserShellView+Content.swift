@@ -32,6 +32,16 @@ extension BrowserShellView {
     /// the whole column, taking the field with it. At the root, with the
     /// keyboard explicitly ignored, the page's geometry is independent of every
     /// keyboard frame.
+    var shellBottomGap: CGFloat {
+        safeRectHeight > 0
+            ? max(0, windowHeight - (shellOriginY + safeRectHeight))
+            : safeBottom
+    }
+
+    var keyboardInsetAboveSafeArea: CGFloat {
+        max(0, keyboardHeight - shellBottomGap)
+    }
+
     @ViewBuilder
     var searchPageLayer: some View {
         if omnibox.isEditing {
@@ -40,9 +50,7 @@ extension BrowserShellView {
                 keyboardHeight: keyboardHeight,
                 cardMaxHeight: searchPageCardHeight,
                 topGap: searchPageTopGap,
-                bottomGap: safeRectHeight > 0
-                    ? max(0, windowHeight - (shellOriginY + safeRectHeight))
-                    : safeBottom
+                bottomGap: shellBottomGap
             )
             .ignoresSafeArea(.keyboard)
             .transition(.opacity)

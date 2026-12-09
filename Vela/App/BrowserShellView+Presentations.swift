@@ -15,23 +15,25 @@ extension BrowserShellView {
         pageToolsPresentation(bookmarksPresentations())
         .sheet(isPresented: shell.binding(forKind: .siteCapabilities)) {
             if let tab = activeTab {
-                NavigationStack { SiteCapabilitiesView(tab: tab) }.environment(env).browserAmbientSheet()
+                NavigationStack { SiteCapabilitiesView(tab: tab) }
+                    .environment(env)
+                    .browserAmbientSheet()
+                    .presentationSizing(.page)
             }
         }
         .sheet(isPresented: shell.binding(forKind: .history)) {
             NavigationStack { HistoryView() }
                 .environment(env)
-                // Applied to the stack rather than to the list so every pushed
-                // screenshot — the day groups, an entry's detail sheet — shares
-                // the palette without each one restating it.
                 .browserListSurface()
                 .browserAmbientSheet()
+                .presentationSizing(.page)
         }
         .sheet(isPresented: shell.binding(forKind: .downloads)) {
             NavigationStack { DownloadsView() }
                 .environment(env)
                 .browserListSurface()
                 .browserAmbientSheet()
+                .presentationSizing(.page)
         }
         .sheet(isPresented: shell.binding(forKind: .settings)) {
             NavigationStack {
@@ -40,6 +42,7 @@ extension BrowserShellView {
             .environment(env)
             .browserListSurface()
             .browserAmbientSheet()
+            .presentationSizing(.page)
         }
         .sheet(isPresented: shell.binding(forKind: .passwords)) {
             NavigationStack {
@@ -52,6 +55,7 @@ extension BrowserShellView {
             }
             .environment(env)
             .browserAmbientSheet()
+            .presentationSizing(.page)
         }
         .sheet(isPresented: shell.binding(forKind: .bookshelf)) {
             if let context = shell.bookshelfContext {
@@ -86,6 +90,7 @@ extension BrowserShellView {
             .environment(env)
             .browserListSurface()
             .browserAmbientSheet()
+            .presentationSizing(.page)
         }
         // The menu is a sheet, and 添加书签/书签/etc. are second sheets. The
         // destination waits for this dismissal to finish rather than asking
@@ -124,6 +129,7 @@ extension BrowserShellView {
             )
             .environment(env)
             .browserAmbientSheet()
+            .presentationSizing(.form)
         }
         .sheet(item: Binding(
             get: { env.overlays.elementPick },
@@ -144,6 +150,7 @@ extension BrowserShellView {
             )
             .environment(env)
             .browserAmbientSheet()
+            .presentationSizing(.form)
         }
         .alert(
             "离线页面",
@@ -187,6 +194,17 @@ extension BrowserShellView {
             }
             .environment(env)
             .browserAmbientSheet()
+            .presentationSizing(.form)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .velaDismissSettingsSheet)) { _ in
+            shell.dismiss(kind: .settings)
+        }
+        .onChange(of: env.overlays.javascriptDialog?.id) { _, _ in
+            if let dialog = env.overlays.javascriptDialog, dialog.kind == .prompt {
+                shell.javascriptPromptText = dialog.defaultText
+            } else {
+                shell.javascriptPromptText = ""
+            }
         }
         .alert(
             env.overlays.javascriptDialog?.message ?? "",
@@ -205,9 +223,13 @@ extension BrowserShellView {
                 }
                 Button("确定") { env.webCoordinator.resolveJavaScriptDialog(confirmed: true, text: nil) }
             case .prompt:
-                // A prompt needs a text field, which an alert cannot host on
-                // iOS; the shell routes it to the sheet below instead.
-                Button("关闭") { env.webCoordinator.resolveJavaScriptDialog(confirmed: false, text: nil) }
+                TextField("请输入内容", text: $shell.javascriptPromptText)
+                Button("取消", role: .cancel) {
+                    env.webCoordinator.resolveJavaScriptDialog(confirmed: false, text: nil)
+                }
+                Button("确定") {
+                    env.webCoordinator.resolveJavaScriptDialog(confirmed: true, text: shell.javascriptPromptText)
+                }
             }
         } message: { dialog in
             if dialog.fromUserScript {
@@ -215,20 +237,41 @@ extension BrowserShellView {
             }
         }
         .alert(
-            "要用其他应用打开吗？",
+            env.overlays.externalNavigation.map {
+                $0.isUniversalLink
+                    ? "要用「\($0.targetAppName)」打开此链接吗？"
+                    : "要跳转到「\($0.targetAppName)」吗？"
+            } ?? "要用其他应用打开吗？",
             isPresented: Binding(
                 get: { env.overlays.externalNavigation != nil },
                 set: { if !$0 { env.webCoordinator.dismissExternalNavigation() } }
             ),
             presenting: env.overlays.externalNavigation
         ) { request in
-            Button("打开") { env.webCoordinator.confirmExternalNavigation(allow: true, remember: false) }
+            Button("打开应用") { env.webCoordinator.confirmExternalNavigation(allow: true, remember: false) }
+            Button("留在浏览器") { env.webCoordinator.confirmExternalNavigation(allow: false, remember: false) }
             Button("总是允许此网站") {
                 env.webCoordinator.confirmExternalNavigation(allow: true, remember: true)
             }
-            Button("取消", role: .cancel) { env.webCoordinator.dismissExternalNavigation() }
+            Button("总是阻止此网站", role: .destructive) {
+                env.webCoordinator.confirmExternalNavigation(allow: false, remember: true)
+            }
         } message: { request in
-            Text(request.url.absoluteString)
+            let source = request.sourceHost.isEmpty ? "当前网页" : request.sourceHost
+            let kind = request.isUniversalLink ? "通用链接" : "外部协议 (\(request.displayScheme))"
+            Text("来自 \(source) · \(kind)\n\(request.url.absoluteString)")
+        }
+        .alert(
+            "外部应用跳转",
+            isPresented: Binding(
+                get: { env.overlays.externalNavigationNotice != nil },
+                set: { if !$0 { env.overlays.externalNavigationNotice = nil } }
+            ),
+            presenting: env.overlays.externalNavigationNotice
+        ) { _ in
+            Button("好", role: .cancel) { env.overlays.externalNavigationNotice = nil }
+        } message: { message in
+            Text(message)
         }
         .sheet(
             isPresented: Binding(
@@ -245,6 +288,7 @@ extension BrowserShellView {
                     env.webCoordinator.resolvePermissionRequest(allow: allow, remember: remember)
                 }
                 .browserAmbientSheet()
+                .presentationSizing(.form)
             }
         }
         .fileImporter(
@@ -286,6 +330,7 @@ extension BrowserShellView {
                     .environment(env)
                     .browserListSurface()
                     .browserAmbientSheet()
+                    .presentationSizing(.page)
             }
     }
 
@@ -309,6 +354,7 @@ extension BrowserShellView {
                 )
                 .environment(env)
                 .browserAmbientSheet()
+                .presentationSizing(.page)
             } else {
                 Text("当前没有可以操作的网页。")
                     .padding()

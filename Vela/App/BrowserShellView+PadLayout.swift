@@ -346,7 +346,10 @@ extension BrowserShellView {
                     .onTapGesture { closePadSidebar() }
                     .transition(.opacity)
 
-                BrowserSidebarView(onClose: closePadSidebar)
+                BrowserSidebarView(
+                    onClose: closePadSidebar,
+                    keyboardInset: keyboardInsetAboveSafeArea
+                )
                     .frame(width: width)
                     .frame(maxHeight: .infinity)
                     .clipShape(

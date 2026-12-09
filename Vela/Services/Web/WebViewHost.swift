@@ -314,9 +314,7 @@ struct WebViewHost: UIViewRepresentable {
                     // since the scroll view rests there when the page is at
                     // its top.
                     let offset = Double(scrollView.contentOffset.y + scrollView.contentInset.top)
-                    // UIKit reports these changes on the main thread. Coalesce
-                    // updates from the same layout pass before touching SwiftUI.
-                    MainActor.assumeIsolated {
+                    let enqueue: @MainActor () -> Void = { [weak self] in
                         guard let self else { return }
                         self.pendingOffset = offset
                         guard self.scrollDeliveryTask == nil else { return }
@@ -328,6 +326,11 @@ struct WebViewHost: UIViewRepresentable {
                             if let latest { onScroll(latest) }
                         }
                     }
+                    if Thread.isMainThread {
+                        MainActor.assumeIsolated { enqueue() }
+                    } else {
+                        Task { @MainActor in enqueue() }
+                    }
                 }
             }
 
@@ -337,14 +340,22 @@ struct WebViewHost: UIViewRepresentable {
                 // the next change.
                 progressObservation = webView.observe(\.estimatedProgress, options: [.new, .initial]) { [weak self] webView, _ in
                     let progress = webView.estimatedProgress
-                    // A new load resets WebKit's scroll view limits; drop the
-                    // cache so the next update re-establishes them.
-                    if progress <= 0.01 {
-                        self?.zoomedWebView = nil
-                        self?.appliedGestureZoom = nil
-                        self?.zoomedUrl = nil
+                    let applyProgress: @MainActor () -> Void = { [weak self] in
+                        guard let self else { return }
+                        // A new load resets WebKit's scroll view limits; drop the
+                        // cache so the next update re-establishes them.
+                        if progress <= 0.01 {
+                            self.zoomedWebView = nil
+                            self.appliedGestureZoom = nil
+                            self.zoomedUrl = nil
+                        }
+                        self.receiveProgress(progress)
                     }
-                    self?.receiveProgress(progress)
+                    if Thread.isMainThread {
+                        MainActor.assumeIsolated { applyProgress() }
+                    } else {
+                        Task { @MainActor in applyProgress() }
+                    }
                 }
             }
         }
@@ -477,6 +488,10 @@ final class WebViewContainerView: UIView {
     /// Observes the window's safe area, so a pass that ran before the insets
     /// resolved is corrected even if no frame change follows.
     private var safeAreaObservation: NSKeyValueObservation?
+    private nonisolated(unsafe) var keyboardChangeObserver: NSObjectProtocol?
+    private nonisolated(unsafe) var keyboardHideObserver: NSObjectProtocol?
+    private var lastKeyboardFrameOnScreen: CGRect?
+    private var keyboardBottomInset: CGFloat = 0
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -486,7 +501,23 @@ final class WebViewContainerView: UIView {
                 self?.setNeedsLayout()
             }
         }
+        if window != nil {
+            installKeyboardObserversIfNeeded()
+        } else {
+            removeKeyboardObservers()
+            lastKeyboardFrameOnScreen = nil
+        }
         updateTopLayout()
+        applyKeyboardBottomInset(animatedDuration: 0)
+    }
+
+    deinit {
+        if let keyboardChangeObserver {
+            NotificationCenter.default.removeObserver(keyboardChangeObserver)
+        }
+        if let keyboardHideObserver {
+            NotificationCenter.default.removeObserver(keyboardHideObserver)
+        }
     }
 
     override func layoutSubviews() {
@@ -495,6 +526,7 @@ final class WebViewContainerView: UIView {
         // without a window change: rotation, a call banner, the status bar
         // coming back from a fullscreen video, a Stage Manager resize.
         updateTopLayout()
+        applyKeyboardBottomInset(animatedDuration: 0)
     }
 
     /// Resolves both halves of the top layout from the window.
@@ -572,12 +604,99 @@ final class WebViewContainerView: UIView {
         ])
         topConstraint = top
         attachedWebView = webView
-        // A re-attached web view inherits this container's current strip.
-        // Its bottom edge belongs to the page, so nothing is reserved there
-        // and any inset an earlier container left is cleared.
+        webView.scrollView.keyboardDismissMode = .interactive
+        // A re-attached web view inherits this container's current strip and
+        // any active docked keyboard scroll inset (without shrinking viewport).
         updateTopLayout()
-        webView.scrollView.contentInset.bottom = 0
-        webView.scrollView.verticalScrollIndicatorInsets.bottom = 0
+        applyKeyboardBottomInset(animatedDuration: 0)
+    }
+
+    private func installKeyboardObserversIfNeeded() {
+        if keyboardChangeObserver == nil {
+            keyboardChangeObserver = NotificationCenter.default.addObserver(
+                forName: UIResponder.keyboardWillChangeFrameNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                MainActor.assumeIsolated {
+                    self?.handleKeyboardWillChangeFrame(notification)
+                }
+            }
+        }
+        if keyboardHideObserver == nil {
+            keyboardHideObserver = NotificationCenter.default.addObserver(
+                forName: UIResponder.keyboardWillHideNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                MainActor.assumeIsolated {
+                    self?.handleKeyboardWillHide(notification)
+                }
+            }
+        }
+    }
+
+    private func removeKeyboardObservers() {
+        if let keyboardChangeObserver {
+            NotificationCenter.default.removeObserver(keyboardChangeObserver)
+            self.keyboardChangeObserver = nil
+        }
+        if let keyboardHideObserver {
+            NotificationCenter.default.removeObserver(keyboardHideObserver)
+            self.keyboardHideObserver = nil
+        }
+    }
+
+    private func handleKeyboardWillChangeFrame(_ notification: Notification) {
+        let value = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue
+        lastKeyboardFrameOnScreen = value?.cgRectValue
+        let duration = (notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue ?? 0
+        applyKeyboardBottomInset(animatedDuration: duration)
+    }
+
+    private func handleKeyboardWillHide(_ notification: Notification) {
+        lastKeyboardFrameOnScreen = nil
+        let duration = (notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue ?? 0
+        applyKeyboardBottomInset(animatedDuration: duration)
+    }
+
+    private func applyKeyboardBottomInset(animatedDuration: TimeInterval) {
+        let inset: CGFloat
+        if let window,
+           !KeyboardGeometry.hasPresentedModal(in: window),
+           let keyboardFrameOnScreen = lastKeyboardFrameOnScreen {
+            let windowOnScreen = window.convert(window.bounds, to: window.screen.coordinateSpace)
+            let viewOnScreen = convert(bounds, to: window.screen.coordinateSpace)
+            // WebViewHost sets `contentInsetAdjustmentBehavior = .never`, so
+            // UIKit does not add safeAreaInsets.bottom automatically.
+            inset = KeyboardGeometry.scrollBottomInset(
+                keyboardFrameOnScreen: keyboardFrameOnScreen,
+                windowFrameOnScreen: windowOnScreen,
+                viewFrameOnScreen: viewOnScreen,
+                viewSafeAreaBottom: 0
+            )
+        } else {
+            inset = 0
+        }
+
+        keyboardBottomInset = inset
+        guard let scrollView = attachedWebView?.scrollView else { return }
+        guard abs(scrollView.contentInset.bottom - inset) > 0.5
+                || abs(scrollView.verticalScrollIndicatorInsets.bottom - inset) > 0.5 else {
+            return
+        }
+
+        let apply = {
+            scrollView.contentInset.bottom = inset
+            scrollView.verticalScrollIndicatorInsets.bottom = inset
+        }
+        if animatedDuration > 0.01 {
+            UIView.animate(withDuration: animatedDuration, delay: 0, options: [.beginFromCurrentState]) {
+                apply()
+            }
+        } else {
+            apply()
+        }
     }
 
     // MARK: 下拉刷新 indicator
@@ -682,6 +801,8 @@ final class WebViewContainerView: UIView {
         guard let webView = attachedWebView else { return }
         attachedWebView = nil
         if webView.superview === self {
+            webView.scrollView.contentInset.bottom = 0
+            webView.scrollView.verticalScrollIndicatorInsets.bottom = 0
             webView.removeFromSuperview()
         }
     }

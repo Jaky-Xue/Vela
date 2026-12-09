@@ -88,6 +88,8 @@ struct HomeFavoriteEditSheet: View {
             .navigationTitle(isNew ? "新建图标" : "编辑图标")
             .navigationBarTitleDisplayMode(.inline)
             .browserListSurface()
+            .scrollDismissesKeyboard(.interactively)
+            .browserKeyboardDismissToolbar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }

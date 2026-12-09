@@ -472,7 +472,8 @@ extension BrowserShellView {
     /// scroll-hide: a find bar that vanished mid-search would be a bar the user
     /// has to chase.
     var floatingTools: some View {
-        VStack(spacing: 8) {
+        let restingBottom = usesPadLayout ? 8 : (BrowserChrome.barHeight + BrowserChrome.barGap)
+        return VStack(spacing: 8) {
             if env.overlays.isElementPickerArmed {
                 ElementPickerBanner {
                     env.webCoordinator.disarmElementPicker(in: activeWebView)
@@ -530,10 +531,7 @@ extension BrowserShellView {
         // inset as well.
         .padding(
             .bottom,
-            max(
-                BrowserChrome.barHeight + BrowserChrome.barGap,
-                showFindBar ? keyboardHeight - safeBottom : 0
-            ) + 6
+            max(restingBottom, showFindBar ? keyboardInsetAboveSafeArea : 0) + 6
         )
         .animation(BrowserMotion.chrome(reduceMotion), value: showFindBar)
     }

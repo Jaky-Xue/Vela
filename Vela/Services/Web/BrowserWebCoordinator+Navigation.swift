@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import Security
 import UIKit
 import WebKit
 
@@ -279,8 +280,60 @@ extension BrowserWebCoordinator: WKNavigationDelegate {
         if canReplayLink,
            Self.isRegisteredAppLinkHost(url.host),
            pendingAppLinkReloads.removeValue(forKey: tab.id) != url.absoluteString {
-            rewriteAppLink(url, in: webView, tab: tab, type: typeName)
-            return .cancel
+            let sourceURL = webView.url?.absoluteString ?? tab.url
+            let sourceHost = URL(string: sourceURL)?.host ?? ""
+            let policy = resolvedUniversalLinkPolicy(destinationHost: url.host, sourceHost: sourceHost)
+            let isPrivate = tab.privacyMode == .private
+
+            if navigationAction.navigationType == .linkActivated {
+                switch policy {
+                case .block:
+                    if !isPrivate {
+                        externalNavigationAudit.record(
+                            sourceHost: sourceHost,
+                            sourceURL: sourceURL,
+                            targetURL: url,
+                            isUniversalLink: true,
+                            outcome: .stayedInBrowser
+                        )
+                    }
+                    rewriteAppLink(url, in: webView, tab: tab, type: typeName)
+                    return .cancel
+
+                case .allow:
+                    openExternalURL(
+                        url,
+                        sourceHost: sourceHost,
+                        sourceURL: sourceURL,
+                        isUniversalLink: true,
+                        isPrivate: isPrivate
+                    ) { [weak self, weak webView] in
+                        guard let self, let webView, self.tab(for: webView)?.id == tab.id else { return }
+                        self.rewriteAppLink(url, in: webView, tab: tab, type: typeName)
+                    }
+                    return .cancel
+
+                case .ask:
+                    overlays.externalNavigation = ExternalNavigationRequest(
+                        url: url,
+                        sourceHost: url.host ?? sourceHost,
+                        sourceURL: sourceURL,
+                        isUniversalLink: true,
+                        tabId: tab.id,
+                        onStayInBrowser: { [weak self, weak webView] in
+                            guard let self, let webView, self.tab(for: webView)?.id == tab.id else { return }
+                            self.rewriteAppLink(url, in: webView, tab: tab, type: typeName)
+                        }
+                    )
+                    return .cancel
+                }
+            } else {
+                // Typed/scripted navigations stay in the browser when blocked or asking.
+                if policy != .allow {
+                    rewriteAppLink(url, in: webView, tab: tab, type: typeName)
+                    return .cancel
+                }
+            }
         }
 
         if identityChanged, canReplayLink {
@@ -507,7 +560,10 @@ extension BrowserWebCoordinator: WKNavigationDelegate {
             // `pendingAppLinkReloads` exactly once.
             if let url = webView.url,
                Self.isRegisteredAppLinkHost(url.host) {
-                if self.pendingAppLinkReloads[tab.id] != url.absoluteString {
+                let sourceURL = self.trace(for: webView)?.url ?? tab.url
+                let sourceHost = URL(string: sourceURL)?.host ?? ""
+                let policy = self.resolvedUniversalLinkPolicy(destinationHost: url.host, sourceHost: sourceHost)
+                if policy != .allow, self.pendingAppLinkReloads[tab.id] != url.absoluteString {
                     self.rewriteAppLink(url, in: webView, tab: tab, type: "redirect")
                     return
                 }
@@ -788,6 +844,32 @@ extension BrowserWebCoordinator: WKNavigationDelegate {
                 if attempt < 4 {
                     try? await Task.sleep(nanoseconds: 700_000_000)
                 }
+            }
+        }
+    }
+
+    public nonisolated func webView(
+        _ webView: WKWebView,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+
+        Task { @MainActor in
+            let refuseInvalid = self.settings.preferences.webSecurity.refuseInvalidCertificates
+            guard refuseInvalid else {
+                completionHandler(.performDefaultHandling, nil)
+                return
+            }
+            var error: CFError?
+            if SecTrustEvaluateWithError(trust, &error) {
+                completionHandler(.performDefaultHandling, nil)
+            } else {
+                completionHandler(.cancelAuthenticationChallenge, nil)
             }
         }
     }

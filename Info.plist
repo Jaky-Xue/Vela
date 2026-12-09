@@ -126,22 +126,48 @@
 		<string>sms</string>
 		<string>facetime</string>
 		<string>itms-apps</string>
+		<string>maps</string>
+		<string>applemaps</string>
 		<string>alipay</string>
 		<string>alipays</string>
 		<string>weixin</string>
 		<string>wechat</string>
+		<string>weixinulapi</string>
+		<string>wxwork</string>
+		<string>wework</string>
 		<string>taobao</string>
 		<string>tmall</string>
+		<string>openapp.jdmobile</string>
+		<string>pinduoduo</string>
 		<string>baidumap</string>
 		<string>iosamap</string>
 		<string>qqmap</string>
+		<string>baiduboxapp</string>
 		<string>mqq</string>
+		<string>mqqapi</string>
+		<string>tim</string>
 		<string>sinaweibo</string>
 		<string>bilibili</string>
 		<string>zhihu</string>
 		<string>douyin</string>
 		<string>snssdk1128</string>
+		<string>xhsdiscover</string>
+		<string>kwai</string>
+		<string>meituanwaimai</string>
+		<string>imeituan</string>
+		<string>dianping</string>
 		<string>orpheuswidget</string>
+		<string>cloudmusic</string>
+		<string>qqmusic</string>
+		<string>dingtalk</string>
+		<string>lark</string>
+		<string>feishu</string>
+		<string>tg</string>
+		<string>twitter</string>
+		<string>x</string>
+		<string>discord</string>
+		<string>youtube</string>
+		<string>spotify</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Vela 需要使用相机扫描二维码，以及在你允许某个网站使用相机时把画面交给该网站。</string>

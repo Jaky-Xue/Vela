@@ -274,9 +274,29 @@ struct MenuPanelView: View {
                         .allowsHitTesting(false)
                 }
                 .transition(.opacity.combined(with: .scale(scale: 0.94)))
+            } else {
+                HStack(spacing: 7) {
+                    Image(systemName: canActOnPage ? "globe" : "square.grid.2x2")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(palette.accent)
+                    Text(pageTitle.isEmpty ? "菜单" : pageTitle)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.primaryText)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(palette.controlFill.opacity(0.65), in: Capsule())
+                .overlay {
+                    Capsule()
+                        .strokeBorder(palette.cardStroke, lineWidth: BrowserControlSize.hairline)
+                        .allowsHitTesting(false)
+                }
+                .transition(.opacity)
             }
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 4)
 
             Button {
                 withAnimation(BrowserMotion.sheet(reduceMotion)) { isEditing = true }
@@ -318,6 +338,8 @@ struct MenuPanelView: View {
             .hoverEffect(.highlight)
             .accessibilityLabel("设置")
         }
+        .frame(maxWidth: 420)
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, BrowserSpacing.regular)
     }
 

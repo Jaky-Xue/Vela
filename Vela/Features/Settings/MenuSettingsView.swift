@@ -125,6 +125,7 @@ struct MenuSettingsView: View {
                 }
             }
             .environment(env)
+            .presentationSizing(.page)
         }
     }
 
@@ -257,6 +258,7 @@ struct MenuShortcutEditorView: View {
             .navigationTitle("新建快捷方式")
             .navigationBarTitleDisplayMode(.inline)
             .settingsList()
+            .browserKeyboardDismissToolbar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") {

@@ -11,11 +11,14 @@ import UIKit
 
 // MARK: - About
 
+extension Notification.Name {
+    static let velaDismissSettingsSheet = Notification.Name("org.vela.browser.dismiss-settings-sheet")
+}
+
 struct AboutView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.openURL) private var openURL
 
     @State private var updater = AppUpdateService()
     @State private var showsWelcome = false
@@ -328,7 +331,8 @@ struct AboutView: View {
     }
 
     private func openURLInBrowser(_ url: URL) {
-        openURL(url)
+        env.tabManager.openTab(url: url, openSource: .user, activate: true)
+        NotificationCenter.default.post(name: .velaDismissSettingsSheet, object: nil)
     }
 }
 

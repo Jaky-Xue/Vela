@@ -10,10 +10,11 @@
 //  The screen says so rather than calling it the response.
 //
 
+import CryptoKit
+import Security
 import SwiftUI
 import UIKit
 import WebKit
-import Security
 
 // MARK: - Source
 
@@ -151,7 +152,10 @@ struct PageSecurityView: View {
     let pageURL: URL?
 
     @Environment(\.browserPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
     @State private var certificates: [String] = []
+    @State private var leafFingerprint: String = ""
+    @State private var didCopyFingerprint = false
 
     private var url: URL? { webView.url ?? pageURL }
     private var isEncrypted: Bool { url?.scheme?.lowercased() == "https" }
@@ -159,15 +163,26 @@ struct PageSecurityView: View {
     var body: some View {
         List {
             Section {
-                HStack(spacing: 12) {
-                    Image(systemName: statusSymbol)
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(statusColor)
-                        .frame(width: 34)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(statusTitle)
-                            .font(.headline)
-                            .foregroundStyle(palette.primaryText)
+                HStack(spacing: 14) {
+                    ZStack {
+                        Circle()
+                            .fill(statusColor.opacity(colorScheme == .dark ? 0.22 : 0.12))
+                        Image(systemName: statusSymbol)
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(statusColor)
+                    }
+                    .frame(width: 44, height: 44)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(statusTitle)
+                                .font(.headline)
+                                .foregroundStyle(palette.primaryText)
+                            SettingsStatusCapsule(
+                                text: isEncrypted ? "TLS" : "明文",
+                                color: statusColor
+                            )
+                        }
                         Text(statusDetail)
                             .font(.caption)
                             .foregroundStyle(palette.secondaryText)
@@ -196,6 +211,33 @@ struct PageSecurityView: View {
                         if certificates.count > 2, let root = certificates.last {
                             LabeledContent("根证书", value: root)
                         }
+                        if !leafFingerprint.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text("SHA-256 指纹")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(palette.secondaryText)
+                                    Spacer()
+                                    Button {
+                                        UIPasteboard.general.string = leafFingerprint
+                                        didCopyFingerprint = true
+                                        Task { @MainActor in
+                                            try? await Task.sleep(nanoseconds: 1_500_000_000)
+                                            didCopyFingerprint = false
+                                        }
+                                    } label: {
+                                        Label(didCopyFingerprint ? "已复制" : "复制", systemImage: didCopyFingerprint ? "checkmark" : "doc.on.doc")
+                                            .font(.caption2.weight(.semibold))
+                                    }
+                                    .buttonStyle(.borderless)
+                                }
+                                Text(leafFingerprint)
+                                    .font(.system(.caption2, design: .monospaced))
+                                    .foregroundStyle(palette.primaryText)
+                                    .textSelection(.enabled)
+                            }
+                            .padding(.vertical, 2)
+                        }
                     }
                 } header: {
                     Text("证书")
@@ -213,6 +255,11 @@ struct PageSecurityView: View {
                                     .frame(width: 18)
                                 Text(name)
                                     .foregroundStyle(palette.primaryText)
+                                Spacer(minLength: 6)
+                                SettingsStatusCapsule(
+                                    text: index == 0 ? "站点证书" : (index == certificates.count - 1 ? "根证书" : "中间证书"),
+                                    color: index == 0 ? palette.accent : Color(uiColor: .secondaryLabel)
+                                )
                             }
                         }
                     }
@@ -265,10 +312,19 @@ struct PageSecurityView: View {
         guard let trust = webView.serverTrust,
               let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate] else {
             certificates = []
+            leafFingerprint = ""
             return
         }
         certificates = chain.map { certificate in
             (SecCertificateCopySubjectSummary(certificate) as String?) ?? "未知"
+        }
+        if let leaf = chain.first {
+            let der = SecCertificateCopyData(leaf) as Data
+            leafFingerprint = SHA256.hash(data: der)
+                .map { String(format: "%02X", $0) }
+                .joined(separator: ":")
+        } else {
+            leafFingerprint = ""
         }
     }
 }

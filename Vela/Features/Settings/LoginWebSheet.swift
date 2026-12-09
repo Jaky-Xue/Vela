@@ -67,7 +67,7 @@ struct LoginWebSheet: View {
                             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                             .shadow(color: .black.opacity(0.4), radius: 34, y: 16)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .offset(y: -lift / 2)
+                            .padding(.bottom, lift)
                             .animation(BrowserMotion.hint(reduceMotion), value: lift)
                     }
                 }
@@ -81,6 +81,9 @@ struct LoginWebSheet: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             keyboardHeight = dockedKeyboardHeight(from: note)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardHeight = 0
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
             keyboardVisible = true
@@ -112,11 +115,11 @@ struct LoginWebSheet: View {
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }
         guard let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first else { return 0 }
-        let frame = value.cgRectValue
-        let bounds = window.frame
-        guard frame.maxY >= bounds.maxY - 1,
-              frame.width >= bounds.width * 0.5 else { return 0 }
-        return max(0, bounds.maxY - frame.minY)
+        let windowOnScreen = window.convert(window.bounds, to: window.screen.coordinateSpace)
+        return KeyboardGeometry.dockedOcclusion(
+            keyboardFrameOnScreen: value.cgRectValue,
+            in: windowOnScreen
+        )
     }
 
     private var signInPage: some View {
@@ -277,7 +280,9 @@ private struct LoginWebView: UIViewRepresentable {
 
 private final class LoginWebContainer: UIView {
     let webView: WKWebView
-    private var keyboardObserver: NSObjectProtocol?
+    private nonisolated(unsafe) var keyboardObserver: NSObjectProtocol?
+    private nonisolated(unsafe) var keyboardHideObserver: NSObjectProtocol?
+    private var lastKeyboardFrameOnScreen: CGRect?
 
     init(webView: WKWebView) {
         self.webView = webView
@@ -305,7 +310,21 @@ private final class LoginWebContainer: UIView {
             object: nil,
             queue: .main
         ) { [weak self] notification in
-            self?.applyKeyboardFrame(from: notification)
+            MainActor.assumeIsolated {
+                let value = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue
+                self?.lastKeyboardFrameOnScreen = value?.cgRectValue
+                self?.applyKeyboardBottomInset()
+            }
+        }
+        keyboardHideObserver = NotificationCenter.default.addObserver(
+            forName: UIResponder.keyboardWillHideNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.lastKeyboardFrameOnScreen = nil
+                self?.applyKeyboardBottomInset()
+            }
         }
     }
 
@@ -317,6 +336,14 @@ private final class LoginWebContainer: UIView {
         if let keyboardObserver {
             NotificationCenter.default.removeObserver(keyboardObserver)
         }
+        if let keyboardHideObserver {
+            NotificationCenter.default.removeObserver(keyboardHideObserver)
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        applyKeyboardBottomInset()
     }
 
     /// Makes room for the keyboard without resizing the web view.
@@ -329,33 +356,25 @@ private final class LoginWebContainer: UIView {
     /// adjustment already accounts for the bottom safe area, which a docked
     /// keyboard covers too, so that part is subtracted rather than counted
     /// twice.
-    private func applyKeyboardFrame(from notification: Notification) {
-        guard let value = notification
-            .userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue else { return }
-        let keyboardOnScreen = value.cgRectValue
+    private func applyKeyboardBottomInset() {
         let inset: CGFloat
         if let window,
-           isDocked(keyboardOnScreen, in: window) {
-            let keyboard = convert(keyboardOnScreen, from: window.screen.coordinateSpace)
-            let overlap = max(0, bounds.maxY - keyboard.minY)
-            inset = max(0, overlap - safeAreaInsets.bottom)
+           let keyboardOnScreen = lastKeyboardFrameOnScreen {
+            let windowOnScreen = window.convert(window.bounds, to: window.screen.coordinateSpace)
+            let viewOnScreen = convert(bounds, to: window.screen.coordinateSpace)
+            inset = KeyboardGeometry.scrollBottomInset(
+                keyboardFrameOnScreen: keyboardOnScreen,
+                windowFrameOnScreen: windowOnScreen,
+                viewFrameOnScreen: viewOnScreen,
+                viewSafeAreaBottom: safeAreaInsets.bottom
+            )
         } else {
             inset = 0
         }
         let scrollView = webView.scrollView
-        guard abs(scrollView.contentInset.bottom - inset) > 0.5 else { return }
+        guard abs(scrollView.contentInset.bottom - inset) > 0.5
+                || abs(scrollView.verticalScrollIndicatorInsets.bottom - inset) > 0.5 else { return }
         scrollView.contentInset.bottom = inset
         scrollView.verticalScrollIndicatorInsets.bottom = inset
-    }
-
-    /// Whether the keyboard is attached to the bottom of the window and covers
-    /// it horizontally. The same test the shell's observers apply, so the two
-    /// surfaces agree about what "the keyboard is up" means.
-    private func isDocked(_ keyboardOnScreen: CGRect, in window: UIWindow) -> Bool {
-        let windowOnScreen = window.convert(window.bounds, to: window.screen.coordinateSpace)
-        let intersection = windowOnScreen.intersection(keyboardOnScreen)
-        guard !intersection.isNull else { return false }
-        return intersection.maxY >= windowOnScreen.maxY - 1
-            && intersection.width >= windowOnScreen.width * 0.5
     }
 }

@@ -75,6 +75,8 @@ public final class AppEnvironment {
             downloads: services.downloads,
             userScripts: services.userScriptRepository,
             permissionAudit: services.permissionAudit,
+            systemPermissions: services.systemPermissions,
+            externalNavigationAudit: services.externalNavigationAudit,
             navigationLog: navigationLog
         )
         self.webCoordinator = coordinator
@@ -120,6 +122,8 @@ public final class AppEnvironment {
     public var history: HistoryService { services.history }
     public var downloads: DownloadService { services.downloads }
     public var permissionAudit: PermissionAuditService { services.permissionAudit }
+    public var systemPermissions: SystemPermissionService { services.systemPermissions }
+    public var externalNavigationAudit: ExternalNavigationAuditService { services.externalNavigationAudit }
     public var searchHistory: SearchHistoryRepository { services.searchHistory }
     public var userScripts: UserScriptService { services.userScripts }
     public var tabSessions: TabSessionRepository { services.tabSessions }
