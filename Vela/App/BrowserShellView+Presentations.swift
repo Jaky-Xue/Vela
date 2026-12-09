@@ -12,7 +12,19 @@ import WebKit
 
 extension BrowserShellView {
     func presentations() -> some View {
-        pageToolsPresentation(bookmarksPresentations())
+        webOverlayPresentations(
+            dialogPresentations(
+                secondarySheetPresentations(
+                    primarySheetPresentations(
+                        pageToolsPresentation(bookmarksPresentations())
+                    )
+                )
+            )
+        )
+    }
+
+    private func primarySheetPresentations<Content: View>(_ content: Content) -> some View {
+        content
         .sheet(isPresented: shell.binding(forKind: .siteCapabilities)) {
             if let tab = activeTab {
                 NavigationStack { SiteCapabilitiesView(tab: tab) }
@@ -57,6 +69,10 @@ extension BrowserShellView {
             .browserAmbientSheet()
             .presentationSizing(.page)
         }
+    }
+
+    private func secondarySheetPresentations<Content: View>(_ content: Content) -> some View {
+        content
         .sheet(isPresented: shell.binding(forKind: .bookshelf)) {
             if let context = shell.bookshelfContext {
                 NovelBookshelfView(library: context.library) { book in
@@ -131,27 +147,10 @@ extension BrowserShellView {
             .browserAmbientSheet()
             .presentationSizing(.form)
         }
-        .sheet(item: Binding(
-            get: { env.overlays.elementPick },
-            set: { value in
-                if value == nil {
-                    env.webCoordinator.disarmElementPicker(in: activeWebView)
-                    env.overlays.elementPick = nil
-                }
-            }
-        )) { pick in
-            ElementHideConfirmSheet(
-                pick: pick,
-                onHide: { applyElementHide(pick) },
-                onCancel: {
-                    env.webCoordinator.disarmElementPicker(in: activeWebView)
-                    env.overlays.elementPick = nil
-                }
-            )
-            .environment(env)
-            .browserAmbientSheet()
-            .presentationSizing(.form)
-        }
+    }
+
+    private func dialogPresentations<Content: View>(_ content: Content) -> some View {
+        content
         .alert(
             "离线页面",
             isPresented: Binding(
@@ -180,31 +179,6 @@ extension BrowserShellView {
             Button("好", role: .cancel) { addressNotice = nil }
         } message: { notice in
             Text(notice)
-        }
-        .sheet(item: Binding(
-            get: { env.overlays.pendingUserScriptInstall },
-            set: { value in
-                if value == nil {
-                    env.overlays.pendingUserScriptInstall = nil
-                }
-            }
-        )) { request in
-            UserScriptInstallPromptView(request: request) {
-                env.overlays.pendingUserScriptInstall = nil
-            }
-            .environment(env)
-            .browserAmbientSheet()
-            .presentationSizing(.form)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .velaDismissSettingsSheet)) { _ in
-            shell.dismiss(kind: .settings)
-        }
-        .onChange(of: env.overlays.javascriptDialog?.id) { _, _ in
-            if let dialog = env.overlays.javascriptDialog, dialog.kind == .prompt {
-                shell.javascriptPromptText = dialog.defaultText
-            } else {
-                shell.javascriptPromptText = ""
-            }
         }
         .alert(
             env.overlays.javascriptDialog?.message ?? "",
@@ -247,7 +221,7 @@ extension BrowserShellView {
                 set: { if !$0 { env.webCoordinator.dismissExternalNavigation() } }
             ),
             presenting: env.overlays.externalNavigation
-        ) { request in
+        ) { _ in
             Button("打开应用") { env.webCoordinator.confirmExternalNavigation(allow: true, remember: false) }
             Button("留在浏览器") { env.webCoordinator.confirmExternalNavigation(allow: false, remember: false) }
             Button("总是允许此网站") {
@@ -272,6 +246,56 @@ extension BrowserShellView {
             Button("好", role: .cancel) { env.overlays.externalNavigationNotice = nil }
         } message: { message in
             Text(message)
+        }
+    }
+
+    private func webOverlayPresentations<Content: View>(_ content: Content) -> some View {
+        content
+        .sheet(item: Binding(
+            get: { env.overlays.elementPick },
+            set: { value in
+                if value == nil {
+                    env.webCoordinator.disarmElementPicker(in: activeWebView)
+                    env.overlays.elementPick = nil
+                }
+            }
+        )) { pick in
+            ElementHideConfirmSheet(
+                pick: pick,
+                onHide: { applyElementHide(pick) },
+                onCancel: {
+                    env.webCoordinator.disarmElementPicker(in: activeWebView)
+                    env.overlays.elementPick = nil
+                }
+            )
+            .environment(env)
+            .browserAmbientSheet()
+            .presentationSizing(.form)
+        }
+        .sheet(item: Binding(
+            get: { env.overlays.pendingUserScriptInstall },
+            set: { value in
+                if value == nil {
+                    env.overlays.pendingUserScriptInstall = nil
+                }
+            }
+        )) { request in
+            UserScriptInstallPromptView(request: request) {
+                env.overlays.pendingUserScriptInstall = nil
+            }
+            .environment(env)
+            .browserAmbientSheet()
+            .presentationSizing(.form)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .velaDismissSettingsSheet)) { _ in
+            shell.dismiss(kind: .settings)
+        }
+        .onChange(of: env.overlays.javascriptDialog?.id) { _, _ in
+            if let dialog = env.overlays.javascriptDialog, dialog.kind == .prompt {
+                shell.javascriptPromptText = dialog.defaultText
+            } else {
+                shell.javascriptPromptText = ""
+            }
         }
         .sheet(
             isPresented: Binding(
