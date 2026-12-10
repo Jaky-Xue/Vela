@@ -140,7 +140,7 @@ struct SettingsView: View {
         if !savedAccounts.isEmpty {
             return "\(savedAccounts.count) 个本机账号"
         }
-        return "登录 Google、Apple 账号，管理本机账号"
+        return "Google · Apple"
     }
 
     private func maskedAddress(_ email: String) -> String {

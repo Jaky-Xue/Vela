@@ -48,18 +48,12 @@ struct SecureDnsSettingsView: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             } header: {
-                Text("加密解析模式")
+                Text("模式")
             } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(runtimeStatusText, systemImage: runtimeStatusSymbol)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(runtimeStatusColor)
-
-                    Text(settings.mode.detail)
-                        .font(.footnote)
-                        .foregroundStyle(Color(uiColor: .secondaryLabel))
-                }
-                .padding(.top, 2)
+                Label(runtimeStatusText, systemImage: runtimeStatusSymbol)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(runtimeStatusColor)
+                    .padding(.top, 2)
             }
 
             // MARK: 实时解析统计
@@ -157,7 +151,7 @@ struct SecureDnsSettingsView: View {
                 }
 
                 SettingsSolidButton(
-                    title: "添加自定义 DoH 服务器",
+                    title: "添加自定义服务器",
                     symbol: "plus",
                     tone: .tinted,
                     compact: true
@@ -172,7 +166,7 @@ struct SecureDnsSettingsView: View {
             // MARK: 连通性诊断与缓存
             Section {
                 SettingsSolidButton(
-                    title: isTesting ? "正在执行 RFC 8484 解析测试…" : "测试当前 DoH 服务器",
+                    title: isTesting ? "正在测试…" : "测试连接",
                     symbol: "bolt.horizontal.circle",
                     tone: .accent,
                     isLoading: isTesting,
@@ -212,19 +206,7 @@ struct SecureDnsSettingsView: View {
                     }
                 }
             } header: {
-                Text("连通性诊断与缓存")
-            }
-
-            // MARK: 工作原理
-            Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Vela 在应用内运行本地环回加密解析代理，通过 RFC 8484 HTTPS 协议向所选 DoH 服务器查询 A / AAAA 记录，并直接与解析出的 IP 建立连接。")
-                    Text("全程无需 VPN 描述文件或系统权限，保留端到端 TLS 证书校验；若同时开启「应用内代理」，命中代理规则的域名将优先交由上游代理处理。")
-                }
-                .font(.footnote)
-                .foregroundStyle(Color(uiColor: .secondaryLabel))
-            } header: {
-                Text("工作原理")
+                Text("诊断与缓存")
             }
         }
         .navigationTitle("安全 DNS")
@@ -339,9 +321,7 @@ private struct CustomDoHServerEditorSheet: View {
                     .autocorrectionDisabled()
                     .font(.system(.subheadline, design: .monospaced))
             } header: {
-                Text("DoH 服务器信息")
-            } footer: {
-                Text("需支持 RFC 8484 标准（application/dns-message），例如 https://dns.adguard-dns.com/dns-query。")
+                Text("服务器")
             }
 
             Section {

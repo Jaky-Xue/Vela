@@ -108,6 +108,17 @@ public enum AppProxyBuilder {
         return digits
     }
 
+    /// Identifies well-known tunnel/VPN URI schemes that require a standalone
+    /// client rather than an HTTP/HTTPS/SOCKS5 endpoint.
+    public static func unsupportedProxyScheme(in raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let unsupported = ["ss://", "ssr://", "vmess://", "vless://", "trojan://", "hysteria://", "hysteria2://", "hy2://", "tuic://", "wg://", "wireguard://"]
+        for prefix in unsupported where trimmed.hasPrefix(prefix) {
+            return String(prefix.dropLast(3)).uppercased()
+        }
+        return nil
+    }
+
     public static func parseProxyURI(_ raw: String) -> (profile: ProxyProfile, password: String)? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
@@ -211,8 +222,15 @@ public enum AppProxyBuilder {
 
         if !forProbe {
             let rules = routingRules(for: profile)
-            if !rules.excludedDomains.isEmpty {
-                configuration.excludedDomains = rules.excludedDomains
+            var excluded = rules.excludedDomains
+            if profile.routingMode == .global {
+                let proxyHost = profile.cleanedHost.lowercased()
+                if !proxyHost.isEmpty && !excluded.contains(proxyHost) {
+                    excluded.append(proxyHost)
+                }
+            }
+            if !excluded.isEmpty {
+                configuration.excludedDomains = excluded
             }
             if !rules.matchDomains.isEmpty {
                 configuration.matchDomains = rules.matchDomains

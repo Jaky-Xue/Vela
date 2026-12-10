@@ -79,13 +79,13 @@ struct SettingsSolidButton: View {
             }
             .foregroundStyle(foregroundColor)
             .frame(maxWidth: .infinity)
-            .frame(minHeight: compact ? 44 : 50)
+            .frame(minHeight: compact ? 42 : 48)
             .padding(.horizontal, 14)
             .background(
                 backgroundColor,
-                in: RoundedRectangle(cornerRadius: compact ? 14 : 16, style: .continuous)
+                in: RoundedRectangle(cornerRadius: compact ? 12 : 14, style: .continuous)
             )
-            .contentShape(RoundedRectangle(cornerRadius: compact ? 14 : 16, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: compact ? 12 : 14, style: .continuous))
         }
         .buttonStyle(SettingsPressButtonStyle())
         .disabled(isLoading)
@@ -111,13 +111,13 @@ struct SettingsSolidButton: View {
         case .accent:
             return palette.accent
         case .tinted:
-            return palette.accent.opacity(colorScheme == .dark ? 0.22 : 0.12)
+            return palette.accent.opacity(colorScheme == .dark ? 0.18 : 0.10)
         case let .solid(_, bottomHex):
             return Color(velaHex: bottomHex)
         case .destructive:
             return Color(uiColor: .systemRed)
         case .destructiveTinted:
-            return Color(uiColor: .systemRed).opacity(colorScheme == .dark ? 0.22 : 0.12)
+            return Color(uiColor: .systemRed).opacity(colorScheme == .dark ? 0.18 : 0.10)
         case .success:
             return Color(uiColor: .systemGreen)
         case .secondary:
@@ -301,12 +301,12 @@ struct SettingsToggleRow: View {
                 if let symbol {
                     ZStack {
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(iconTint.opacity(colorScheme == .dark ? 0.22 : 0.12))
+                            .fill(iconTint.opacity(colorScheme == .dark ? 0.18 : 0.10))
                         Image(systemName: symbol)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(iconTint)
                     }
-                    .frame(width: 30, height: 30)
+                    .frame(width: 28, height: 28)
                     .accessibilityHidden(true)
                 }
 
@@ -678,12 +678,12 @@ struct SettingsPickerRow<SelectionValue: Hashable, Options: View>: View {
             HStack(spacing: 12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(iconTint.opacity(colorScheme == .dark ? 0.22 : 0.12))
+                        .fill(iconTint.opacity(colorScheme == .dark ? 0.18 : 0.10))
                     Image(systemName: symbol)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(iconTint)
                 }
-                .frame(width: 30, height: 30)
+                .frame(width: 28, height: 28)
                 .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -714,35 +714,37 @@ struct SettingsEmptyStateView: View {
 
     var symbol: String
     var title: String
-    var subtitle: String
+    var subtitle: String? = nil
     var tint: Color? = nil
 
     private var iconTint: Color { tint ?? palette.accent }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             ZStack {
                 Circle()
-                    .fill(iconTint.opacity(colorScheme == .dark ? 0.20 : 0.11))
+                    .fill(iconTint.opacity(colorScheme == .dark ? 0.16 : 0.09))
                 Image(systemName: symbol)
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(iconTint)
             }
-            .frame(width: 48, height: 48)
+            .frame(width: 44, height: 44)
             .accessibilityHidden(true)
 
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(palette.primaryText)
 
-            Text(subtitle)
-                .font(.footnote)
-                .foregroundStyle(Color(uiColor: .secondaryLabel))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.footnote)
+                    .foregroundStyle(Color(uiColor: .secondaryLabel))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 18)
+        .padding(.vertical, 16)
         .padding(.horizontal, 12)
     }
 }

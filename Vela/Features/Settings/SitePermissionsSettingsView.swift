@@ -157,9 +157,7 @@ struct SitePermissionsSettingsView: View {
             }
             .buttonStyle(.plain)
         } header: {
-            Text("iOS 系统权限")
-        } footer: {
-            Text("网页只有同时获得「iOS 系统授权」与「Vela 网站授权」才能使用对应硬件与系统能力。")
+            Text("系统权限")
         }
     }
 
@@ -207,9 +205,7 @@ struct SitePermissionsSettingsView: View {
             }
             .padding(.vertical, 6)
         } header: {
-            Text("权限使用计数柱状图")
-        } footer: {
-            Text("绿色代表允许调用，红色代表拦截或未获系统授权。")
+            Text("权限统计")
         }
     }
 
@@ -327,8 +323,7 @@ struct SitePermissionsSettingsView: View {
             if env.permissionAudit.records.isEmpty {
                 SettingsEmptyStateView(
                     symbol: "list.bullet.rectangle",
-                    title: "还没有权限使用记录",
-                    subtitle: "当网站请求或调用相机、麦克风、定位、剪贴板、通知或传感器时，这里会记录网站、页面位置与精确时间。"
+                    title: "暂无使用记录"
                 )
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -362,7 +357,7 @@ struct SitePermissionsSettingsView: View {
                 }
             }
         } header: {
-            Text("权限使用明细（何站 · 何时 · 何地 · 何权限）")
+            Text("使用明细")
         }
     }
 
@@ -438,7 +433,6 @@ struct SitePermissionsSettingsView: View {
             ForEach(SitePermissionKind.allCases) { kind in
                 SettingsPickerRow(
                     title: kind.displayName,
-                    subtitle: kind.requestSummary,
                     symbol: kind.symbolName,
                     tint: permissionTint(for: kind),
                     selection: Binding(
@@ -461,8 +455,7 @@ struct SitePermissionsSettingsView: View {
             if siteRules.isEmpty {
                 SettingsEmptyStateView(
                     symbol: "lock.shield",
-                    title: "还没有按网站保存的权限",
-                    subtitle: "在网页请求权限时选择「记住此网站的选择」，或从地址栏站点详情设置。"
+                    title: "暂无站点规则"
                 )
             } else {
                 ForEach(siteRules) { rule in

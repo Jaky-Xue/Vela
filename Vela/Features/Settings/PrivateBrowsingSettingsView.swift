@@ -55,8 +55,7 @@ struct PrivateBrowsingSettingsView: View {
             // MARK: Protection Toggles
             Section {
                 SettingsToggleRow(
-                    title: "验证身份锁定",
-                    subtitle: "进入无痕标签页时要求面容 ID、触控 ID 或密码",
+                    title: "面容或密码锁定",
                     symbol: "faceid",
                     tint: Color(uiColor: .systemIndigo),
                     isOn: Binding(
@@ -67,7 +66,6 @@ struct PrivateBrowsingSettingsView: View {
 
                 SettingsToggleRow(
                     title: "模糊标签预览",
-                    subtitle: "在标签概览和后台切换时遮蔽无痕页面画面",
                     symbol: "eye.slash.fill",
                     tint: Color(uiColor: .systemPurple),
                     isOn: Binding(

@@ -93,14 +93,11 @@ struct WebDAVBackupView: View {
                 }
             } header: {
                 Text("服务器")
-            } footer: {
-                Text("使用 HTTPS 地址。")
             }
 
             Section {
                 SettingsToggleRow(
                     title: "自动双向同步",
-                    subtitle: "按时间戳与墓碑自动合并多台设备的修改与删除",
                     symbol: "arrow.triangle.2.circlepath",
                     tint: Color(uiColor: .systemGreen),
                     isOn: Binding(
@@ -225,11 +222,9 @@ struct WebDAVBackupView: View {
                 Button(role: .destructive) {
                     forget()
                 } label: {
-                    SettingsActionLabel(title: "删除这台设备上的账号信息", systemImage: "trash", isDestructive: true)
+                    SettingsActionLabel(title: "清除本机账号信息", systemImage: "trash", isDestructive: true)
                 }
                 .disabled(serverURL.isEmpty && username.isEmpty && password.isEmpty)
-            } footer: {
-                Text("只删除保存在本机的地址、用户名和密码，不会删除服务器上的备份。")
             }
         }
         .navigationTitle("WebDAV 同步与备份")

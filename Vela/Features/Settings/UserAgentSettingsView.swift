@@ -117,8 +117,7 @@ struct UserAgentSettingsView: View {
 
             Section {
                 SettingsToggleRow(
-                    title: "桌面版按桌面宽度排版",
-                    subtitle: "桌面标识下将页面视口抬升至 1200px 宽度，避免窄屏触发布局降级",
+                    title: "桌面宽度排版",
                     symbol: "macwindow",
                     tint: Color(uiColor: .systemOrange),
                     isOn: Binding(

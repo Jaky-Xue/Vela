@@ -153,7 +153,6 @@ struct SearchEngineSettingsView: View {
                 let suggestions = env.settings.preferences.searchEngine.searchSuggestions
                 SettingsToggleRow(
                     title: "搜索建议",
-                    subtitle: "输入关键词时显示快捷补全建议",
                     symbol: "magnifyingglass",
                     isOn: Binding(
                         get: { suggestions.regularEnabled },
@@ -163,7 +162,6 @@ struct SearchEngineSettingsView: View {
 
                 SettingsToggleRow(
                     title: "历史与书签",
-                    subtitle: "优先匹配本地书签和浏览历史",
                     symbol: "bookmark.fill",
                     tint: Color(uiColor: .systemOrange),
                     isOn: Binding(
@@ -181,7 +179,6 @@ struct SearchEngineSettingsView: View {
 
                 SettingsToggleRow(
                     title: "已打开标签",
-                    subtitle: "直接定位并切换到已打开的标签页",
                     symbol: "square.on.square.fill",
                     tint: Color(uiColor: .systemIndigo),
                     isOn: Binding(
@@ -197,7 +194,6 @@ struct SearchEngineSettingsView: View {
 
                 SettingsToggleRow(
                     title: "联网推荐",
-                    subtitle: "从当前搜索引擎获取实时搜索词",
                     symbol: "globe",
                     tint: Color(uiColor: .systemGreen),
                     isOn: Binding(

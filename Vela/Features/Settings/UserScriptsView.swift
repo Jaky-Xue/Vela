@@ -77,7 +77,6 @@ struct UserScriptsView: View {
             Section {
                 SettingsToggleRow(
                     title: "启用用户脚本",
-                    subtitle: "按脚本匹配规则自动注入页面增强功能",
                     symbol: "curlybraces",
                     tint: Color(uiColor: .systemGreen),
                     isOn: Binding(
@@ -87,7 +86,6 @@ struct UserScriptsView: View {
                 )
                 SettingsToggleRow(
                     title: "自动检查更新",
-                    subtitle: "定期检查已安装脚本的远程版本更新",
                     symbol: "arrow.triangle.2.circlepath",
                     tint: Color(uiColor: .systemBlue),
                     isOn: Binding(

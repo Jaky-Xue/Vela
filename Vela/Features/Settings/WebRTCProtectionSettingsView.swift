@@ -25,7 +25,6 @@ struct WebRTCProtectionSettingsView: View {
             Section {
                 SettingsToggleRow(
                     title: "WebRTC 泄露防护",
-                    subtitle: "限制网页通过 WebRTC 探测本地或真实 IP",
                     symbol: "network.badge.shield.half.filled",
                     tint: Color(uiColor: .systemTeal),
                     isOn: Binding(
@@ -56,10 +55,6 @@ struct WebRTCProtectionSettingsView: View {
                 .listRowSeparator(.hidden)
             } header: {
                 Text("防护模式")
-            } footer: {
-                Text(isEnabled ? selection.summary : "WebRTC 防护已关闭，网页可使用默认的点对点连接与地址探测能力。")
-                    .font(.footnote)
-                    .foregroundStyle(Color(uiColor: .secondaryLabel))
             }
         }
         .navigationTitle("WebRTC 泄露防护")

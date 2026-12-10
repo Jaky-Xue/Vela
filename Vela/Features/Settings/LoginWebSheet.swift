@@ -2,15 +2,19 @@
 //  LoginWebSheet.swift
 //  Vela
 //
-//  A provider's own sign-in page, in a small window.
+//  Native UIKit sign-in browser sheet for Google and Apple accounts.
 //
-//  A sheet rather than a tab opened behind the settings: the user asked to
-//  sign in, and the page they asked for belongs in front of them, not behind
-//  the sheet they are reading. The web view shares the browser's cookie jar
-//  (`.default()`), so signing in here is signing in for the browser — the same
-//  cookies the tabs use, and the same state 「退出所有账号」 clears.
-//
-//  Sign-in pages have no userscript, message bridge or page script at all.
+//  Layout contract:
+//  - Presented as a native UIKit/SwiftUI sheet (`.page` sizing on iPad,
+//    large sheet on iPhone) rather than a stacked `.fullScreenCover` with a
+//    hand-lifted SwiftUI card.
+//  - The top bar is pinned strictly to `view.safeAreaLayoutGuide.topAnchor`
+//    so it never drifts under the status bar or top layer.
+//  - The `WKWebView` bottom is pinned to `view.keyboardLayoutGuide.topAnchor`
+//    with `followsUndockedKeyboard = false`, so docked keyboards never cover
+//    focused inputs or fixed-bottom buttons while floating iPad keyboards
+//    never disturb the viewport.
+//  - Shares `WKWebsiteDataStore.default()` and injects zero scripts.
 //
 
 import SwiftUI
@@ -18,171 +22,35 @@ import UIKit
 import WebKit
 
 struct LoginWebSheet: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppEnvironment.self) private var env
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.horizontalSizeClass) private var sizeClass
 
     let provider: WebAccountProvider
     var onFinish: () -> Void
 
-    @State private var isLoading = true
-    @State private var keyboardVisible = false
-    /// The docked keyboard's height in points, measured here rather than read
-    /// from the keyboard safe area: SwiftUI's avoidance shrinks the layout by
-    /// an amount that also covers the accessory bar, and shrinking the web
-    /// view is exactly what re-flows the page.
-    @State private var keyboardHeight: CGFloat = 0
-
-    /// The window's size on iPad, in points. A size, not a maximum: the card
-    /// keeps it while the keyboard is up so the page inside never re-flows.
-    private static let cardSize = CGSize(width: 640, height: 620)
-
-    /// A full-screen cover that *draws* the small window on iPad.
-    ///
-    /// It used to be a system sheet. UIKit moves a presented sheet up when a
-    /// docked keyboard would cover its first responder, and with a web page
-    /// inside that means the whole window jumps — the top slides under the
-    /// status bar and the bottom disappears behind the keyboard. Shrinking the
-    /// card instead, which an earlier build did, re-flows the page under the
-    /// user's finger. So the card keeps one size and *rises*: it is centred in
-    /// the part of the window the keyboard leaves free, and the web view's
-    /// viewport never changes. On a phone the page keeps its viewport and
-    /// scrolls under the keyboard, as Safari's does.
     var body: some View {
-        Group {
-            if sizeClass == .regular {
-                GeometryReader { proxy in
-                    let cardWidth = min(Self.cardSize.width, proxy.size.width - 88)
-                    let cardHeight = min(Self.cardSize.height, proxy.size.height - 88)
-                    // Centre the card in the space above the keyboard, but never
-                    // push it past the window's top edge; whatever is left
-                    // over is covered by the page's own scrolling.
-                    let lift = min(keyboardHeight, max(0, proxy.size.height - cardHeight - 24))
-                    ZStack {
-                        Color.black.opacity(0.4).ignoresSafeArea()
-                        signInPage
-                            .frame(width: cardWidth, height: cardHeight)
-                            .background(Color(uiColor: .systemBackground))
-                            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                            .shadow(color: .black.opacity(0.4), radius: 34, y: 16)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .padding(.bottom, lift)
-                            .animation(BrowserMotion.hint(reduceMotion), value: lift)
-                    }
-                }
-                .ignoresSafeArea(.keyboard, edges: .bottom)
-            } else {
-                signInPage
-                    // A phone's page scrolls under the keyboard, the way
-                    // Safari's does.
-                    .ignoresSafeArea(.keyboard, edges: .bottom)
+        LoginWebSheetRepresentable(
+            provider: provider,
+            style: colorScheme == .dark ? .dark : .light,
+            onCheckSignedIn: {
+                await env.services.webAccounts.refreshSessions()
+                return env.services.webAccounts.session(for: provider) == .signedIn
+            },
+            onDismiss: {
+                onFinish()
+                dismiss()
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
-            keyboardHeight = dockedKeyboardHeight(from: note)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            keyboardHeight = 0
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-            keyboardVisible = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
-            keyboardVisible = false
-        }
-        // The window is drawn over the screen it was opened from, as the
-        // system sheet did — a cover's own background would black it out.
-        .presentationBackground(.clear)
-    }
-
-    /// How much of the window a bottom-anchored keyboard covers.
-    ///
-    /// A floating keyboard is a panel the user can park anywhere; moving the
-    /// window for it would be moving it for a corner. It has to touch the
-    /// screen's bottom edge and span a good part of its width to count. iPadOS
-    /// draws its keyboard a little narrower than the screen, which is why the
-    /// width share here is a half rather than the near-everything the browser
-    /// shell asks for.
-    private func dockedKeyboardHeight(from notification: Notification) -> CGFloat {
-        guard sizeClass == .regular,
-              let value = notification
-                  .userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue else { return 0 }
-        // The window's frame, not the screen's: a window's frame is already in
-        // the keyboard's coordinate space in every orientation, while a
-        // screen's dimensions describe an iPad the window may not be using.
-        let windows = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap { $0.windows }
-        guard let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first else { return 0 }
-        let windowOnScreen = window.convert(window.bounds, to: window.screen.coordinateSpace)
-        return KeyboardGeometry.dockedOcclusion(
-            keyboardFrameOnScreen: value.cgRectValue,
-            in: windowOnScreen
         )
-    }
-
-    private var signInPage: some View {
-        NavigationStack {
-            Group {
-                if let url = provider.signInURL {
-                    ZStack {
-                        LoginWebView(
-                            url: url,
-                            style: colorScheme == .dark ? .dark : .light,
-                            isLoading: $isLoading
-                        )
-                        if isLoading {
-                            ProgressView()
-                                .padding(14)
-                                .background(
-                                    .regularMaterial,
-                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                )
-                        }
-                    }
-                } else {
-                    Text("无法打开 \(provider.displayName) 的登录页。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .navigationTitle(provider.displayName)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if keyboardVisible {
-                        Button("收起键盘", systemImage: "keyboard.chevron.compact.down") {
-                            UIApplication.shared.sendAction(
-                                #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
-                            )
-                        }
-                        .labelStyle(.iconOnly)
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") {
-                        onFinish()
-                        dismiss()
-                    }
-                }
-            }
-        }
+        .ignoresSafeArea()
     }
 }
 
 /// The configuration the sign-in page runs in.
 ///
-/// Deliberately bare, and the one place in the browser that must stay that
-/// way: the browser's own coordinator carries the content blocker, the GM
-/// bridge and every installed userscript, and none of them belongs on a
-/// password form. No script is injected here; the Safari tail is a header,
-/// not code.
-///
-/// It is a factory rather than a literal inside the view so a test can hold
-/// this line — "the sign-in page injects nothing" is a promise that only a
-/// test keeps true as the view grows.
+/// Deliberately bare: no content blocker, no message bridge, and no userscripts.
+/// Shares `WKWebsiteDataStore.default()` so signing in here signs in for the
+/// entire browser.
 enum LoginWebConfiguration {
     static func make() -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
@@ -192,140 +60,68 @@ enum LoginWebConfiguration {
     }
 }
 
-/// The sign-in page itself.
-///
-/// A bare `WKWebView` on purpose: the browser's coordinator carries the
-/// content blocker, page bridges and installed userscripts. It still reads
-/// and writes the browser's own
-/// cookie jar, which is the whole point.
-///
-/// It takes the system identity rather than the user's 网页标识 choice — a
-/// sign-in form has no business claiming to be Chrome — but the Safari tail is
-/// still appended. That tail is what makes the page see Safari rather than
-/// WebKit's bare string, and a form that answers 「浏览器版本过低」 is a
-/// sign-in the user cannot finish.
-private struct LoginWebView: UIViewRepresentable {
-    let url: URL
+private struct LoginWebSheetRepresentable: UIViewControllerRepresentable {
+    let provider: WebAccountProvider
     let style: UIUserInterfaceStyle
-    @Binding var isLoading: Bool
+    let onCheckSignedIn: () async -> Bool
+    let onDismiss: () -> Void
 
-    func makeUIView(context: Context) -> LoginWebContainer {
-        let configuration = LoginWebConfiguration.make()
-        let webView = WKWebView(frame: .zero, configuration: configuration)
-        webView.overrideUserInterfaceStyle = style
-        webView.backgroundColor = .systemBackground
-        webView.navigationDelegate = context.coordinator
-        webView.uiDelegate = context.coordinator
-        webView.allowsBackForwardNavigationGestures = true
-        webView.scrollView.keyboardDismissMode = .interactive
-        webView.load(URLRequest(url: url))
-        return LoginWebContainer(webView: webView)
+    func makeUIViewController(context: Context) -> LoginWebViewController {
+        let controller = LoginWebViewController(
+            provider: provider,
+            onCheckSignedIn: onCheckSignedIn,
+            onDismiss: onDismiss
+        )
+        controller.overrideUserInterfaceStyle = style
+        return controller
     }
 
-    func updateUIView(_ container: LoginWebContainer, context: Context) {
-        context.coordinator.parent = self
-        if container.webView.overrideUserInterfaceStyle != style {
-            container.webView.overrideUserInterfaceStyle = style
+    func updateUIViewController(_ controller: LoginWebViewController, context: Context) {
+        if controller.overrideUserInterfaceStyle != style {
+            controller.overrideUserInterfaceStyle = style
         }
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(parent: self)
-    }
-
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
-        var parent: LoginWebView
-
-        init(parent: LoginWebView) {
-            self.parent = parent
-        }
-
-        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-            parent.isLoading = true
-        }
-
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            parent.isLoading = false
-        }
-
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            parent.isLoading = false
-        }
-
-        func webView(
-            _ webView: WKWebView,
-            didFailProvisionalNavigation navigation: WKNavigation!,
-            withError error: Error
-        ) {
-            parent.isLoading = false
-        }
-
-        /// A link that asks for a new window — a help page, a recovery flow —
-        /// stays in this one. Sign-in flows that lose their landing page are
-        /// the usual cause of a window that never finishes.
-        func webView(
-            _ webView: WKWebView,
-            createWebViewWith configuration: WKWebViewConfiguration,
-            for navigationAction: WKNavigationAction,
-            windowFeatures: WKWindowFeatures
-        ) -> WKWebView? {
-            if navigationAction.request.url != nil {
-                webView.load(navigationAction.request)
-            }
-            return nil
-        }
+        controller.onCheckSignedIn = onCheckSignedIn
+        controller.onDismiss = onDismiss
     }
 }
 
+@MainActor
+final class LoginWebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+    let provider: WebAccountProvider
+    var onCheckSignedIn: () async -> Bool
+    var onDismiss: () -> Void
 
-private final class LoginWebContainer: UIView {
     let webView: WKWebView
-    private nonisolated(unsafe) var keyboardObserver: NSObjectProtocol?
-    private nonisolated(unsafe) var keyboardHideObserver: NSObjectProtocol?
-    private var lastKeyboardFrameOnScreen: CGRect?
 
-    init(webView: WKWebView) {
-        self.webView = webView
-        super.init(frame: .zero)
-        backgroundColor = .systemBackground
+    private let topBar = UIView()
+    private let separator = UIView()
+    private let progressView = UIProgressView(progressViewStyle: .bar)
+    private let backButton = UIButton(type: .system)
+    private let forwardButton = UIButton(type: .system)
+    private let reloadButton = UIButton(type: .system)
+    private let doneButton = UIButton(type: .system)
+    private let hostStack = UIStackView()
+    private let lockIcon = UIImageView()
+    private let hostLabel = UILabel()
+    private let signedInBadge = UILabel()
 
-        addSubview(webView)
-        webView.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: topAnchor),
-            webView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            webView.bottomAnchor.constraint(equalTo: bottomAnchor)
-        ])
+    private var progressObservation: NSKeyValueObservation?
+    private var backObservation: NSKeyValueObservation?
+    private var forwardObservation: NSKeyValueObservation?
+    private var urlObservation: NSKeyValueObservation?
+    private var loadingObservation: NSKeyValueObservation?
+    private var sessionCheckTask: Task<Void, Never>?
 
-        // The page keeps its viewport while the keyboard is up, and the
-        // keyboard becomes a scroll inset the way Safari treats it. Pinning
-        // the web view to `keyboardLayoutGuide.top` instead shrank the
-        // viewport: every keyboard change re-flowed the document under the
-        // finger, so Google's form jumped as soon as a field was focused and
-        // an undocked keyboard looked like it was eating more of the page the
-        // further it was dragged.
-        keyboardObserver = NotificationCenter.default.addObserver(
-            forName: UIResponder.keyboardWillChangeFrameNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            MainActor.assumeIsolated {
-                let value = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue
-                self?.lastKeyboardFrameOnScreen = value?.cgRectValue
-                self?.applyKeyboardBottomInset()
-            }
-        }
-        keyboardHideObserver = NotificationCenter.default.addObserver(
-            forName: UIResponder.keyboardWillHideNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.lastKeyboardFrameOnScreen = nil
-                self?.applyKeyboardBottomInset()
-            }
-        }
+    init(
+        provider: WebAccountProvider,
+        onCheckSignedIn: @escaping () async -> Bool = { false },
+        onDismiss: @escaping () -> Void = {}
+    ) {
+        self.provider = provider
+        self.onCheckSignedIn = onCheckSignedIn
+        self.onDismiss = onDismiss
+        self.webView = WKWebView(frame: .zero, configuration: LoginWebConfiguration.make())
+        super.init(nibName: nil, bundle: nil)
     }
 
     required init?(coder: NSCoder) {
@@ -333,48 +129,297 @@ private final class LoginWebContainer: UIView {
     }
 
     deinit {
-        if let keyboardObserver {
-            NotificationCenter.default.removeObserver(keyboardObserver)
-        }
-        if let keyboardHideObserver {
-            NotificationCenter.default.removeObserver(keyboardHideObserver)
-        }
+        sessionCheckTask?.cancel()
     }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        applyKeyboardBottomInset()
-    }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
 
-    /// Makes room for the keyboard without resizing the web view.
-    ///
-    /// Only a *docked* keyboard takes space: one that sits on the window's
-    /// bottom edge and spans it. A floating iPad keyboard is a panel the user
-    /// can put anywhere, and making the page give way to its top edge would
-    /// lift a whole screen of content for a keyboard covering a corner — the
-    /// same rule the browser's own shell applies. The scroll view's automatic
-    /// adjustment already accounts for the bottom safe area, which a docked
-    /// keyboard covers too, so that part is subtracted rather than counted
-    /// twice.
-    private func applyKeyboardBottomInset() {
-        let inset: CGFloat
-        if let window,
-           let keyboardOnScreen = lastKeyboardFrameOnScreen {
-            let windowOnScreen = window.convert(window.bounds, to: window.screen.coordinateSpace)
-            let viewOnScreen = convert(bounds, to: window.screen.coordinateSpace)
-            inset = KeyboardGeometry.scrollBottomInset(
-                keyboardFrameOnScreen: keyboardOnScreen,
-                windowFrameOnScreen: windowOnScreen,
-                viewFrameOnScreen: viewOnScreen,
-                viewSafeAreaBottom: safeAreaInsets.bottom
-            )
+        // Floating iPad keyboards must never shrink the viewport; docked
+        // keyboards smoothly raise the bottom edge so inputs stay visible.
+        view.keyboardLayoutGuide.followsUndockedKeyboard = false
+        view.keyboardLayoutGuide.usesBottomSafeArea = false
+
+        configureTopBar()
+        configureWebView()
+        observeWebView()
+
+        if let url = provider.signInURL {
+            updateHostDisplay(for: url)
+            webView.load(URLRequest(url: url))
         } else {
-            inset = 0
+            hostLabel.text = provider.displayName
         }
-        let scrollView = webView.scrollView
-        guard abs(scrollView.contentInset.bottom - inset) > 0.5
-                || abs(scrollView.verticalScrollIndicatorInsets.bottom - inset) > 0.5 else { return }
-        scrollView.contentInset.bottom = inset
-        scrollView.verticalScrollIndicatorInsets.bottom = inset
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        sessionCheckTask?.cancel()
+    }
+
+    private func configureTopBar() {
+        topBar.translatesAutoresizingMaskIntoConstraints = false
+        topBar.backgroundColor = .systemBackground
+        view.addSubview(topBar)
+
+        separator.translatesAutoresizingMaskIntoConstraints = false
+        separator.backgroundColor = .separator
+        topBar.addSubview(separator)
+
+        let symbolConfig = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+
+        backButton.setImage(UIImage(systemName: "chevron.left", withConfiguration: symbolConfig), for: .normal)
+        backButton.tintColor = .label
+        backButton.isEnabled = false
+        backButton.accessibilityLabel = "后退"
+        backButton.addTarget(self, action: #selector(goBack), for: .touchUpInside)
+
+        forwardButton.setImage(UIImage(systemName: "chevron.right", withConfiguration: symbolConfig), for: .normal)
+        forwardButton.tintColor = .label
+        forwardButton.isEnabled = false
+        forwardButton.accessibilityLabel = "前进"
+        forwardButton.addTarget(self, action: #selector(goForward), for: .touchUpInside)
+
+        reloadButton.setImage(UIImage(systemName: "arrow.clockwise", withConfiguration: symbolConfig), for: .normal)
+        reloadButton.tintColor = .secondaryLabel
+        reloadButton.accessibilityLabel = "刷新"
+        reloadButton.addTarget(self, action: #selector(reloadOrStop), for: .touchUpInside)
+
+        var doneConfig = UIButton.Configuration.plain()
+        doneConfig.title = "完成"
+        doneConfig.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 4)
+        doneConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var out = incoming
+            out.font = .systemFont(ofSize: 16, weight: .semibold)
+            return out
+        }
+        doneButton.configuration = doneConfig
+        doneButton.addTarget(self, action: #selector(finishSignIn), for: .touchUpInside)
+
+        let navButtons = UIStackView(arrangedSubviews: [backButton, forwardButton])
+        navButtons.axis = .horizontal
+        navButtons.spacing = 4
+        navButtons.alignment = .center
+        navButtons.translatesAutoresizingMaskIntoConstraints = false
+        topBar.addSubview(navButtons)
+
+        let trailingStack = UIStackView(arrangedSubviews: [reloadButton, doneButton])
+        trailingStack.axis = .horizontal
+        trailingStack.spacing = 4
+        trailingStack.alignment = .center
+        trailingStack.translatesAutoresizingMaskIntoConstraints = false
+        topBar.addSubview(trailingStack)
+
+        lockIcon.image = UIImage(
+            systemName: "lock.fill",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
+        )
+        lockIcon.tintColor = .secondaryLabel
+        lockIcon.setContentHuggingPriority(.required, for: .horizontal)
+        lockIcon.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        hostLabel.font = .systemFont(ofSize: 14, weight: .medium)
+        hostLabel.textColor = .label
+        hostLabel.lineBreakMode = .byTruncatingMiddle
+        hostLabel.textAlignment = .center
+
+        signedInBadge.text = "已登录"
+        signedInBadge.font = .systemFont(ofSize: 11, weight: .semibold)
+        signedInBadge.textColor = .systemGreen
+        signedInBadge.isHidden = true
+        signedInBadge.setContentHuggingPriority(.required, for: .horizontal)
+        signedInBadge.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        hostStack.axis = .horizontal
+        hostStack.spacing = 5
+        hostStack.alignment = .center
+        hostStack.translatesAutoresizingMaskIntoConstraints = false
+        hostStack.addArrangedSubview(lockIcon)
+        hostStack.addArrangedSubview(hostLabel)
+        hostStack.addArrangedSubview(signedInBadge)
+        topBar.addSubview(hostStack)
+
+        progressView.translatesAutoresizingMaskIntoConstraints = false
+        progressView.trackTintColor = .clear
+        progressView.progressTintColor = view.tintColor
+        progressView.isHidden = true
+        view.addSubview(progressView)
+
+        let centerConstraint = hostStack.centerXAnchor.constraint(equalTo: topBar.centerXAnchor)
+        centerConstraint.priority = .defaultHigh
+
+        NSLayoutConstraint.activate([
+            topBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            topBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            topBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            topBar.heightAnchor.constraint(equalToConstant: 52),
+
+            navButtons.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: 10),
+            navButtons.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            backButton.widthAnchor.constraint(equalToConstant: 34),
+            backButton.heightAnchor.constraint(equalToConstant: 36),
+            forwardButton.widthAnchor.constraint(equalToConstant: 34),
+            forwardButton.heightAnchor.constraint(equalToConstant: 36),
+
+            trailingStack.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -10),
+            trailingStack.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            reloadButton.widthAnchor.constraint(equalToConstant: 34),
+            reloadButton.heightAnchor.constraint(equalToConstant: 36),
+
+            centerConstraint,
+            hostStack.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            hostStack.leadingAnchor.constraint(greaterThanOrEqualTo: navButtons.trailingAnchor, constant: 8),
+            hostStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingStack.leadingAnchor, constant: -8),
+
+            separator.leadingAnchor.constraint(equalTo: topBar.leadingAnchor),
+            separator.trailingAnchor.constraint(equalTo: topBar.trailingAnchor),
+            separator.bottomAnchor.constraint(equalTo: topBar.bottomAnchor),
+            separator.heightAnchor.constraint(equalToConstant: 0.5),
+
+            progressView.topAnchor.constraint(equalTo: topBar.bottomAnchor),
+            progressView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            progressView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            progressView.heightAnchor.constraint(equalToConstant: 2)
+        ])
+    }
+
+    private func configureWebView() {
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        webView.backgroundColor = .systemBackground
+        webView.isOpaque = true
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.allowsBackForwardNavigationGestures = true
+        webView.scrollView.keyboardDismissMode = .interactive
+        webView.scrollView.contentInsetAdjustmentBehavior = .automatic
+
+        view.insertSubview(webView, belowSubview: progressView)
+
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: topBar.bottomAnchor),
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            webView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+        ])
+    }
+
+    private func observeWebView() {
+        progressObservation = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] webView, _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let progress = Float(webView.estimatedProgress)
+                self.progressView.setProgress(progress, animated: true)
+                self.progressView.isHidden = progress >= 1.0 || !webView.isLoading
+            }
+        }
+
+        loadingObservation = webView.observe(\.isLoading, options: [.new]) { [weak self] webView, _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let symbol = webView.isLoading ? "xmark" : "arrow.clockwise"
+                let config = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+                self.reloadButton.setImage(UIImage(systemName: symbol, withConfiguration: config), for: .normal)
+                self.progressView.isHidden = !webView.isLoading
+            }
+        }
+
+        backObservation = webView.observe(\.canGoBack, options: [.new]) { [weak self] webView, _ in
+            Task { @MainActor [weak self] in
+                self?.backButton.isEnabled = webView.canGoBack
+            }
+        }
+
+        forwardObservation = webView.observe(\.canGoForward, options: [.new]) { [weak self] webView, _ in
+            Task { @MainActor [weak self] in
+                self?.forwardButton.isEnabled = webView.canGoForward
+            }
+        }
+
+        urlObservation = webView.observe(\.url, options: [.new]) { [weak self] webView, _ in
+            Task { @MainActor [weak self] in
+                self?.updateHostDisplay(for: webView.url)
+            }
+        }
+    }
+
+    private func updateHostDisplay(for url: URL?) {
+        let host = url?.host ?? provider.displayName
+        hostLabel.text = host
+        lockIcon.isHidden = (url?.scheme?.lowercased() != "https")
+    }
+
+    private func scheduleSessionCheck() {
+        sessionCheckTask?.cancel()
+        sessionCheckTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let signedIn = await self.onCheckSignedIn()
+            guard !Task.isCancelled else { return }
+            if self.signedInBadge.isHidden == signedIn {
+                UIView.animate(withDuration: 0.2) {
+                    self.signedInBadge.isHidden = !signedIn
+                }
+            }
+        }
+    }
+
+    // MARK: - Actions
+
+    @objc private func goBack() {
+        if webView.canGoBack {
+            webView.goBack()
+        }
+    }
+
+    @objc private func goForward() {
+        if webView.canGoForward {
+            webView.goForward()
+        }
+    }
+
+    @objc private func reloadOrStop() {
+        if webView.isLoading {
+            webView.stopLoading()
+        } else {
+            webView.reload()
+        }
+    }
+
+    @objc private func finishSignIn() {
+        view.endEditing(true)
+        onDismiss()
+    }
+
+    // MARK: - WKNavigationDelegate
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        updateHostDisplay(for: webView.url)
+        scheduleSessionCheck()
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        progressView.isHidden = true
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        didFailProvisionalNavigation navigation: WKNavigation!,
+        withError error: Error
+    ) {
+        progressView.isHidden = true
+    }
+
+    // MARK: - WKUIDelegate
+
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if navigationAction.request.url != nil {
+            webView.load(navigationAction.request)
+        }
+        return nil
     }
 }

@@ -131,16 +131,13 @@ struct LoginSettingsView: View {
                 .browserAmbientSheet()
                 .presentationSizing(.page)
         }
-        // The sign-in page opens in front of the settings, in a small window,
-        // and shares the browser's cookie jar: what is signed in there is
-        // signed in for the browser.
-        // A full-screen cover rather than a sheet: the sign-in page draws its
-        // own window, because a system sheet is moved by UIKit when the
-        // keyboard comes up and the page inside jumps with it.
-        .fullScreenCover(item: $signInProvider) { provider in
+        .sheet(item: $signInProvider) { provider in
             LoginWebSheet(provider: provider) {
                 Task { await service.refreshSessions() }
             }
+            .environment(env)
+            .presentationSizing(.page)
+            .presentationDragIndicator(.hidden)
         }
         .alert("退出所有账号？", isPresented: $confirmingSignOut) {
             Button("取消", role: .cancel) {}
@@ -191,12 +188,12 @@ struct LoginSettingsView: View {
     private var heroSubtitle: String {
         let signed = signedInProviders.map(\.displayName)
         if signed.count == WebAccountProvider.allCases.count {
-            return "Google 与 Apple 均已登录"
+            return "Google · Apple 已登录"
         }
         if signed.count == 1 {
-            return "\(signed[0]) 已登录 · 另一个服务商未登录"
+            return "\(signed[0]) 已登录"
         }
-        return "尚未登录任何服务商"
+        return "未登录"
     }
 
     private var signedInGreen: Color {
@@ -265,7 +262,7 @@ struct LoginSettingsView: View {
 
     private func sessionLabel(_ session: WebAccountService.BrowserSession) -> String {
         switch session {
-        case .unknown: return "正在检查登录状态"
+        case .unknown: return "检查中"
         case .signedIn: return "已登录"
         case .signedOut: return "未登录"
         }

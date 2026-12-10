@@ -27,8 +27,7 @@ struct ElementHideSettingsView: View {
                 Section {
                     SettingsEmptyStateView(
                         symbol: "eye.slash",
-                        title: "还没有隐藏任何元素",
-                        subtitle: "浏览网页时在菜单中选择「隐藏元素」，点选不需要的横幅或模块即可自动记住并屏蔽。"
+                        title: "暂无隐藏规则"
                     )
                 }
             } else {
@@ -99,8 +98,6 @@ struct ExternalNavigationSettingsView: View {
                 .listRowSeparator(.hidden)
             } header: {
                 Text("默认策略")
-            } footer: {
-                Text(policyDescription(env.settings.preferences.externalNavigationDefault))
             }
 
             Section {
@@ -336,7 +333,6 @@ struct ClearDataView: View {
             Section {
                 clearOptionRow(
                     title: "历史与搜索记录",
-                    subtitle: "清除已访问页面与搜索历史",
                     countText: "\(env.history.entryCount) 条",
                     symbol: "clock.arrow.circlepath",
                     tint: palette.accent,
@@ -345,7 +341,6 @@ struct ClearDataView: View {
 
                 clearOptionRow(
                     title: "Cookie 与网站数据",
-                    subtitle: "清除登录状态与站点本地存储",
                     countText: nil,
                     symbol: "cylinder.split.1x2.fill",
                     tint: Color(uiColor: .systemOrange),
@@ -354,7 +349,6 @@ struct ClearDataView: View {
 
                 clearOptionRow(
                     title: "网页缓存",
-                    subtitle: "释放图片与静态资源缓存空间",
                     countText: nil,
                     symbol: "internaldrive.fill",
                     tint: Color(uiColor: .systemIndigo),
@@ -363,7 +357,6 @@ struct ClearDataView: View {
 
                 clearOptionRow(
                     title: "全部书签",
-                    subtitle: "移除本机所有收藏与书签文件夹",
                     countText: "\(env.bookmarks.allBookmarks.count) 项",
                     symbol: "bookmark.slash.fill",
                     tint: Color(uiColor: .systemRed),
@@ -415,7 +408,6 @@ struct ClearDataView: View {
 
     private func clearOptionRow(
         title: String,
-        subtitle: String,
         countText: String?,
         symbol: String,
         tint: Color,
@@ -430,22 +422,17 @@ struct ClearDataView: View {
             HStack(spacing: 12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(tint.opacity(colorScheme == .dark ? 0.22 : 0.12))
+                        .fill(tint.opacity(colorScheme == .dark ? 0.18 : 0.10))
                     Image(systemName: symbol)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(tint)
                 }
-                .frame(width: 30, height: 30)
+                .frame(width: 28, height: 28)
                 .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.body)
-                        .foregroundStyle(palette.primaryText)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(Color(uiColor: .secondaryLabel))
-                }
+                Text(title)
+                    .font(.body)
+                    .foregroundStyle(palette.primaryText)
 
                 Spacer(minLength: 8)
 
@@ -523,7 +510,6 @@ struct DownloadSettingsView: View {
             Section {
                 SettingsToggleRow(
                     title: "下载前询问",
-                    subtitle: "开始保存前先确认文件名与下载任务",
                     symbol: "questionmark.app.fill",
                     isOn: Binding(
                         get: { env.settings.downloadSettings.confirmBeforeDownload },
@@ -533,7 +519,6 @@ struct DownloadSettingsView: View {
 
                 SettingsToggleRow(
                     title: "完成后移除",
-                    subtitle: "下载成功后自动从任务列表清理记录",
                     symbol: "checkmark.circle.fill",
                     tint: Color(uiColor: .systemGreen),
                     isOn: Binding(
@@ -548,7 +533,6 @@ struct DownloadSettingsView: View {
             Section {
                 SettingsToggleRow(
                     title: "分片多连接下载",
-                    subtitle: "将大文件切分为多个并发连接以提升下载速度",
                     symbol: "bolt.horizontal.fill",
                     tint: Color(uiColor: .systemBlue),
                     isOn: Binding(
@@ -560,8 +544,7 @@ struct DownloadSettingsView: View {
                 )
 
                 SettingsPickerRow(
-                    title: "每个文件的分片数",
-                    subtitle: "服务器支持断点续传时使用的并发段数",
+                    title: "单文件分片数",
                     symbol: "square.split.2x2",
                     tint: Color(uiColor: .systemIndigo),
                     selection: Binding(
@@ -578,8 +561,7 @@ struct DownloadSettingsView: View {
                 }
 
                 SettingsPickerRow(
-                    title: "同时下载数量",
-                    subtitle: "队列中允许并行下载的最大任务数",
+                    title: "同时下载数",
                     symbol: "arrow.down.to.line.compact",
                     tint: Color(uiColor: .systemTeal),
                     selection: Binding(

@@ -33,4 +33,13 @@ final class LoginWebConfigurationTests: XCTestCase {
         XCTAssertEqual(configuration.applicationNameForUserAgent, BrowserUserAgent.safariTail)
         XCTAssertFalse(BrowserUserAgent.safariTail.isEmpty)
     }
+
+    func testLoginWebViewControllerUsesDockedKeyboardLayoutGuideWithoutScripts() {
+        let controller = LoginWebViewController(provider: .google)
+        controller.loadViewIfNeeded()
+
+        XCTAssertFalse(controller.view.keyboardLayoutGuide.followsUndockedKeyboard)
+        XCTAssertTrue(controller.webView.configuration.userContentController.userScripts.isEmpty)
+        XCTAssertTrue(controller.webView.configuration.websiteDataStore === WKWebsiteDataStore.default())
+    }
 }

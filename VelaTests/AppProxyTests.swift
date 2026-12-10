@@ -242,4 +242,101 @@ final class AppProxyTests: XCTestCase {
         runtime.update(webConfigurations: [], appServiceConfigurations: [], credential: nil)
         XCTAssertNil(runtime.activeCredential)
     }
+
+    func testUnsupportedProxySchemeDetectsTunnelProtocols() {
+        XCTAssertEqual(AppProxyBuilder.unsupportedProxyScheme(in: "ss://abc@1.2.3.4:8388"), "SS")
+        XCTAssertEqual(AppProxyBuilder.unsupportedProxyScheme(in: "vmess://eyJ2IjoiMiJ9"), "VMESS")
+        XCTAssertEqual(AppProxyBuilder.unsupportedProxyScheme(in: "vless://uuid@example.com:443"), "VLESS")
+        XCTAssertEqual(AppProxyBuilder.unsupportedProxyScheme(in: "trojan://pass@example.com:443"), "TROJAN")
+        XCTAssertNil(AppProxyBuilder.unsupportedProxyScheme(in: "socks5://127.0.0.1:1080"))
+        XCTAssertNil(AppProxyBuilder.unsupportedProxyScheme(in: "http://127.0.0.1:7890"))
+    }
+
+    func testParseHTTPStatusCodeParsesStandardConnectResponses() {
+        XCTAssertEqual(ProxyProbeEngine.parseHTTPStatusCode(from: "HTTP/1.1 200 Connection Established"), 200)
+        XCTAssertEqual(ProxyProbeEngine.parseHTTPStatusCode(from: "HTTP/1.0 407 Proxy Authentication Required"), 407)
+        XCTAssertNil(ProxyProbeEngine.parseHTTPStatusCode(from: "NOT-HTTP"))
+    }
+
+    func testGlobalProxyConfigurationExcludesOwnHostToPreventLoop() throws {
+        let profile = ProxyProfile(
+            protocolType: .socks5,
+            host: "proxy.example.com",
+            port: 1080,
+            routingMode: .global,
+            bypassDomains: ["localhost"]
+        )
+        let config = try AppProxyBuilder.makeConfiguration(for: profile, password: "", forProbe: false)
+        XCTAssertTrue(config.excludedDomains.contains("proxy.example.com"))
+        XCTAssertTrue(config.excludedDomains.contains("localhost"))
+    }
+
+    func testProbeHandshakeDetectsHTTPConnectSuccessAuthFailureAndProtocolMismatch() async throws {
+        let httpOkPort = try await startMockProxyListener(reply: Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
+        defer { httpOkPort.listener.cancel() }
+
+        let okProfile = ProxyProfile(protocolType: .http, host: "127.0.0.1", port: Int(httpOkPort.port))
+        let okOutcome = await ProxyProbeEngine.probeHandshake(profile: okProfile, password: "", timeoutSeconds: 4)
+        if case .established = okOutcome {
+            // Expected
+        } else {
+            XCTFail("Expected established handshake, got \(okOutcome)")
+        }
+
+        // Configuring SOCKS5 against the same HTTP responder should detect protocol mismatch.
+        let wrongProtoProfile = ProxyProfile(protocolType: .socks5, host: "127.0.0.1", port: Int(httpOkPort.port))
+        let mismatchOutcome = await ProxyProbeEngine.probeHandshake(profile: wrongProtoProfile, password: "", timeoutSeconds: 4)
+        if case let .protocolMismatch(suggested, _) = mismatchOutcome {
+            XCTAssertEqual(suggested, .http)
+        } else {
+            XCTFail("Expected protocolMismatch(.http), got \(mismatchOutcome)")
+        }
+
+        let http407Port = try await startMockProxyListener(reply: Data("HTTP/1.1 407 Proxy Authentication Required\r\n\r\n".utf8))
+        defer { http407Port.listener.cancel() }
+        let authFailProfile = ProxyProfile(protocolType: .http, host: "127.0.0.1", port: Int(http407Port.port))
+        let authOutcome = await ProxyProbeEngine.probeHandshake(profile: authFailProfile, password: "", timeoutSeconds: 4)
+        if case let .failure(stage, _) = authOutcome {
+            XCTAssertEqual(stage, .auth)
+        } else {
+            XCTFail("Expected auth failure, got \(authOutcome)")
+        }
+    }
+
+    private func startMockProxyListener(reply: Data) async throws -> (listener: NWListener, port: UInt16) {
+        let params = NWParameters.tcp
+        params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
+        let listener = try NWListener(using: params)
+        let queue = DispatchQueue(label: "org.vela.tests.mockproxy.\(UUID().uuidString)")
+
+        listener.newConnectionHandler = { conn in
+            conn.start(queue: queue)
+            conn.receive(minimumIncompleteLength: 1, maximumLength: 1024) { _, _, _, _ in
+                conn.send(content: reply, completion: .contentProcessed { _ in
+                    conn.cancel()
+                })
+            }
+        }
+
+        let boundPort: UInt16 = try await withCheckedThrowingContinuation { continuation in
+            var resumed = false
+            listener.stateUpdateHandler = { state in
+                guard !resumed else { return }
+                switch state {
+                case .ready:
+                    if let port = listener.port?.rawValue {
+                        resumed = true
+                        continuation.resume(returning: port)
+                    }
+                case let .failed(error):
+                    resumed = true
+                    continuation.resume(throwing: error)
+                default:
+                    break
+                }
+            }
+            listener.start(queue: queue)
+        }
+        return (listener, boundPort)
+    }
 }

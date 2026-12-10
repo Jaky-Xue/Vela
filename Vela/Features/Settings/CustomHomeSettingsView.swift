@@ -106,8 +106,6 @@ struct CustomHomeSettingsView: View {
                     }
                 } header: {
                     Text("自定义 HTML")
-                } footer: {
-                    Text("本地文件以独立沙盒协议 `vela-home://local/index.html` 加载，支持 localStorage 与自适应主题变量 `--vela-accent`、`--vela-fg`，并可通过 `window.velaHome.search(q)` 与 `window.velaHome.open(url, newTab)` 调用浏览器搜索与跳转。")
                 }
             }
 
@@ -130,8 +128,6 @@ struct CustomHomeSettingsView: View {
                     .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
                 } header: {
                     Text("自定义网址")
-                } footer: {
-                    Text("输入 `https://` 或 `http://` 网址。点击其他域名链接时会自动在当前标签打开。")
                 }
             }
 
@@ -139,7 +135,6 @@ struct CustomHomeSettingsView: View {
                 Section {
                     SettingsToggleRow(
                         title: "透明背景",
-                        subtitle: "透出 Vela 的全局光场或自定义壁纸",
                         symbol: "sparkles",
                         tint: Color(uiColor: .systemPurple),
                         isOn: Binding(
@@ -151,8 +146,7 @@ struct CustomHomeSettingsView: View {
                     )
 
                     SettingsToggleRow(
-                        title: "无痕标签页也使用",
-                        subtitle: "关闭时，无痕新标签页继续显示简洁原生无痕页",
+                        title: "应用于无痕页",
                         symbol: "eyeglasses",
                         tint: Color(uiColor: .systemIndigo),
                         isOn: Binding(

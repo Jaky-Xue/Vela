@@ -346,8 +346,6 @@ struct AppearanceSettingsView: View {
                 Text("主页与图标")
                     .font(.footnote.weight(.medium))
                     .textCase(nil)
-            } footer: {
-                Text("调整上方图标形状、大小与间距时，顶部浏览器预览会实时呈现最终视觉效果。")
             }
         }
         .navigationTitle("外观")

@@ -34,7 +34,6 @@ struct ContentBlockerSettingsView: View {
             Section {
                 SettingsToggleRow(
                     title: "广告与跟踪器拦截",
-                    subtitle: "自动拦截常见广告、弹窗与第三方追踪器",
                     symbol: "hand.raised.fill",
                     tint: Color(uiColor: .systemGreen),
                     isOn: Binding(

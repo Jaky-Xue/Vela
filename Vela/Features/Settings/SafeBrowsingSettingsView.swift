@@ -41,23 +41,16 @@ struct SafeBrowsingSettingsView: View {
             } header: {
                 Text("跟踪保护")
             } footer: {
-                VStack(alignment: .leading, spacing: 5) {
-                    Label(statusBadgeText, systemImage: level == .off ? "shield.slash" : "checkmark.shield.fill")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(statusBadgeColor)
-
-                    Text(level.detail)
-                        .font(.footnote)
-                        .foregroundStyle(Color(uiColor: .secondaryLabel))
-                }
-                .padding(.top, 2)
+                Label(statusBadgeText, systemImage: level == .off ? "shield.slash" : "checkmark.shield.fill")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(statusBadgeColor)
+                    .padding(.top, 2)
             }
 
             // MARK: 安全连接
             Section {
                 SettingsToggleRow(
                     title: "HTTPS 优先",
-                    subtitle: "优先尝试通过加密连接访问网页",
                     symbol: "lock.shield.fill",
                     tint: Color(uiColor: .systemGreen),
                     isOn: Binding(
@@ -67,8 +60,7 @@ struct SafeBrowsingSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: "发送「请勿跟踪」(DNT)",
-                    subtitle: "向网页声明 navigator.doNotTrack = 1，请求网站停止跨站追踪",
+                    title: "发送「请勿跟踪」",
                     symbol: "hand.raised.shield.fill",
                     tint: Color(uiColor: .systemIndigo),
                     isOn: Binding(
@@ -78,8 +70,7 @@ struct SafeBrowsingSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: "严格拒绝无效证书",
-                    subtitle: "TLS 证书链异常时直接拦截连接，防止降级或中间人劫持",
+                    title: "拒绝无效证书",
                     symbol: "checkmark.seal.fill",
                     tint: Color(uiColor: .systemOrange),
                     isOn: Binding(
@@ -93,14 +84,9 @@ struct SafeBrowsingSettingsView: View {
                 } label: {
                     HStack(spacing: 12) {
                         SettingsRowIcon(destination: .secureDns, filled: true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("安全 DNS (DoH)")
-                                .font(.body)
-                                .foregroundStyle(palette.primaryText)
-                            Text("应用级加密域名解析")
-                                .font(.caption)
-                                .foregroundStyle(Color(uiColor: .secondaryLabel))
-                        }
+                        Text("安全 DNS")
+                            .font(.body)
+                            .foregroundStyle(palette.primaryText)
                         Spacer(minLength: 8)
                         HStack(spacing: 6) {
                             if env.secureDns.isEnabled {

@@ -26,10 +26,10 @@ struct ProxySettingsView: View {
         List {
             Section {
                 SettingsToggleRow(
-                    title: "启用应用内代理",
+                    title: "应用内代理",
                     subtitle: proxySettings.isEffectivelyEnabled
-                        ? (proxySettings.activeProfile?.endpointSummary ?? "已开启")
-                        : "仅影响 Vela 内的网页与网络请求，不改动系统代理",
+                        ? proxySettings.activeProfile?.endpointSummary
+                        : nil,
                     symbol: "network",
                     tint: Color(uiColor: .systemIndigo),
                     isOn: Binding(
@@ -40,8 +40,7 @@ struct ProxySettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: "同时用于下载、订阅与同步",
-                    subtitle: "让分片下载、过滤规则订阅、WebDAV 和搜索建议也走代理",
+                    title: "同步应用于下载与订阅",
                     symbol: "arrow.triangle.2.circlepath",
                     tint: Color(uiColor: .systemBlue),
                     isOn: Binding(
@@ -50,23 +49,19 @@ struct ProxySettingsView: View {
                     ),
                     isDisabled: proxySettings.profiles.isEmpty
                 )
-            } header: {
-                Text("状态")
-            } footer: {
-                Text("基于系统原生代理能力，无需 VPN 描述文件或 NetworkExtension。切换配置后对新建立的连接立即生效，已打开的网页可刷新以切换线路。")
             }
 
             Section {
                 if proxySettings.profiles.isEmpty {
                     SettingsEmptyStateView(
                         symbol: "network",
-                        title: "还没有代理配置",
-                        subtitle: "支持连接到本机或局域网中的 HTTP、HTTPS、SOCKS5 代理端口。",
+                        title: "暂无代理配置",
                         tint: Color(uiColor: .systemIndigo)
                     )
                 } else {
                     ForEach(proxySettings.profiles) { profile in
                         let selected = proxySettings.activeProfile?.id == profile.id
+                        let latency = env.proxy.latency(forProfileId: profile.id)
                         HStack(spacing: 12) {
                             Button {
                                 BrowserHaptics.selection()
@@ -87,6 +82,12 @@ struct ProxySettingsView: View {
                                                 text: profile.protocolType.displayName,
                                                 color: selected ? palette.accent : Color(uiColor: .secondaryLabel)
                                             )
+                                            if let latency {
+                                                SettingsStatusCapsule(
+                                                    text: "\(latency) ms",
+                                                    color: latency < 300 ? Color(uiColor: .systemGreen) : Color(uiColor: .systemOrange)
+                                                )
+                                            }
                                         }
                                         Text("\(profile.cleanedHost):\(profile.port) · \(profile.routingMode.displayName)")
                                             .font(.caption)
@@ -124,7 +125,7 @@ struct ProxySettingsView: View {
                 Button {
                     showingNewProfile = true
                 } label: {
-                    Label("添加代理配置", systemImage: "plus.circle.fill")
+                    Label("添加配置", systemImage: "plus.circle.fill")
                         .font(.body.weight(.medium))
                         .foregroundStyle(palette.accent)
                 }
@@ -145,7 +146,7 @@ struct ProxySettingsView: View {
                                 Image(systemName: "bolt.horizontal.circle.fill")
                                     .foregroundStyle(palette.accent)
                             }
-                            Text(isTestingActive ? "正在测试连通性…" : "测试当前配置连通性")
+                            Text(isTestingActive ? "正在测试…" : "测试连接")
                                 .font(.body.weight(.medium))
                                 .foregroundStyle(isTestingActive ? palette.secondaryText : palette.accent)
                             Spacer()
@@ -154,30 +155,33 @@ struct ProxySettingsView: View {
                     .disabled(isTestingActive)
 
                     if let testFeedback {
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: testFeedback.isSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                                .foregroundStyle(testFeedback.isSuccess ? Color(uiColor: .systemGreen) : Color(uiColor: .systemRed))
-                                .padding(.top, 1)
-                            Text(testFeedback.summaryText)
-                                .font(.footnote)
-                                .foregroundStyle(testFeedback.isSuccess ? palette.primaryText : Color(uiColor: .systemRed))
-                                .fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: testFeedback.isSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                    .foregroundStyle(testFeedback.isSuccess ? Color(uiColor: .systemGreen) : Color(uiColor: .systemRed))
+                                    .padding(.top, 1)
+                                Text(testFeedback.summaryText)
+                                    .font(.footnote)
+                                    .foregroundStyle(testFeedback.isSuccess ? palette.primaryText : Color(uiColor: .systemRed))
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+
+                            if let suggested = testFeedback.suggestedProtocol {
+                                Button {
+                                    env.proxy.switchProtocol(forProfileId: active.id, to: suggested)
+                                    if let updated = env.proxy.activeProfile {
+                                        testActiveProfile(updated)
+                                    }
+                                } label: {
+                                    Text("切换为 \(suggested.displayName) 并重测")
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(palette.accent)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
-                } header: {
-                    Text("连通性诊断")
                 }
-            }
-
-            Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("支持 HTTP CONNECT、HTTPS 与 SOCKS5 代理，以及按域名绕过或仅代理指定域名。")
-                    Text("不内置 Shadowsocks / VMess / WireGuard 等协议客户端，也不执行自定义 PAC 脚本；如需使用这类协议，可指向本机或局域网客户端暴露的 HTTP / SOCKS5 端口。")
-                }
-                .font(.footnote)
-                .foregroundStyle(palette.secondaryText)
-            } header: {
-                Text("说明")
             }
         }
         .navigationTitle("应用内代理")
@@ -482,10 +486,7 @@ private struct ProxyProfileEditorView: View {
     }
 
     private var authSection: some View {
-        editorSection(
-            title: "身份认证",
-            footer: requiresAuth ? "密码仅加密保存在本机钥匙串中，不随配置同步。" : nil
-        ) {
+        editorSection(title: "身份认证") {
             VStack(spacing: 0) {
                 Toggle("需要身份认证", isOn: $requiresAuth)
                     .tint(palette.accent)
@@ -519,7 +520,7 @@ private struct ProxyProfileEditorView: View {
     }
 
     private var routingSection: some View {
-        editorSection(title: "域名分流", footer: routingMode.subtitle) {
+        editorSection(title: "域名分流") {
             VStack(alignment: .leading, spacing: 12) {
                 Picker("分流方式", selection: $routingMode) {
                     ForEach(ProxyRoutingMode.allCases) { mode in
@@ -530,7 +531,7 @@ private struct ProxyProfileEditorView: View {
 
                 if routingMode == .global {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("绕过域名（每行一个或逗号分隔）")
+                        Text("绕过域名")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(palette.secondaryText)
                         TextEditor(text: $bypassText)
@@ -545,7 +546,7 @@ private struct ProxyProfileEditorView: View {
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("仅以下域名走代理（每行一个，如 example.com、*.github.com）")
+                        Text("代理域名")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(palette.secondaryText)
                         TextEditor(text: $matchText)
@@ -579,12 +580,25 @@ private struct ProxyProfileEditorView: View {
             }
 
             if let testResult {
-                HStack(spacing: 8) {
-                    Image(systemName: testResult.isSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(testResult.isSuccess ? Color(uiColor: .systemGreen) : Color(uiColor: .systemRed))
-                    Text(testResult.summaryText)
-                        .font(.footnote)
-                        .foregroundStyle(testResult.isSuccess ? palette.primaryText : Color(uiColor: .systemRed))
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: testResult.isSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(testResult.isSuccess ? Color(uiColor: .systemGreen) : Color(uiColor: .systemRed))
+                        Text(testResult.summaryText)
+                            .font(.footnote)
+                            .foregroundStyle(testResult.isSuccess ? palette.primaryText : Color(uiColor: .systemRed))
+                    }
+                    if let suggested = testResult.suggestedProtocol {
+                        Button {
+                            protocolType = suggested
+                            runTest()
+                        } label: {
+                            Text("切换为 \(suggested.displayName) 并重测")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(palette.accent)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .padding(.horizontal, 4)
             }
@@ -659,8 +673,12 @@ private struct ProxyProfileEditorView: View {
         focusedField = nil
         errorMessage = nil
         let raw = UIPasteboard.general.string ?? ""
+        if let unsupported = AppProxyBuilder.unsupportedProxyScheme(in: raw) {
+            importNotice = "暂不支持 \(unsupported) 协议，请填写客户端暴露的 HTTP / SOCKS5 端口"
+            return
+        }
         guard let parsed = AppProxyBuilder.parseProxyURI(raw) else {
-            importNotice = "剪贴板中没有识别到有效的 http://、https:// 或 socks5:// 代理链接。"
+            importNotice = "未识别到 http://、https:// 或 socks5:// 链接"
             return
         }
         protocolType = parsed.profile.protocolType
