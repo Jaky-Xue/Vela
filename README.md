@@ -4,7 +4,7 @@
   <img src="docs/images/app-icon.png" width="128" alt="Vela 应用图标">
 </p>
 
-当前实现与支持范围见 [4.3 更新说明](RELEASE_4.3.113.md)。
+当前实现与支持范围见 [4.3 更新说明](RELEASE_4.3.114.md)。
 
 **一个 iOS 原生浏览器。** 标签页、广告过滤、用户脚本、小说模式与书架、密码与保险箱、无痕浏览都在，而且全都跑在这台设备上。
 
@@ -90,12 +90,12 @@ iOS 不允许安装没有签名的应用，所以 `.ipa` 需要用自己的 Appl
 - 无痕模式：独立的 `WKWebsiteDataStore`，退出即清空，可要求生物识别才能进入
 - 跟踪保护（设置 ▸ 安全浏览）：标准级拦截第三方的访问统计、会话录制、设备指纹与数据经纪服务；严格级再拦截社交像素、广告效果追踪和分享插件。只拦第三方加载，站点放行时一并放行；WebKit 自带的智能防跟踪始终有效
 - HTTPS 优先：公共网址的 `http://` 导航先试 `https://`，证书或连接失败时自动回到原地址，本次启动内不再尝试该站；localhost、局域网与 IP 地址不受影响
-- 安全 DNS 目前仅保存偏好与服务商目录，尚未实现应用级 DoH 解析
+- 安全 DNS（设置 ▸ 安全 DNS）：应用内启动回环 SOCKS5 解析通道，用 DoH 解析域名后直连，并通过 iOS 17 原生 `ProxyConfiguration` 绑定给 WebKit 与 URLSession；支持关闭 / 自动 / 严格、内置阿里云、腾讯、Cloudflare、Google、Quad9 与自定义服务器，自动模式在检测到系统 VPN 时避让，提供缓存、延迟与解析测试
 - 网站权限逐项可控：相机、麦克风、位置、运动与方向、剪贴板，支持全局默认 + 站点级覆盖
-- 外部应用跳转控制，带站点例外——网页用 `bilibili://` 这类深链把你拽出浏览器是最常见的骚扰之一，默认被拦下
+- 外部应用跳转控制，带站点例外——网页用 `bilibili://` 这类深链把你拽出浏览器是最常见的骚扰之一；默认询问，可选允许或阻止，并按网站保存规则与最近跳转记录
 - 不保留历史记录：开关打开后，浏览历史与搜索历史都不再写入
 - WebRTC 泄露防护：开关 + 允许 / 防泄露（过滤私有地址候选）/ 仅中继 / 完全禁用，文档开始脚本在每个 frame 安装
-- 应用内代理（设置 ▸ 应用内代理）：基于 iOS 17 原生 `ProxyConfiguration` 实现 HTTP CONNECT / HTTPS / SOCKS5 代理、多配置切换、钥匙串凭据存储、全局绕过或仅指定域名分流，覆盖普通/无痕网页及应用内下载/订阅/同步，无需 `NetworkExtension` 或 VPN 权限
+- 应用内代理（设置 ▸ 应用内代理）：基于 iOS 17 原生 `ProxyConfiguration` 实现 HTTP CONNECT / HTTPS / SOCKS5 代理、多配置切换、钥匙串凭据存储、全局绕过或仅指定域名分流，支持域名 / 通配符 / IP / CIDR 规则、剪贴板导入与出口 IP、连接诊断，覆盖普通/无痕网页及应用内下载/订阅/同步，无需 `NetworkExtension` 或 VPN 权限
 - 清除浏览数据可以分项选择
 - 连接与证书：网页工具里可以看到连接是否加密、是否混有未加密资源，以及证书链的颁发对象
 
@@ -153,7 +153,7 @@ iOS 不允许安装没有签名的应用，所以 `.ipa` 需要用自己的 Appl
 | 跨端双向同步 | 已支持 WebDAV 双向合并与自动调度（书签/历史/主页收藏、软删除墓碑、`ETag` + `If-Match` 并发防覆盖、本地防抖推送与前台周期同步）；不依赖自有云服务，也不使用系统后台唤醒任务 |
 | 自定义主页 | 已支持原生主页、本地自定义 HTML（独立 `vela-home://local/index.html` 沙盒、支持导入与在线编辑）与自定义起始网址 |
 | 应用内代理 | 已基于 iOS 17 原生 `ProxyConfiguration` 支持 HTTP CONNECT / HTTPS / SOCKS5 与域名分流，无需 `NetworkExtension`；不内置自定义 JS PAC 执行或 Shadowsocks / VMess / WireGuard 等协议客户端内核 |
-| 安全 DNS | 目前仅保存偏好与服务商目录，尚未实现应用级 DoH 解析 |
+| 安全 DNS | 已实现应用级 DoH：应用内域名的解析与连接由本地回环通道接管，支持自动（检测到系统 VPN 时避让）/ 严格模式；不改变系统 DNS、其他 App 或非应用内流量 |
 
 纯 HTTP 站点可以正常打开。网页内容通过 `NSAllowsArbitraryLoadsInWebContent` 放行明文请求，这是浏览器的必要能力——用户在地址栏里输入什么地址是事先不知道的，而 Safari 同样会打开 HTTP 页面并标注"不安全"。这个开关只作用于 `WKWebView` 的内容；应用自身的网络请求（分片下载的 URLSession、订阅列表、搜索引擎探测）仍然受完整的 ATS 约束，所以明文 http 文件会回退给 WebKit 的下载通道。证书校验没有放宽，Vela 不会接受任何本该被拒绝的证书。
 
@@ -229,4 +229,4 @@ GPL-3.0，全文见 [`LICENSE`](LICENSE)，署名与商标说明见 [`LICENSE-NO
 
 ## 更新说明
 
-各版本的更新说明全文见 [Releases](https://github.com/Jaky-Xue/Vela/releases)。本版说明见 [`RELEASE_4.3.113.md`](RELEASE_4.3.113.md)。
+各版本的更新说明全文见 [Releases](https://github.com/Jaky-Xue/Vela/releases)。本版说明见 [`RELEASE_4.3.114.md`](RELEASE_4.3.114.md)。
