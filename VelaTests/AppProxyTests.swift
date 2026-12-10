@@ -690,8 +690,20 @@ final class AppProxyTests: XCTestCase {
             routingMode: .global,
             bypassDomains: ["localhost", "127.0.0.1", "::1", "*.local"]
         )
+        // Global mode with only local bypasses uses native ProxyConfiguration even
+        // when DoH is enabled, because all public domains resolve remotely at the proxy.
         XCTAssertFalse(AppProxyBuilder.requiresLocalRelay(for: simpleGlobal, dohEnabled: false))
-        XCTAssertTrue(AppProxyBuilder.requiresLocalRelay(for: simpleGlobal, dohEnabled: true))
+        XCTAssertFalse(AppProxyBuilder.requiresLocalRelay(for: simpleGlobal, dohEnabled: true))
+
+        let publicBypassGlobal = ProxyProfile(
+            protocolType: .socks5,
+            host: "127.0.0.1",
+            port: 4067,
+            routingMode: .global,
+            bypassDomains: ["localhost", "cn.bing.com"]
+        )
+        XCTAssertFalse(AppProxyBuilder.requiresLocalRelay(for: publicBypassGlobal, dohEnabled: false))
+        XCTAssertTrue(AppProxyBuilder.requiresLocalRelay(for: publicBypassGlobal, dohEnabled: true))
 
         let cidrGlobal = ProxyProfile(
             protocolType: .socks5,
@@ -710,6 +722,7 @@ final class AppProxyTests: XCTestCase {
             matchDomains: ["*.youtube.com", "googlevideo.com"]
         )
         XCTAssertFalse(AppProxyBuilder.requiresLocalRelay(for: simpleMatch, dohEnabled: false))
+        XCTAssertTrue(AppProxyBuilder.requiresLocalRelay(for: simpleMatch, dohEnabled: true))
     }
 
     func testParseExitIPJSONHandlesIPSBGeoIPPayload() {

@@ -210,9 +210,6 @@ public enum AppProxyBuilder {
     /// Apple's native `Network.ProxyConfiguration` directly avoids the extra
     /// loopback hop, background listener suspension, and TLS relay overhead.
     public static func requiresLocalRelay(for profile: ProxyProfile, dohEnabled: Bool) -> Bool {
-        if dohEnabled {
-            return true
-        }
         let rules: [String]
         switch profile.routingMode {
         case .global:
@@ -220,7 +217,22 @@ public enum AppProxyBuilder {
         case .onlyMatchingDomains:
             rules = normalizeDomains(profile.matchDomains)
         }
-        return rules.contains { ProxyRuleMatcher.isCIDR($0) }
+        if rules.contains(where: { ProxyRuleMatcher.isCIDR($0) }) {
+            return true
+        }
+        guard dohEnabled else {
+            return false
+        }
+        switch profile.routingMode {
+        case .onlyMatchingDomains:
+            return true
+        case .global:
+            // In global mode, all public domains already resolve remotely at the
+            // upstream proxy. Only start the local relay for DoH if the user
+            // explicitly bypassed a non-local public domain.
+            let localOnly: Set<String> = ["localhost", "127.0.0.1", "::1", "*.local", "*.localhost"]
+            return rules.contains { !localOnly.contains($0) && !AppProxyService.isLocalNetworkHost($0) }
+        }
     }
 
     public static func makeConfiguration(

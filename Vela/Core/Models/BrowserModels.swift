@@ -444,7 +444,7 @@ public struct SecureDnsSettings: Codable, Equatable, Sendable {
     public var customProfiles: [SecureDnsProfile]
 
     public init(
-        mode: SecureDnsMode = .automatic,
+        mode: SecureDnsMode = .off,
         selectedProfileId: String = "alidns",
         customProfiles: [SecureDnsProfile] = []
     ) {

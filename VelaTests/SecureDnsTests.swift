@@ -264,6 +264,32 @@ final class SecureDnsTests: XCTestCase {
         service.setMode(.off)
     }
 
+    @MainActor
+    func testSecureDnsDefaultsOffAndYieldsToSystemVPNInAutomaticMode() {
+        XCTAssertEqual(SecureDnsSettings.default.mode, .off)
+
+        let suite = "SecureDnsVPNTests-\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suite) else {
+            return XCTFail("could not create UserDefaults suite")
+        }
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let settings = SettingsService(defaults: defaults)
+        let runtime = AppProxyRuntime()
+        let service = SecureDnsService(
+            settings: settings,
+            runtime: runtime,
+            dnsRuntime: SecureDnsRuntime(),
+            isSystemVPNActive: { true }
+        )
+
+        service.setMode(.automatic)
+        XCTAssertTrue(service.isPausedForSystemVPN)
+        XCTAssertFalse(service.isProxyRunning)
+        XCTAssertTrue(runtime.webConfigurations.isEmpty)
+        XCTAssertNil(runtime.dohPolicy)
+    }
+
     // MARK: - Expanded menu & deep-link presentation
 
     @MainActor

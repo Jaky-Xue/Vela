@@ -258,11 +258,26 @@ public enum ProxyProbeEngine {
             }
         case .dns:
             return .failure(stage: .tcp, message: "无法解析域名「\(host)」")
-        case .tls:
+        case let .tls(status):
             if protocolType == .https {
+                let certErrors: Set<OSStatus> = [
+                    errSSLXCertChainInvalid,
+                    errSSLUnknownRootCert,
+                    errSSLNoRootCert,
+                    errSSLHostNameMismatch,
+                    errSSLCertExpired,
+                    errSSLCertNotYetValid,
+                    errSSLBadCert
+                ]
+                if certErrors.contains(status) {
+                    return .failure(
+                        stage: .handshake,
+                        message: "HTTPS 代理证书校验失败（\(status)），若为自签名证书请开启「允许自签名 TLS 证书」"
+                    )
+                }
                 return .protocolMismatch(suggested: .http, tcpMs: 1)
             }
-            return .failure(stage: .handshake, message: "TLS 握手失败")
+            return .failure(stage: .handshake, message: "TLS 握手失败（\(status)）")
         @unknown default:
             return nil
         }

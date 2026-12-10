@@ -172,7 +172,7 @@ public final class AppProxyService {
             return
         }
 
-        let dohEnabled = (settings.secureDns.mode != .off) || (runtime.dohPolicy != nil)
+        let dohEnabled = (runtime.dohPolicy != nil)
         let needsRelay = AppProxyBuilder.requiresLocalRelay(for: profile, dohEnabled: dohEnabled)
         let directCredential: (username: String, password: String)? = {
             guard profile.requiresAuth else { return nil }
@@ -181,9 +181,9 @@ public final class AppProxyService {
         }()
 
         // Prefer iOS 17+ native Network.ProxyConfiguration directly whenever
-        // neither CIDR rules nor DoH handoff require the local loopback relay.
-        // This eliminates the extra loopback hop, background listener suspension,
-        // and matches the exact direct transport validated by `testProxy`.
+        // neither CIDR rules nor public-domain DoH handoff require the local
+        // loopback relay. Setting `usesUnifiedRelay: true` also prevents
+        // `LocalDoHProxyServer` from chaining behind the user's explicit proxy.
         if !needsRelay {
             relayServer?.stop()
             relayServer = nil
@@ -200,7 +200,7 @@ public final class AppProxyService {
                     webConfigurations: [nativeConfig],
                     appServiceConfigurations: current.applyToAppServices ? [nativeConfig] : [],
                     credential: directCredential,
-                    usesUnifiedRelay: false
+                    usesUnifiedRelay: true
                 )
                 syncWebKitDataStores()
                 return
@@ -286,7 +286,7 @@ public final class AppProxyService {
     /// because iOS may reclaim listening sockets while an app is suspended.
     public func ensureRunningIfNeeded() {
         guard settings.proxySettings.isEffectivelyEnabled, let profile = activeProfile else { return }
-        let dohEnabled = (settings.secureDns.mode != .off) || (runtime.dohPolicy != nil)
+        let dohEnabled = (runtime.dohPolicy != nil)
         if !AppProxyBuilder.requiresLocalRelay(for: profile, dohEnabled: dohEnabled) {
             if !isUsingDirectNativeProxy || runtime.webConfigurations.isEmpty {
                 applyCurrentProxy()
@@ -619,7 +619,7 @@ public final class AppProxyService {
                     return parsed
                 }
             } catch {
-                lastErrorDescription = Self.describeExitIPError(error)
+                lastErrorDescription = Self.describeExitIPError(error, trustDetail: delegate.lastServerTrustDetail)
             }
         }
 
@@ -637,7 +637,7 @@ public final class AppProxyService {
                     return parsed
                 }
             } catch {
-                lastErrorDescription = Self.describeExitIPError(error)
+                lastErrorDescription = Self.describeExitIPError(error, trustDetail: delegate.lastServerTrustDetail)
             }
         }
 
@@ -654,7 +654,7 @@ public final class AppProxyService {
                     return parsed
                 }
             } catch {
-                lastErrorDescription = Self.describeExitIPError(error)
+                lastErrorDescription = Self.describeExitIPError(error, trustDetail: delegate.lastServerTrustDetail)
             }
         }
 
@@ -671,7 +671,7 @@ public final class AppProxyService {
                     return parsed
                 }
             } catch {
-                lastErrorDescription = Self.describeExitIPError(error)
+                lastErrorDescription = Self.describeExitIPError(error, trustDetail: delegate.lastServerTrustDetail)
             }
         }
 
@@ -679,7 +679,7 @@ public final class AppProxyService {
         return nil
     }
 
-    private static func describeExitIPError(_ error: Error) -> String {
+    private static func describeExitIPError(_ error: Error, trustDetail: String? = nil) -> String {
         let nsError = error as NSError
         if nsError.domain == NSPOSIXErrorDomain && nsError.code == 80 {
             return "代理身份认证失败，请核对用户名和密码"
@@ -687,7 +687,12 @@ public final class AppProxyService {
         switch nsError.code {
         case NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateUntrusted,
              NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorServerCertificateNotYetValid:
-            return "TLS 安全连接失败（错误码 \(nsError.code)），代理节点可能重置了 TLS 握手或证书不可信"
+            let sslStatus = extractSSLStatusCode(from: nsError)
+            return describeTLSFailure(
+                urlErrorCode: nsError.code,
+                sslStatus: sslStatus,
+                trustDetail: trustDetail
+            )
         case NSURLErrorTimedOut:
             return "检测出口 IP 超时，请检查代理节点连通性"
         case NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost:
@@ -793,7 +798,6 @@ public final class AppProxyService {
         request.assumesHTTP3Capable = false
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-        request.setValue("close", forHTTPHeaderField: "Connection")
 
         let start = Date()
         do {
@@ -805,11 +809,55 @@ public final class AppProxyService {
             }
             return .success(tcpMs: tcpMs, totalMs: totalMs, statusCode: statusCode)
         } catch {
-            return Self.describeProbeError(error, protocolType: protocolType)
+            return Self.describeProbeError(
+                error,
+                protocolType: protocolType,
+                trustDetail: delegate.lastServerTrustDetail
+            )
         }
     }
 
-    private static func describeProbeError(_ error: Error, protocolType: ProxyProtocol) -> ProxyProbeResult {
+    private static func extractSSLStatusCode(from nsError: NSError) -> Int? {
+        if let code = nsError.userInfo["_kCFStreamErrorCodeKey"] as? Int, code < 0 {
+            return code
+        }
+        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? NSError {
+            if let code = underlying.userInfo["_kCFStreamErrorCodeKey"] as? Int, code < 0 {
+                return code
+            }
+            if underlying.code < -9000 && underlying.code > -10000 {
+                return underlying.code
+            }
+        }
+        return nil
+    }
+
+    private static func describeTLSFailure(
+        urlErrorCode: Int,
+        sslStatus: Int?,
+        trustDetail: String?
+    ) -> String {
+        let codeLabel = sslStatus.map { "\(urlErrorCode)/\($0)" } ?? "\(urlErrorCode)"
+        if let trustDetail, !trustDetail.isEmpty {
+            return "TLS 证书校验失败（\(codeLabel)）：\(trustDetail)"
+        }
+        switch sslStatus {
+        case -9806, -9816:
+            return "代理隧道在 TLS 握手时被重置（\(codeLabel)），请检查上游节点连通性或是否与系统 VPN 冲突"
+        case -9802, -9836:
+            return "代理返回了非 TLS 数据（\(codeLabel)），请核对代理协议或节点状态"
+        case -9807, -9813, -9843:
+            return "目标 TLS 证书不受信任或域名不匹配（\(codeLabel)），若代理开启了 HTTPS 解密请先信任其根证书"
+        default:
+            return "目标 TLS 校验失败（\(codeLabel)）"
+        }
+    }
+
+    private static func describeProbeError(
+        _ error: Error,
+        protocolType: ProxyProtocol,
+        trustDetail: String? = nil
+    ) -> ProxyProbeResult {
         let nsError = error as NSError
         if nsError.domain == NSPOSIXErrorDomain && nsError.code == 80 {
             return .failure(stage: .auth, message: "代理身份认证失败")
@@ -825,16 +873,32 @@ public final class AppProxyService {
             return .failure(stage: .auth, message: "代理需要身份认证")
         case NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateUntrusted,
              NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorServerCertificateNotYetValid:
-            return .failure(stage: .https, message: "目标 TLS 校验失败（\(nsError.code)）")
+            let sslStatus = extractSSLStatusCode(from: nsError)
+            return .failure(
+                stage: .https,
+                message: describeTLSFailure(
+                    urlErrorCode: nsError.code,
+                    sslStatus: sslStatus,
+                    trustDetail: trustDetail
+                )
+            )
         default:
             return .failure(stage: .https, message: "代理请求失败：\(error.localizedDescription)")
         }
     }
 }
 
-private final class ProxyProbeSessionDelegate: NSObject, URLSessionDelegate, URLSessionTaskDelegate, Sendable {
+private final class ProxyProbeSessionDelegate: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecked Sendable {
     private let username: String?
     private let password: String?
+    private let lock = NSLock()
+    private var _lastServerTrustDetail: String?
+
+    var lastServerTrustDetail: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return _lastServerTrustDetail
+    }
 
     init(credential: (username: String, password: String)?) {
         self.username = credential?.username
@@ -874,6 +938,29 @@ private final class ProxyProbeSessionDelegate: NSObject, URLSessionDelegate, URL
                 completionHandler(.cancelAuthenticationChallenge, nil)
             }
             return
+        }
+        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+           let trust = challenge.protectionSpace.serverTrust {
+            var cfError: CFError?
+            if !SecTrustEvaluateWithError(trust, &cfError) {
+                var subjectSummary: String?
+                if let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
+                   let leaf = chain.first {
+                    subjectSummary = SecCertificateCopySubjectSummary(leaf) as String?
+                }
+                let reason = (cfError as Error?)?.localizedDescription
+                let detail: String
+                if let subjectSummary, let reason {
+                    detail = "收到证书「\(subjectSummary)」，\(reason)"
+                } else if let subjectSummary {
+                    detail = "收到不受信任证书「\(subjectSummary)」"
+                } else {
+                    detail = reason ?? "证书链校验未通过"
+                }
+                lock.lock()
+                _lastServerTrustDetail = detail
+                lock.unlock()
+            }
         }
         completionHandler(.performDefaultHandling, nil)
     }
