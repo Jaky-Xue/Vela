@@ -1018,7 +1018,14 @@ extension BrowserWebCoordinator: WKNavigationDelegate {
             let candidateHost = URL(string: tab.url)?.host
                 ?? URL(string: failingURL)?.host
                 ?? (nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL)?.host
-            if baseFailure.kind != .dns,
+            if let candidateHost,
+               let proxyFailure = AppProxyRuntime.shared.recentProxyFailure(forHost: candidateHost) {
+                tab.lastFailure = TabNavigationFailure.proxyFailure(
+                    from: nsError,
+                    url: tab.url,
+                    detail: proxyFailure.message
+                )
+            } else if baseFailure.kind != .dns,
                let candidateHost,
                SecureDnsRuntime.shared.wasRecentlyDNSFailure(forHost: candidateHost) {
                 tab.lastFailure = TabNavigationFailure.dnsFailure(from: nsError, url: tab.url)

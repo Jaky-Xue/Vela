@@ -10,6 +10,7 @@
 
 import Foundation
 import Network
+import Security
 
 public enum ProxyProbeStage: String, Equatable, Sendable {
     case validation
@@ -83,6 +84,13 @@ public enum ProxyProbeEngine {
         let parameters: NWParameters
         if profile.protocolType == .https {
             let tls = NWProtocolTLS.Options()
+            if profile.allowInsecureTLS {
+                sec_protocol_options_set_verify_block(
+                    tls.securityProtocolOptions,
+                    { _, _, completion in completion(true) },
+                    DispatchQueue.global(qos: .userInitiated)
+                )
+            }
             parameters = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
         } else {
             parameters = NWParameters.tcp

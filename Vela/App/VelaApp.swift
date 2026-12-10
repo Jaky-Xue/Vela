@@ -195,6 +195,7 @@ private struct BrowserWindowRoot: View {
                     // still matches the chrome.
                     applyAppearance()
                     environment.systemPermissions.refreshAll()
+                    environment.proxy.ensureRunningIfNeeded()
                     environment.secureDns.ensureRunningIfNeeded()
                     environment.webdavSync.handleAppDidBecomeActive()
                 @unknown default:

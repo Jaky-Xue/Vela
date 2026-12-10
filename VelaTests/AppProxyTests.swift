@@ -340,4 +340,239 @@ final class AppProxyTests: XCTestCase {
         }
         return (listener, boundPort)
     }
+
+    func testRuleMatcherSupportsWildcardsIPv4IPv6AndCIDRRanges() {
+        XCTAssertTrue(ProxyRuleMatcher.matches(host: "example.com", rule: "example.com"))
+        XCTAssertTrue(ProxyRuleMatcher.matches(host: "sub.example.com", rule: "*.example.com"))
+        XCTAssertTrue(ProxyRuleMatcher.matches(host: "example.com", rule: "*.example.com"))
+        XCTAssertFalse(ProxyRuleMatcher.matches(host: "badexample.com", rule: "*.example.com"))
+
+        XCTAssertTrue(ProxyRuleMatcher.matches(host: "192.168.12.34", rule: "192.168.0.0/16"))
+        XCTAssertFalse(ProxyRuleMatcher.matches(host: "192.169.0.1", rule: "192.168.0.0/16"))
+        XCTAssertTrue(ProxyRuleMatcher.matches(host: "10.20.30.40", rule: "10.0.0.0/8"))
+
+        XCTAssertTrue(ProxyRuleMatcher.matches(host: "fd12:3456::1", rule: "fc00::/7"))
+        XCTAssertFalse(ProxyRuleMatcher.matches(host: "2001:db8::1", rule: "fc00::/7"))
+
+        let globalProfile = ProxyProfile(
+            protocolType: .socks5,
+            host: "proxy.corp.net",
+            port: 1080,
+            routingMode: .global,
+            bypassDomains: ["192.168.0.0/16", "*.local", "direct.org"]
+        )
+        XCTAssertEqual(ProxyRuleMatcher.decide(host: "192.168.1.5", for: globalProfile), .direct)
+        XCTAssertEqual(ProxyRuleMatcher.decide(host: "printer.local", for: globalProfile), .direct)
+        XCTAssertEqual(ProxyRuleMatcher.decide(host: "proxy.corp.net", for: globalProfile), .direct)
+        XCTAssertEqual(ProxyRuleMatcher.decide(host: "127.0.0.1", for: globalProfile), .direct)
+        XCTAssertEqual(ProxyRuleMatcher.decide(host: "github.com", for: globalProfile), .proxy)
+
+        let scopedProfile = ProxyProfile(
+            protocolType: .http,
+            host: "127.0.0.1",
+            port: 7890,
+            routingMode: .onlyMatchingDomains,
+            matchDomains: ["*.github.com", "10.0.0.0/8"]
+        )
+        XCTAssertEqual(ProxyRuleMatcher.decide(host: "api.github.com", for: scopedProfile), .proxy)
+        XCTAssertEqual(ProxyRuleMatcher.decide(host: "10.1.2.3", for: scopedProfile), .proxy)
+        XCTAssertEqual(ProxyRuleMatcher.decide(host: "apple.com", for: scopedProfile), .direct)
+    }
+
+    func testDomainListNormalizationPreservesCIDRButStripsURLPaths() {
+        let parsed = AppProxyBuilder.parseDomainList("""
+        192.168.0.0/16
+        fc00::/7
+        https://example.com/some/path?q=1
+        """)
+        XCTAssertEqual(parsed, ["192.168.0.0/16", "fc00::/7", "example.com"])
+    }
+
+    func testRuntimeUnifiedRelaySuppressesDuplicateDoHConfigAndTracksProxyFailures() throws {
+        let runtime = AppProxyRuntime()
+        let relayConfig = ProxyConfiguration(
+            socksv5Proxy: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: 10801)!)
+        )
+        let dohConfig = ProxyConfiguration(
+            socksv5Proxy: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: 10802)!)
+        )
+
+        runtime.updateDoHConfiguration(dohConfig)
+        XCTAssertEqual(runtime.webConfigurations.count, 1)
+
+        // With unified relay active, webConfigurations contains only the unified relay.
+        runtime.update(
+            webConfigurations: [relayConfig],
+            appServiceConfigurations: [relayConfig],
+            credential: nil,
+            usesUnifiedRelay: true
+        )
+        XCTAssertEqual(runtime.webConfigurations.count, 1)
+        XCTAssertEqual(runtime.appServiceConfigurations.count, 1)
+
+        runtime.recordProxyFailure(host: "Example.COM", message: "代理认证失败（HTTP 407）")
+        XCTAssertEqual(runtime.recentProxyFailure(forHost: "example.com")?.message, "代理认证失败（HTTP 407）")
+        runtime.clearProxyFailure(host: "example.com")
+        XCTAssertNil(runtime.recentProxyFailure(forHost: "example.com"))
+    }
+
+    func testParseExitIPJSONHandlesIPWhoIsAndIPifyPayloads() {
+        let ipwho = Data("""
+        {"ip":"203.0.113.42","country":"Japan","city":"Tokyo","connection":{"isp":"Example Telecom"}}
+        """.utf8)
+        let parsedPrimary = AppProxyService.parseExitIPJSON(ipwho, viaProxy: true)
+        XCTAssertEqual(parsedPrimary?.ip, "203.0.113.42")
+        XCTAssertEqual(parsedPrimary?.location, "Japan Tokyo")
+        XCTAssertEqual(parsedPrimary?.isp, "Example Telecom")
+        XCTAssertEqual(parsedPrimary?.viaProxy, true)
+
+        let ipify = Data("{\"ip\":\"198.51.100.7\"}".utf8)
+        let parsedFallback = AppProxyService.parseExitIPJSON(ipify, viaProxy: false)
+        XCTAssertEqual(parsedFallback?.ip, "198.51.100.7")
+        XCTAssertNil(parsedFallback?.location)
+        XCTAssertEqual(parsedFallback?.viaProxy, false)
+    }
+
+    @MainActor
+    func testToggleHostRuleSwitchesSiteBetweenProxyAndDirect() throws {
+        let suite = "AppProxyToggleHostTests-\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suite) else {
+            XCTFail("could not create isolated UserDefaults")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let settings = SettingsService(defaults: defaults)
+        let runtime = AppProxyRuntime()
+        let service = AppProxyService(settings: settings, runtime: runtime)
+
+        let profile = ProxyProfile(
+            name: "Test",
+            protocolType: .http,
+            host: "127.0.0.1",
+            port: 7890,
+            routingMode: .global,
+            bypassDomains: ["localhost"]
+        )
+        try service.saveProfile(profile, password: "")
+
+        XCTAssertEqual(service.routeDecision(forHost: "example.com"), .proxy)
+        XCTAssertEqual(service.toggleHostRule("example.com"), .direct)
+        XCTAssertEqual(service.routeDecision(forHost: "example.com"), .direct)
+        XCTAssertEqual(service.toggleHostRule("example.com"), .proxy)
+        XCTAssertEqual(service.routeDecision(forHost: "example.com"), .proxy)
+    }
+
+    func testLocalAppProxyServerStartsHotSwapsPolicyAndRelaysViaUpstreamHTTPConnect() async throws {
+        let mockUpstream = try await startMockProxyListener(
+            reply: Data("HTTP/1.1 200 Connection Established\r\n\r\nPING-OK".utf8)
+        )
+        defer { mockUpstream.listener.cancel() }
+
+        let profile = ProxyProfile(
+            name: "MockHTTP",
+            protocolType: .http,
+            host: "127.0.0.1",
+            port: Int(mockUpstream.port),
+            routingMode: .global,
+            bypassDomains: ["localhost"]
+        )
+        let runtime = AppProxyRuntime()
+        let relay = LocalAppProxyServer(
+            policy: .init(profile: profile, password: ""),
+            runtime: runtime
+        )
+        defer { relay.stop() }
+
+        let port = try await relay.start()
+        XCTAssertGreaterThan(port, 0)
+        XCTAssertTrue(relay.isRunning)
+
+        let config = relay.makeProxyConfiguration()
+        XCTAssertNotNil(config)
+        XCTAssertEqual(config?.allowFailover, false)
+
+        // Hot-swap policy keeps the same loopback port.
+        let updatedProfile = ProxyProfile(
+            id: profile.id,
+            name: "MockHTTP-Updated",
+            protocolType: .http,
+            host: "127.0.0.1",
+            port: Int(mockUpstream.port),
+            routingMode: .global,
+            bypassDomains: ["localhost", "bypass.example"]
+        )
+        relay.updatePolicy(.init(profile: updatedProfile, password: ""), disconnectActiveSessions: true)
+        XCTAssertEqual(relay.port, port)
+
+        // Perform a real SOCKS5 handshake to the loopback relay targeting example.com:443
+        // and verify it tunnels through mockUpstream and receives "PING-OK".
+        let clientParams = NWParameters.tcp
+        clientParams.preferNoProxies = true
+        let client = NWConnection(
+            to: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port)!),
+            using: clientParams
+        )
+        let queue = DispatchQueue(label: "org.vela.tests.relayclient")
+        defer { client.cancel() }
+
+        let receivedPayload: Data = try await withCheckedThrowingContinuation { continuation in
+            let lock = NSLock()
+            var resumed = false
+            func finish(_ result: Result<Data, Error>) {
+                lock.lock()
+                guard !resumed else { lock.unlock(); return }
+                resumed = true
+                lock.unlock()
+                client.stateUpdateHandler = nil
+                switch result {
+                case let .success(data): continuation.resume(returning: data)
+                case let .failure(error): continuation.resume(throwing: error)
+                }
+            }
+
+            client.stateUpdateHandler = { state in
+                if case .ready = state {
+                    // SOCKS5 greeting: VER=5, NMETHODS=1, NOAUTH=0
+                    client.send(content: Data([0x05, 0x01, 0x00]), completion: .contentProcessed { err in
+                        if let err { finish(.failure(err)); return }
+                        client.receive(minimumIncompleteLength: 2, maximumLength: 2) { greetingResp, _, _, err in
+                            if let err { finish(.failure(err)); return }
+                            guard greetingResp == Data([0x05, 0x00]) else {
+                                finish(.failure(NSError(domain: "Test", code: 1)))
+                                return
+                            }
+                            // SOCKS5 CONNECT example.com:443 (ATYP=0x03)
+                            let domain = Array("example.com".utf8)
+                            var req = Data([0x05, 0x01, 0x00, 0x03, UInt8(domain.count)])
+                            req.append(contentsOf: domain)
+                            req.append(contentsOf: [0x01, 0xBB])
+                            client.send(content: req, completion: .contentProcessed { err in
+                                if let err { finish(.failure(err)); return }
+                                client.receive(minimumIncompleteLength: 10, maximumLength: 10) { connectResp, _, _, err in
+                                    if let err { finish(.failure(err)); return }
+                                    guard let connectResp, connectResp.count == 10, connectResp[1] == 0x00 else {
+                                        finish(.failure(NSError(domain: "Test", code: 2)))
+                                        return
+                                    }
+                                    client.receive(minimumIncompleteLength: 7, maximumLength: 64) { payload, _, _, err in
+                                        if let err { finish(.failure(err)); return }
+                                        finish(.success(payload ?? Data()))
+                                    }
+                                }
+                            })
+                        }
+                    })
+                } else if case let .failed(err) = state {
+                    finish(.failure(err))
+                }
+            }
+            client.start(queue: queue)
+        }
+
+        XCTAssertEqual(String(data: receivedPayload, encoding: .utf8), "PING-OK")
+        let stats = relay.statsSnapshot()
+        XCTAssertEqual(stats.totalProxiedConnections, 1)
+        XCTAssertGreaterThanOrEqual(stats.bytesReceived, 7)
+    }
 }

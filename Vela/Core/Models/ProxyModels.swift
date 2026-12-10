@@ -66,6 +66,7 @@ public struct ProxyProfile: Codable, Equatable, Identifiable, Sendable {
     public var routingMode: ProxyRoutingMode
     public var bypassDomains: [String]
     public var matchDomains: [String]
+    public var allowInsecureTLS: Bool
     public var updatedAt: Date
 
     public init(
@@ -79,6 +80,7 @@ public struct ProxyProfile: Codable, Equatable, Identifiable, Sendable {
         routingMode: ProxyRoutingMode = .global,
         bypassDomains: [String] = AppProxySettings.defaultBypassDomains,
         matchDomains: [String] = [],
+        allowInsecureTLS: Bool = false,
         updatedAt: Date = Date()
     ) {
         self.id = id
@@ -91,7 +93,29 @@ public struct ProxyProfile: Codable, Equatable, Identifiable, Sendable {
         self.routingMode = routingMode
         self.bypassDomains = bypassDomains
         self.matchDomains = matchDomains
+        self.allowInsecureTLS = allowInsecureTLS
         self.updatedAt = updatedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, protocolType, host, port, requiresAuth, username
+        case routingMode, bypassDomains, matchDomains, allowInsecureTLS, updatedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        protocolType = try container.decode(ProxyProtocol.self, forKey: .protocolType)
+        host = try container.decode(String.self, forKey: .host)
+        port = try container.decode(Int.self, forKey: .port)
+        requiresAuth = try container.decode(Bool.self, forKey: .requiresAuth)
+        username = try container.decode(String.self, forKey: .username)
+        routingMode = try container.decode(ProxyRoutingMode.self, forKey: .routingMode)
+        bypassDomains = try container.decode([String].self, forKey: .bypassDomains)
+        matchDomains = try container.decode([String].self, forKey: .matchDomains)
+        allowInsecureTLS = try container.decodeIfPresent(Bool.self, forKey: .allowInsecureTLS) ?? false
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
     }
 
     public var cleanedHost: String {
@@ -186,5 +210,76 @@ public struct AppProxySettings: Codable, Equatable, Sendable {
 
     public var isEffectivelyEnabled: Bool {
         enabled && activeProfile != nil
+    }
+}
+
+public enum ProxyRouteDecision: Equatable, Sendable {
+    case proxy
+    case direct
+}
+
+public struct ProxyRelayStats: Equatable, Sendable {
+    public var activeConnections: Int
+    public var totalProxiedConnections: Int
+    public var totalDirectConnections: Int
+    public var totalFailedConnections: Int
+    public var bytesSent: UInt64
+    public var bytesReceived: UInt64
+    public var lastError: String?
+    public var lastErrorAt: Date?
+
+    public init(
+        activeConnections: Int = 0,
+        totalProxiedConnections: Int = 0,
+        totalDirectConnections: Int = 0,
+        totalFailedConnections: Int = 0,
+        bytesSent: UInt64 = 0,
+        bytesReceived: UInt64 = 0,
+        lastError: String? = nil,
+        lastErrorAt: Date? = nil
+    ) {
+        self.activeConnections = activeConnections
+        self.totalProxiedConnections = totalProxiedConnections
+        self.totalDirectConnections = totalDirectConnections
+        self.totalFailedConnections = totalFailedConnections
+        self.bytesSent = bytesSent
+        self.bytesReceived = bytesReceived
+        self.lastError = lastError
+        self.lastErrorAt = lastErrorAt
+    }
+
+    public static let zero = ProxyRelayStats()
+}
+
+public struct ProxyExitIPInfo: Equatable, Sendable {
+    public var ip: String
+    public var location: String?
+    public var isp: String?
+    public var checkedAt: Date
+    public var viaProxy: Bool
+
+    public init(
+        ip: String,
+        location: String? = nil,
+        isp: String? = nil,
+        checkedAt: Date = Date(),
+        viaProxy: Bool = true
+    ) {
+        self.ip = ip
+        self.location = location
+        self.isp = isp
+        self.checkedAt = checkedAt
+        self.viaProxy = viaProxy
+    }
+
+    public var summaryText: String {
+        var parts = [ip]
+        if let location, !location.isEmpty {
+            parts.append(location)
+        }
+        if let isp, !isp.isEmpty {
+            parts.append(isp)
+        }
+        return parts.joined(separator: " · ")
     }
 }

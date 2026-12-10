@@ -51,6 +51,10 @@ struct ProxySettingsView: View {
                 )
             }
 
+            if proxySettings.isEffectivelyEnabled {
+                relayStatusSection
+            }
+
             Section {
                 if proxySettings.profiles.isEmpty {
                     SettingsEmptyStateView(
@@ -130,7 +134,29 @@ struct ProxySettingsView: View {
                         .foregroundStyle(palette.accent)
                 }
             } header: {
-                Text("代理配置")
+                HStack {
+                    Text("代理配置")
+                    Spacer()
+                    if proxySettings.profiles.count > 1 {
+                        Button {
+                            Task { @MainActor in
+                                await env.proxy.testAllProfiles()
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                if env.proxy.isTestingAllProfiles {
+                                    ProgressView()
+                                        .controlSize(.mini)
+                                }
+                                Text(env.proxy.isTestingAllProfiles ? "测速中…" : "全部测速")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(palette.accent)
+                            }
+                        }
+                        .disabled(env.proxy.isTestingAllProfiles)
+                        .textCase(nil)
+                    }
+                }
             }
 
             if let active = proxySettings.activeProfile {
@@ -181,12 +207,63 @@ struct ProxySettingsView: View {
                             }
                         }
                     }
+
+                    Button {
+                        Task { @MainActor in
+                            _ = await env.proxy.checkExitIP()
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            if env.proxy.isCheckingExitIP {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Image(systemName: "globe.asia.australia.fill")
+                                    .foregroundStyle(Color(uiColor: .systemTeal))
+                            }
+                            Text(env.proxy.isCheckingExitIP ? "正在检测出口 IP…" : "检测当前出口 IP")
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(env.proxy.isCheckingExitIP ? palette.secondaryText : palette.primaryText)
+                            Spacer()
+                        }
+                    }
+                    .disabled(env.proxy.isCheckingExitIP)
+
+                    if let exitInfo = env.proxy.exitIPInfo {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: exitInfo.viaProxy ? "checkmark.shield.fill" : "network")
+                                .foregroundStyle(exitInfo.viaProxy ? Color(uiColor: .systemGreen) : palette.secondaryText)
+                                .padding(.top, 1)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Text(exitInfo.ip)
+                                        .font(.footnote.weight(.semibold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(palette.primaryText)
+                                    SettingsStatusCapsule(
+                                        text: exitInfo.viaProxy ? "经由代理" : "直连",
+                                        color: exitInfo.viaProxy ? Color(uiColor: .systemGreen) : Color(uiColor: .secondaryLabel)
+                                    )
+                                }
+                                if let detail = exitInfoDetail(exitInfo) {
+                                    Text(detail)
+                                        .font(.caption)
+                                        .foregroundStyle(palette.secondaryText)
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text("连接诊断")
                 }
             }
         }
         .navigationTitle("应用内代理")
         .navigationBarTitleDisplayMode(.inline)
         .settingsList()
+        .onAppear {
+            env.proxy.refreshStats()
+        }
         .sheet(isPresented: $showingNewProfile) {
             NavigationStack {
                 ProxyProfileEditorView(
@@ -211,6 +288,102 @@ struct ProxySettingsView: View {
             .browserAmbientSheet()
             .presentationSizing(.page)
         }
+    }
+
+    private var relayStatusSection: some View {
+        let stats = env.proxy.relayStats
+        return Section {
+            HStack(spacing: 10) {
+                Image(systemName: env.proxy.isRelayRunning ? "checkmark.shield.fill" : "clock.arrow.circlepath")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(env.proxy.isRelayRunning ? Color(uiColor: .systemGreen) : palette.accent)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(env.proxy.isRelayRunning ? "本地中继引擎运行中" : "正在启动本地中继…")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.primaryText)
+                    if let port = env.proxy.listeningPort {
+                        Text("127.0.0.1:\(port) · 活跃连接 \(stats.activeConnections)")
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(palette.secondaryText)
+                    } else if let relayError = env.proxy.relayError {
+                        Text(relayError)
+                            .font(.caption)
+                            .foregroundStyle(Color(uiColor: .systemRed))
+                    }
+                }
+                Spacer()
+                Button {
+                    env.proxy.refreshStats()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.accent)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("刷新中继统计")
+            }
+
+            HStack(spacing: 12) {
+                statPill(title: "代理", value: "\(stats.totalProxiedConnections)", tint: palette.accent)
+                statPill(title: "直连", value: "\(stats.totalDirectConnections)", tint: Color(uiColor: .systemTeal))
+                statPill(title: "失败", value: "\(stats.totalFailedConnections)", tint: stats.totalFailedConnections > 0 ? Color(uiColor: .systemRed) : Color(uiColor: .secondaryLabel))
+            }
+
+            HStack {
+                Text("累计转发")
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryText)
+                Spacer()
+                Text("↑ \(formatBytes(stats.bytesSent))  ↓ \(formatBytes(stats.bytesReceived))")
+                    .font(.caption.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.primaryText)
+            }
+
+            if let lastError = stats.lastError {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(Color(uiColor: .systemOrange))
+                        .padding(.top, 1)
+                    Text("最近错误：\(lastError)")
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } header: {
+            Text("中继状态")
+        }
+    }
+
+    private func statPill(title: String, value: String, tint: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(tint)
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(palette.secondaryText)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+        .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private func formatBytes(_ count: UInt64) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(min(count, UInt64(Int64.max))), countStyle: .binary)
+    }
+
+    private func exitInfoDetail(_ info: ProxyExitIPInfo) -> String? {
+        let parts = [info.location, info.isp].compactMap { value -> String? in
+            guard let value, !value.isEmpty else { return nil }
+            return value
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func testActiveProfile(_ profile: ProxyProfile) {
@@ -252,6 +425,7 @@ private struct ProxyProfileEditorView: View {
     @State private var routingMode: ProxyRoutingMode
     @State private var bypassText: String
     @State private var matchText: String
+    @State private var allowInsecureTLS: Bool
     @State private var errorMessage: String?
     @State private var importNotice: String?
     @State private var testResult: ProxyProbeResult?
@@ -279,6 +453,7 @@ private struct ProxyProfileEditorView: View {
         _routingMode = State(initialValue: initialProfile.routingMode)
         _bypassText = State(initialValue: initialProfile.bypassDomains.joined(separator: "\n"))
         _matchText = State(initialValue: initialProfile.matchDomains.joined(separator: "\n"))
+        _allowInsecureTLS = State(initialValue: initialProfile.allowInsecureTLS)
     }
 
     private func buildCandidate() -> ProxyProfile {
@@ -296,6 +471,7 @@ private struct ProxyProfileEditorView: View {
             routingMode: routingMode,
             bypassDomains: AppProxyBuilder.parseDomainList(bypassText),
             matchDomains: AppProxyBuilder.parseDomainList(matchText),
+            allowInsecureTLS: allowInsecureTLS,
             updatedAt: Date()
         )
     }
@@ -480,6 +656,14 @@ private struct ProxyProfileEditorView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
                 .id(Field.port)
+
+                if protocolType == .https {
+                    Divider().padding(.leading, 14)
+                    Toggle("允许自签名 TLS 证书", isOn: $allowInsecureTLS)
+                        .tint(palette.accent)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
+                }
             }
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
@@ -520,7 +704,10 @@ private struct ProxyProfileEditorView: View {
     }
 
     private var routingSection: some View {
-        editorSection(title: "域名分流") {
+        editorSection(
+            title: "域名与网段分流",
+            footer: "支持精确域名、通配符（如 *.example.com）以及 IP / CIDR 网段（如 192.168.0.0/16）。"
+        ) {
             VStack(alignment: .leading, spacing: 12) {
                 Picker("分流方式", selection: $routingMode) {
                     ForEach(ProxyRoutingMode.allCases) { mode in

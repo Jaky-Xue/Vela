@@ -8,6 +8,7 @@
 
 import Foundation
 import Network
+import Security
 
 public enum AppProxyValidationError: LocalizedError, Equatable, Sendable {
     case emptyHost
@@ -73,8 +74,10 @@ public enum AppProxyBuilder {
             if let range = token.range(of: "://") {
                 token = String(token[range.upperBound...])
             }
-            if let slash = token.firstIndex(of: "/") {
-                token = String(token[..<slash])
+            if !ProxyRuleMatcher.isCIDR(token) {
+                if let slash = token.firstIndex(of: "/") {
+                    token = String(token[..<slash])
+                }
             }
             if let query = token.firstIndex(of: "?") {
                 token = String(token[..<query])
@@ -215,7 +218,15 @@ public enum AppProxyBuilder {
         case .http:
             configuration = ProxyConfiguration(httpCONNECTProxy: endpoint, tlsOptions: nil)
         case .https:
-            configuration = ProxyConfiguration(httpCONNECTProxy: endpoint, tlsOptions: NWProtocolTLS.Options())
+            let tlsOptions = NWProtocolTLS.Options()
+            if profile.allowInsecureTLS {
+                sec_protocol_options_set_verify_block(
+                    tlsOptions.securityProtocolOptions,
+                    { _, _, completion in completion(true) },
+                    DispatchQueue.global(qos: .userInitiated)
+                )
+            }
+            configuration = ProxyConfiguration(httpCONNECTProxy: endpoint, tlsOptions: tlsOptions)
         case .socks5:
             configuration = ProxyConfiguration(socksv5Proxy: endpoint)
         }
@@ -267,9 +278,34 @@ public enum AppProxyBuilder {
     }
 }
 
+public struct AppProxyDoHPolicy: Sendable {
+    public let resolver: DoHResolver
+    public let allowSystemFallback: Bool
+    public let endpointHost: String?
+
+    public init(resolver: DoHResolver, allowSystemFallback: Bool, endpointHost: String?) {
+        self.resolver = resolver
+        self.allowSystemFallback = allowSystemFallback
+        self.endpointHost = endpointHost
+    }
+}
+
+public struct RecentProxyFailure: Equatable, Sendable {
+    public let host: String
+    public let message: String
+    public let recordedAt: Date
+
+    public init(host: String, message: String, recordedAt: Date = Date()) {
+        self.host = host
+        self.message = message
+        self.recordedAt = recordedAt
+    }
+}
+
 /// Thread-safe snapshot of active in-app proxy configurations (including the
-/// optional loopback Secure DNS DoH proxy) so off-main-actor `URLSession`
-/// factories and WebKit data stores can read them synchronously.
+/// loopback app proxy relay and optional loopback Secure DNS DoH proxy) so
+/// off-main-actor `URLSession` factories and WebKit data stores can read them
+/// synchronously.
 public final class AppProxyRuntime: @unchecked Sendable {
     public static let shared = AppProxyRuntime()
 
@@ -277,7 +313,11 @@ public final class AppProxyRuntime: @unchecked Sendable {
     private var _webConfigurations: [ProxyConfiguration] = []
     private var _appServiceConfigurations: [ProxyConfiguration] = []
     private var _dohConfiguration: ProxyConfiguration?
+    private var _dohPolicy: AppProxyDoHPolicy?
     private var _activeCredential: (username: String, password: String)?
+    private var _usesUnifiedRelay = false
+    private var _recentProxyFailures: [String: RecentProxyFailure] = [:]
+    private let failureWindowSeconds: TimeInterval = 15
 
     public init() {}
 
@@ -289,11 +329,24 @@ public final class AppProxyRuntime: @unchecked Sendable {
         return _activeCredential
     }
 
-    /// Effective proxy configurations for WebKit data stores: user proxy first,
-    /// followed by the local DoH resolver proxy for any non-proxied/bypassed hosts.
+    /// Active DoH policy published by `SecureDnsService` so `LocalAppProxyServer`
+    /// can resolve bypassed/direct hosts via DoH without chaining two WebKit proxies.
+    public var dohPolicy: AppProxyDoHPolicy? {
+        lock.lock()
+        defer { lock.unlock() }
+        return _dohPolicy
+    }
+
+    /// Effective proxy configurations for WebKit data stores.
+    /// When the unified local app proxy relay is running, it already handles
+    /// DoH resolution for bypassed/direct traffic, so we publish only the relay
+    /// configuration to avoid WebKit dual-proxy conflicts.
     public var webConfigurations: [ProxyConfiguration] {
         lock.lock()
         defer { lock.unlock() }
+        if _usesUnifiedRelay && !_webConfigurations.isEmpty {
+            return _webConfigurations
+        }
         if let doh = _dohConfiguration {
             return _webConfigurations + [doh]
         }
@@ -312,6 +365,9 @@ public final class AppProxyRuntime: @unchecked Sendable {
     public var appServiceConfigurations: [ProxyConfiguration] {
         lock.lock()
         defer { lock.unlock() }
+        if _usesUnifiedRelay && !_appServiceConfigurations.isEmpty {
+            return _appServiceConfigurations
+        }
         if let doh = _dohConfiguration {
             return _appServiceConfigurations + [doh]
         }
@@ -331,18 +387,60 @@ public final class AppProxyRuntime: @unchecked Sendable {
     public func update(
         webConfigurations: [ProxyConfiguration],
         appServiceConfigurations: [ProxyConfiguration],
-        credential: (username: String, password: String)? = nil
+        credential: (username: String, password: String)? = nil,
+        usesUnifiedRelay: Bool = false
     ) {
         lock.lock()
         _webConfigurations = webConfigurations
         _appServiceConfigurations = appServiceConfigurations
         _activeCredential = credential
+        _usesUnifiedRelay = usesUnifiedRelay
         lock.unlock()
     }
 
-    public func updateDoHConfiguration(_ configuration: ProxyConfiguration?) {
+    public func updateDoHConfiguration(_ configuration: ProxyConfiguration?, policy: AppProxyDoHPolicy? = nil) {
         lock.lock()
         _dohConfiguration = configuration
+        _dohPolicy = policy
+        lock.unlock()
+    }
+
+    public func recordProxyFailure(host rawHost: String, message: String) {
+        let host = ProxyRuleMatcher.normalizeHost(rawHost)
+        guard !host.isEmpty else { return }
+        let now = Date()
+        lock.lock()
+        _recentProxyFailures = _recentProxyFailures.filter {
+            now.timeIntervalSince($0.value.recordedAt) <= failureWindowSeconds
+        }
+        _recentProxyFailures[host] = RecentProxyFailure(host: host, message: message, recordedAt: now)
+        lock.unlock()
+    }
+
+    public func clearProxyFailure(host rawHost: String) {
+        let host = ProxyRuleMatcher.normalizeHost(rawHost)
+        guard !host.isEmpty else { return }
+        lock.lock()
+        _recentProxyFailures.removeValue(forKey: host)
+        lock.unlock()
+    }
+
+    public func recentProxyFailure(forHost rawHost: String) -> RecentProxyFailure? {
+        let host = ProxyRuleMatcher.normalizeHost(rawHost)
+        guard !host.isEmpty else { return nil }
+        let now = Date()
+        lock.lock()
+        defer { lock.unlock() }
+        guard let failure = _recentProxyFailures[host],
+              now.timeIntervalSince(failure.recordedAt) <= failureWindowSeconds else {
+            return nil
+        }
+        return failure
+    }
+
+    public func resetProxyFailures() {
+        lock.lock()
+        _recentProxyFailures.removeAll()
         lock.unlock()
     }
 

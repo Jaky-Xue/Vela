@@ -234,6 +234,19 @@ extension TabNavigationFailure {
         )
     }
 
+    /// Produces an explicit proxy failure when the in-app loopback relay
+    /// observed an upstream proxy handshake, auth, or connectivity error.
+    public static func proxyFailure(from error: NSError, url: String, detail: String) -> TabNavigationFailure {
+        TabNavigationFailure(
+            kind: .refused,
+            title: "应用内代理连接失败",
+            detail: detail,
+            url: url,
+            errorDomain: error.domain,
+            errorCode: error.code
+        )
+    }
+
     /// The failure a dead web content process produces.
     ///
     /// Separate from `make(from:url:)` because WebKit reports a crash through

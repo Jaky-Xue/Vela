@@ -169,6 +169,7 @@ public final class SecureDnsService {
                 self.lastError = nil
                 self.publishProxyConfiguration(
                     from: proxyServer,
+                    resolver: activeResolver,
                     dohHost: endpointURL.host,
                     allowFailover: allowFallback
                 )
@@ -178,7 +179,7 @@ public final class SecureDnsService {
                 self.isProxyRunning = false
                 self.listeningPort = nil
                 self.lastError = error.localizedDescription
-                self.runtime.updateDoHConfiguration(nil)
+                self.runtime.updateDoHConfiguration(nil, policy: nil)
                 self.syncWebKitDataStores()
             }
         }
@@ -217,6 +218,7 @@ public final class SecureDnsService {
 
     private func publishProxyConfiguration(
         from server: LocalDoHProxyServer,
+        resolver: DoHResolver,
         dohHost: String?,
         allowFailover: Bool
     ) {
@@ -224,7 +226,12 @@ public final class SecureDnsService {
             dohEndpointHost: dohHost,
             allowFailover: allowFailover
         )
-        runtime.updateDoHConfiguration(config)
+        let policy = AppProxyDoHPolicy(
+            resolver: resolver,
+            allowSystemFallback: allowFailover,
+            endpointHost: dohHost
+        )
+        runtime.updateDoHConfiguration(config, policy: policy)
         syncWebKitDataStores()
     }
 

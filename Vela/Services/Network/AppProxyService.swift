@@ -21,10 +21,19 @@ public final class AppProxyService {
     private let settings: SettingsService
     private let keychain: KeychainStore
     private let runtime: AppProxyRuntime
+    private var relayServer: LocalAppProxyServer?
+    private var applyTask: Task<Void, Never>?
 
+    public private(set) var isRelayRunning = false
+    public private(set) var listeningPort: UInt16?
+    public private(set) var relayError: String?
+    public private(set) var relayStats: ProxyRelayStats = .zero
     public private(set) var isTesting = false
+    public private(set) var isTestingAllProfiles = false
     public private(set) var lastTestResult: ProxyProbeResult?
     public private(set) var profileLatencies: [String: Int] = [:]
+    public private(set) var isCheckingExitIP = false
+    public private(set) var exitIPInfo: ProxyExitIPInfo?
 
     /// Fast HTTPS 204/200 probe endpoints. Cloudflare's 204 endpoint responds
     /// with zero body; Apple's success page serves as a clean fallback.
@@ -53,11 +62,69 @@ public final class AppProxyService {
         guard settings.proxySettings.isEffectivelyEnabled, let profile = activeProfile else {
             return ""
         }
+        if isRelayRunning {
+            return "运行中 · \(profile.protocolType.displayName)"
+        }
         return "已开启 · \(profile.protocolType.displayName)"
     }
 
     public func latency(forProfileId id: String) -> Int? {
         profileLatencies[id]
+    }
+
+    public func refreshStats() {
+        relayStats = relayServer?.statsSnapshot() ?? .zero
+    }
+
+    public func resetStats() {
+        relayServer?.resetStats()
+        relayStats = .zero
+    }
+
+    public func routeDecision(forHost host: String) -> ProxyRouteDecision? {
+        guard settings.proxySettings.isEffectivelyEnabled,
+              let profile = activeProfile else {
+            return nil
+        }
+        return ProxyRuleMatcher.decide(host: host, for: profile)
+    }
+
+    /// Toggles whether `host` goes through the active proxy or connects directly.
+    /// Returns the new routing decision for `host`, or `nil` if no active profile.
+    @discardableResult
+    public func toggleHostRule(_ rawHost: String) -> ProxyRouteDecision? {
+        let host = ProxyRuleMatcher.normalizeHost(rawHost)
+        guard !host.isEmpty,
+              let active = activeProfile,
+              !ProxyRuleMatcher.isAlwaysDirectHost(host, proxyHost: active.cleanedHost) else {
+            return nil
+        }
+
+        let currentDecision = ProxyRuleMatcher.decide(host: host, for: active)
+        settings.updateProxySettings { proxy in
+            guard let index = proxy.profiles.firstIndex(where: { $0.id == active.id }) else { return }
+            switch proxy.profiles[index].routingMode {
+            case .global:
+                if currentDecision == .proxy {
+                    if !proxy.profiles[index].bypassDomains.contains(where: { ProxyRuleMatcher.matches(host: host, rule: $0) }) {
+                        proxy.profiles[index].bypassDomains.append(host)
+                    }
+                } else {
+                    proxy.profiles[index].bypassDomains.removeAll { ProxyRuleMatcher.matches(host: host, rule: $0) }
+                }
+            case .onlyMatchingDomains:
+                if currentDecision == .direct {
+                    if !proxy.profiles[index].matchDomains.contains(where: { ProxyRuleMatcher.matches(host: host, rule: $0) }) {
+                        proxy.profiles[index].matchDomains.append(host)
+                    }
+                } else {
+                    proxy.profiles[index].matchDomains.removeAll { ProxyRuleMatcher.matches(host: host, rule: $0) }
+                }
+            }
+            proxy.profiles[index].updatedAt = Date()
+        }
+        applyCurrentProxy()
+        return routeDecision(forHost: host)
     }
 
     public func password(forProfileId id: String) -> String {
@@ -69,29 +136,159 @@ public final class AppProxyService {
     }
 
     public func applyCurrentProxy() {
+        applyTask?.cancel()
+        applyTask = nil
+
         let current = settings.proxySettings
-        let webConfigs = AppProxyBuilder.makeConfigurations(settings: current) { [keychain] id in
+        guard current.enabled, let profile = current.activeProfile else {
+            stopRelayAndUnbind()
+            return
+        }
+
+        let pass = password(forProfileId: profile.id)
+        do {
+            try AppProxyBuilder.validate(profile, password: pass)
+        } catch {
+            relayError = error.localizedDescription
+            stopRelayAndUnbind(preserveError: true)
+            return
+        }
+
+        let policy = LocalAppProxyServer.UpstreamPolicy(profile: profile, password: pass)
+
+        // If the loopback relay is already running, hot-swap the upstream policy
+        // in place without changing the listening port or disrupting WebKit.
+        if let existingServer = relayServer, existingServer.isRunning {
+            existingServer.updatePolicy(policy, disconnectActiveSessions: true)
+            runtime.resetProxyFailures()
+            if let relayConfig = existingServer.makeProxyConfiguration() {
+                publishRelayConfiguration(
+                    relayConfig,
+                    applyToAppServices: current.applyToAppServices,
+                    port: existingServer.port
+                )
+                refreshStats()
+                return
+            }
+        }
+
+        // Publish a direct fallback ProxyConfiguration immediately while the
+        // loopback relay starts (takes a few ms) so early requests never leak direct.
+        let fallbackConfigs = AppProxyBuilder.makeConfigurations(settings: current) { [keychain] id in
             guard let data = keychain.read(account: id) else { return nil }
             return String(data: data, encoding: .utf8)
         }
-        let appServiceConfigs = current.applyToAppServices ? webConfigs : []
-
-        let activeCredential: (username: String, password: String)?
-        if current.enabled,
-           let profile = current.activeProfile,
-           profile.requiresAuth {
+        let fallbackCredential: (username: String, password: String)? = {
+            guard profile.requiresAuth else { return nil }
             let user = profile.username.trimmingCharacters(in: .whitespacesAndNewlines)
-            let pass = password(forProfileId: profile.id)
-            activeCredential = (!user.isEmpty && !pass.isEmpty) ? (user, pass) : nil
-        } else {
-            activeCredential = nil
-        }
-
+            return (!user.isEmpty && !pass.isEmpty) ? (user, pass) : nil
+        }()
         runtime.update(
-            webConfigurations: webConfigs,
-            appServiceConfigurations: appServiceConfigs,
-            credential: activeCredential
+            webConfigurations: fallbackConfigs,
+            appServiceConfigurations: current.applyToAppServices ? fallbackConfigs : [],
+            credential: fallbackCredential,
+            usesUnifiedRelay: false
         )
+        syncWebKitDataStores()
+
+        let applyToAppServices = current.applyToAppServices
+        applyTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let server: LocalAppProxyServer
+            if let existing = self.relayServer {
+                existing.updatePolicy(policy, disconnectActiveSessions: true)
+                server = existing
+            } else {
+                let created = LocalAppProxyServer(policy: policy, runtime: self.runtime)
+                created.onListenerFailure = { [weak self] error in
+                    Task { @MainActor [weak self] in
+                        self?.handleRelayDropped(error: error)
+                    }
+                }
+                self.relayServer = created
+                server = created
+            }
+
+            do {
+                let boundPort = try await server.start()
+                guard !Task.isCancelled else { return }
+                if let relayConfig = server.makeProxyConfiguration() {
+                    self.publishRelayConfiguration(
+                        relayConfig,
+                        applyToAppServices: applyToAppServices,
+                        port: boundPort
+                    )
+                    self.refreshStats()
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.isRelayRunning = false
+                self.listeningPort = nil
+                self.relayError = error.localizedDescription
+            }
+        }
+    }
+
+    /// Re-verifies the loopback relay when the app returns to foreground,
+    /// because iOS may reclaim listening sockets while an app is suspended.
+    public func ensureRunningIfNeeded() {
+        guard settings.proxySettings.isEffectivelyEnabled else { return }
+        if let relayServer, relayServer.isRunning, relayServer.port != nil {
+            refreshStats()
+            return
+        }
+        applyCurrentProxy()
+    }
+
+    private func publishRelayConfiguration(
+        _ relayConfig: ProxyConfiguration,
+        applyToAppServices: Bool,
+        port: UInt16?
+    ) {
+        listeningPort = port
+        isRelayRunning = (port != nil)
+        relayError = nil
+        runtime.update(
+            webConfigurations: [relayConfig],
+            appServiceConfigurations: applyToAppServices ? [relayConfig] : [],
+            credential: nil,
+            usesUnifiedRelay: true
+        )
+        syncWebKitDataStores()
+    }
+
+    private func handleRelayDropped(error: Error) {
+        isRelayRunning = false
+        listeningPort = nil
+        relayError = error.localizedDescription
+        // Attempt clean recovery if proxy is still enabled.
+        if settings.proxySettings.isEffectivelyEnabled {
+            applyCurrentProxy()
+        }
+    }
+
+    private func stopRelayAndUnbind(preserveError: Bool = false) {
+        applyTask?.cancel()
+        applyTask = nil
+        relayServer?.stop()
+        relayServer = nil
+        isRelayRunning = false
+        listeningPort = nil
+        if !preserveError {
+            relayError = nil
+        }
+        relayStats = .zero
+        runtime.resetProxyFailures()
+        runtime.update(
+            webConfigurations: [],
+            appServiceConfigurations: [],
+            credential: nil,
+            usesUnifiedRelay: false
+        )
+        syncWebKitDataStores()
+    }
+
+    private func syncWebKitDataStores() {
         WKWebsiteDataStore.default().proxyConfigurations = runtime.webConfigurations
         NotificationCenter.default.post(name: .velaProxySettingsChanged, object: self)
     }
@@ -274,6 +471,113 @@ public final class AppProxyService {
         let fallback = lastFailure ?? .failure(stage: .https, message: "代理测试失败")
         lastTestResult = fallback
         return fallback
+    }
+
+    /// Probes all saved profiles sequentially/concurrently and populates `profileLatencies`.
+    public func testAllProfiles() async {
+        guard !isTestingAllProfiles else { return }
+        let profiles = settings.proxySettings.profiles
+        guard !profiles.isEmpty else { return }
+
+        isTestingAllProfiles = true
+        defer { isTestingAllProfiles = false }
+
+        for profile in profiles {
+            let pass = password(forProfileId: profile.id)
+            let result = await testProxy(profile: profile, password: pass)
+            if case let .success(_, totalMs, _) = result {
+                profileLatencies[profile.id] = totalMs
+            } else {
+                profileLatencies.removeValue(forKey: profile.id)
+            }
+        }
+    }
+
+    /// Fetches the current public exit IP (and location/ISP when available)
+    /// through the active in-app proxy (or directly if disabled) so the user
+    /// can verify that traffic is genuinely exiting via the proxy.
+    public func checkExitIP() async -> ProxyExitIPInfo? {
+        guard !isCheckingExitIP else { return exitIPInfo }
+        isCheckingExitIP = true
+        defer { isCheckingExitIP = false }
+
+        let viaProxy = settings.proxySettings.isEffectivelyEnabled
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.httpCookieStorage = nil
+        sessionConfig.urlCredentialStorage = nil
+        sessionConfig.urlCache = nil
+        sessionConfig.waitsForConnectivity = false
+        sessionConfig.requestCachePolicy = .reloadIgnoringLocalCacheData
+        sessionConfig.timeoutIntervalForRequest = 8
+        sessionConfig.timeoutIntervalForResource = 10
+        if viaProxy {
+            let activeConfigs = runtime.webConfigurations
+            if !activeConfigs.isEmpty {
+                sessionConfig.proxyConfigurations = activeConfigs
+            }
+        }
+
+        let session = URLSession(configuration: sessionConfig)
+        defer { session.invalidateAndCancel() }
+
+        // Primary: ipwho.is returns IP + country/city + ISP with no API key.
+        if let primaryURL = URL(string: "https://ipwho.is/") {
+            var req = URLRequest(url: primaryURL)
+            req.assumesHTTP3Capable = false
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            if let (data, response) = try? await session.data(for: req),
+               (response as? HTTPURLResponse)?.statusCode == 200,
+               let parsed = Self.parseExitIPJSON(data, viaProxy: viaProxy) {
+                exitIPInfo = parsed
+                refreshStats()
+                return parsed
+            }
+        }
+
+        // Fallback: api.ipify.org returns {"ip":"..."}
+        if let fallbackURL = URL(string: "https://api.ipify.org?format=json") {
+            var req = URLRequest(url: fallbackURL)
+            req.assumesHTTP3Capable = false
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            if let (data, response) = try? await session.data(for: req),
+               (response as? HTTPURLResponse)?.statusCode == 200,
+               let parsed = Self.parseExitIPJSON(data, viaProxy: viaProxy) {
+                exitIPInfo = parsed
+                refreshStats()
+                return parsed
+            }
+        }
+
+        return nil
+    }
+
+    public nonisolated static func parseExitIPJSON(_ data: Data, viaProxy: Bool) -> ProxyExitIPInfo? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let ip = (object["ip"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !ip.isEmpty else {
+            return nil
+        }
+        let country = (object["country"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let city = (object["city"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let locationParts = [country, city].compactMap { value -> String? in
+            guard let value, !value.isEmpty else { return nil }
+            return value
+        }
+        let location = locationParts.isEmpty ? nil : locationParts.joined(separator: " ")
+
+        let isp: String?
+        if let connection = object["connection"] as? [String: Any],
+           let connISP = (connection["isp"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !connISP.isEmpty {
+            isp = connISP
+        } else if let directISP = (object["isp"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !directISP.isEmpty {
+            isp = directISP
+        } else {
+            isp = nil
+        }
+
+        return ProxyExitIPInfo(ip: ip, location: location, isp: isp, checkedAt: Date(), viaProxy: viaProxy)
     }
 
     public nonisolated static func isLocalNetworkHost(_ host: String) -> Bool {

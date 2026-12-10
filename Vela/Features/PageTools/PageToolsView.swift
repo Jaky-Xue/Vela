@@ -25,6 +25,7 @@ struct PageToolsView: View {
     let isPrivate: Bool
     let onOpenURL: (URL) -> Void
 
+    @Environment(AppEnvironment.self) private var env: AppEnvironment?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.browserPalette) private var palette
 
@@ -66,6 +67,31 @@ struct PageToolsView: View {
                 }
 
                 Section {
+                    if let proxy = env?.proxy,
+                       let host = pageURL?.host,
+                       let decision = proxy.routeDecision(forHost: host),
+                       let activeProxy = proxy.activeProfile,
+                       !ProxyRuleMatcher.isAlwaysDirectHost(host, proxyHost: activeProxy.cleanedHost) {
+                        Button {
+                            BrowserHaptics.selection()
+                            let next = proxy.toggleHostRule(host)
+                            if next == .direct {
+                                toast = "已将 \(host) 设为直连，正在刷新…"
+                            } else {
+                                toast = "已将 \(host) 设为经由代理，正在刷新…"
+                            }
+                            webView.reload()
+                        } label: {
+                            toolLabel(
+                                decision == .proxy ? "将此网站设为直连" : "将此网站设为经由代理",
+                                symbol: decision == .proxy ? "network.slash" : "network",
+                                topHex: decision == .proxy ? 0x64748B : 0x4F46E5,
+                                bottomHex: decision == .proxy ? 0x475569 : 0x3730A3,
+                                detail: decision == .proxy ? "当前走代理" : "当前直连"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
                     NavigationLink {
                         PageSecurityView(webView: webView, pageURL: pageURL)
                     } label: {
