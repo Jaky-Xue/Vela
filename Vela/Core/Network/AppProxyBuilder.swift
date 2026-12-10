@@ -186,6 +186,17 @@ public enum AppProxyBuilder {
         }
     }
 
+    public static func effectiveExcludedDomains(for profile: ProxyProfile) -> [String] {
+        var excluded = routingRules(for: profile).excludedDomains
+        if profile.routingMode == .global {
+            let proxyHost = profile.cleanedHost.lowercased()
+            if !proxyHost.isEmpty && !excluded.contains(proxyHost) {
+                excluded.append(proxyHost)
+            }
+        }
+        return excluded
+    }
+
     public static func makeConfiguration(
         for profile: ProxyProfile,
         password: String,
@@ -222,13 +233,7 @@ public enum AppProxyBuilder {
 
         if !forProbe {
             let rules = routingRules(for: profile)
-            var excluded = rules.excludedDomains
-            if profile.routingMode == .global {
-                let proxyHost = profile.cleanedHost.lowercased()
-                if !proxyHost.isEmpty && !excluded.contains(proxyHost) {
-                    excluded.append(proxyHost)
-                }
-            }
+            let excluded = effectiveExcludedDomains(for: profile)
             if !excluded.isEmpty {
                 configuration.excludedDomains = excluded
             }

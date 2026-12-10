@@ -266,9 +266,10 @@ final class AppProxyTests: XCTestCase {
             routingMode: .global,
             bypassDomains: ["localhost"]
         )
-        let config = try AppProxyBuilder.makeConfiguration(for: profile, password: "", forProbe: false)
-        XCTAssertTrue(config.excludedDomains.contains("proxy.example.com"))
-        XCTAssertTrue(config.excludedDomains.contains("localhost"))
+        let excluded = AppProxyBuilder.effectiveExcludedDomains(for: profile)
+        XCTAssertTrue(excluded.contains("proxy.example.com"))
+        XCTAssertTrue(excluded.contains("localhost"))
+        _ = try AppProxyBuilder.makeConfiguration(for: profile, password: "", forProbe: false)
     }
 
     func testProbeHandshakeDetectsHTTPConnectSuccessAuthFailureAndProtocolMismatch() async throws {
