@@ -252,6 +252,16 @@ struct ProxySettingsView: View {
                                 }
                             }
                         }
+                    } else if let exitError = env.proxy.exitIPError {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(Color(uiColor: .systemRed))
+                                .padding(.top, 1)
+                            Text(exitError)
+                                .font(.footnote)
+                                .foregroundStyle(Color(uiColor: .systemRed))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 } header: {
                     Text("连接诊断")
@@ -352,6 +362,31 @@ struct ProxySettingsView: View {
                         .font(.caption)
                         .foregroundStyle(palette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            if !stats.recentEvents.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("最近连接")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(palette.secondaryText)
+                    ForEach(stats.recentEvents.prefix(5)) { event in
+                        HStack(spacing: 6) {
+                            Image(systemName: event.succeeded ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                .font(.caption2)
+                                .foregroundStyle(event.succeeded ? Color(uiColor: .systemGreen) : Color(uiColor: .systemRed))
+                            Text(event.target)
+                                .font(.system(.caption2, design: .monospaced))
+                                .foregroundStyle(palette.primaryText)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 4)
+                            SettingsStatusCapsule(
+                                text: event.route == .proxy ? "代理" : "直连",
+                                color: event.route == .proxy ? palette.accent : Color(uiColor: .systemTeal)
+                            )
+                        }
+                    }
                 }
             }
         } header: {

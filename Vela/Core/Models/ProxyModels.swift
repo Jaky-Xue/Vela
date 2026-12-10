@@ -218,6 +218,34 @@ public enum ProxyRouteDecision: Equatable, Sendable {
     case direct
 }
 
+public struct ProxyConnectionEvent: Equatable, Identifiable, Sendable {
+    public let id: UUID
+    public let target: String
+    public let isDomain: Bool
+    public let route: ProxyRouteDecision
+    public let succeeded: Bool
+    public let detail: String?
+    public let timestamp: Date
+
+    public init(
+        id: UUID = UUID(),
+        target: String,
+        isDomain: Bool,
+        route: ProxyRouteDecision,
+        succeeded: Bool,
+        detail: String? = nil,
+        timestamp: Date = Date()
+    ) {
+        self.id = id
+        self.target = target
+        self.isDomain = isDomain
+        self.route = route
+        self.succeeded = succeeded
+        self.detail = detail
+        self.timestamp = timestamp
+    }
+}
+
 public struct ProxyRelayStats: Equatable, Sendable {
     public var activeConnections: Int
     public var totalProxiedConnections: Int
@@ -227,6 +255,7 @@ public struct ProxyRelayStats: Equatable, Sendable {
     public var bytesReceived: UInt64
     public var lastError: String?
     public var lastErrorAt: Date?
+    public var recentEvents: [ProxyConnectionEvent]
 
     public init(
         activeConnections: Int = 0,
@@ -236,7 +265,8 @@ public struct ProxyRelayStats: Equatable, Sendable {
         bytesSent: UInt64 = 0,
         bytesReceived: UInt64 = 0,
         lastError: String? = nil,
-        lastErrorAt: Date? = nil
+        lastErrorAt: Date? = nil,
+        recentEvents: [ProxyConnectionEvent] = []
     ) {
         self.activeConnections = activeConnections
         self.totalProxiedConnections = totalProxiedConnections
@@ -246,6 +276,7 @@ public struct ProxyRelayStats: Equatable, Sendable {
         self.bytesReceived = bytesReceived
         self.lastError = lastError
         self.lastErrorAt = lastErrorAt
+        self.recentEvents = recentEvents
     }
 
     public static let zero = ProxyRelayStats()

@@ -34,6 +34,7 @@ public final class AppProxyService {
     public private(set) var profileLatencies: [String: Int] = [:]
     public private(set) var isCheckingExitIP = false
     public private(set) var exitIPInfo: ProxyExitIPInfo?
+    public private(set) var exitIPError: String?
 
     /// Fast HTTPS 204/200 probe endpoints. Cloudflare's 204 endpoint responds
     /// with zero body; Apple's success page serves as a clean fallback.
@@ -499,7 +500,11 @@ public final class AppProxyService {
     public func checkExitIP() async -> ProxyExitIPInfo? {
         guard !isCheckingExitIP else { return exitIPInfo }
         isCheckingExitIP = true
-        defer { isCheckingExitIP = false }
+        exitIPError = nil
+        defer {
+            isCheckingExitIP = false
+            refreshStats()
+        }
 
         let viaProxy = settings.proxySettings.isEffectivelyEnabled
         let sessionConfig = URLSessionConfiguration.ephemeral
@@ -508,8 +513,8 @@ public final class AppProxyService {
         sessionConfig.urlCache = nil
         sessionConfig.waitsForConnectivity = false
         sessionConfig.requestCachePolicy = .reloadIgnoringLocalCacheData
-        sessionConfig.timeoutIntervalForRequest = 8
-        sessionConfig.timeoutIntervalForResource = 10
+        sessionConfig.timeoutIntervalForRequest = 6
+        sessionConfig.timeoutIntervalForResource = 8
         if viaProxy {
             let activeConfigs = runtime.webConfigurations
             if !activeConfigs.isEmpty {
@@ -520,35 +525,80 @@ public final class AppProxyService {
         let session = URLSession(configuration: sessionConfig)
         defer { session.invalidateAndCancel() }
 
-        // Primary: ipwho.is returns IP + country/city + ISP with no API key.
+        var lastErrorDescription: String?
+
+        // 1. Cloudflare trace: ultra-fast, globally available, never rate-limited.
+        if let cfURL = URL(string: "https://www.cloudflare.com/cdn-cgi/trace") {
+            var req = URLRequest(url: cfURL)
+            req.assumesHTTP3Capable = false
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            do {
+                let (data, response) = try await session.data(for: req)
+                if (response as? HTTPURLResponse)?.statusCode == 200,
+                   let parsed = Self.parseCloudflareTrace(data, viaProxy: viaProxy) {
+                    exitIPInfo = parsed
+                    return parsed
+                }
+            } catch {
+                lastErrorDescription = error.localizedDescription
+            }
+        }
+
+        // 2. ipwho.is: returns IP + country/city + ISP.
         if let primaryURL = URL(string: "https://ipwho.is/") {
             var req = URLRequest(url: primaryURL)
             req.assumesHTTP3Capable = false
             req.cachePolicy = .reloadIgnoringLocalCacheData
-            if let (data, response) = try? await session.data(for: req),
-               (response as? HTTPURLResponse)?.statusCode == 200,
-               let parsed = Self.parseExitIPJSON(data, viaProxy: viaProxy) {
-                exitIPInfo = parsed
-                refreshStats()
-                return parsed
+            do {
+                let (data, response) = try await session.data(for: req)
+                if (response as? HTTPURLResponse)?.statusCode == 200,
+                   let parsed = Self.parseExitIPJSON(data, viaProxy: viaProxy) {
+                    exitIPInfo = parsed
+                    return parsed
+                }
+            } catch {
+                lastErrorDescription = error.localizedDescription
             }
         }
 
-        // Fallback: api.ipify.org returns {"ip":"..."}
+        // 3. api.ipify.org fallback.
         if let fallbackURL = URL(string: "https://api.ipify.org?format=json") {
             var req = URLRequest(url: fallbackURL)
             req.assumesHTTP3Capable = false
             req.cachePolicy = .reloadIgnoringLocalCacheData
-            if let (data, response) = try? await session.data(for: req),
-               (response as? HTTPURLResponse)?.statusCode == 200,
-               let parsed = Self.parseExitIPJSON(data, viaProxy: viaProxy) {
-                exitIPInfo = parsed
-                refreshStats()
-                return parsed
+            do {
+                let (data, response) = try await session.data(for: req)
+                if (response as? HTTPURLResponse)?.statusCode == 200,
+                   let parsed = Self.parseExitIPJSON(data, viaProxy: viaProxy) {
+                    exitIPInfo = parsed
+                    return parsed
+                }
+            } catch {
+                lastErrorDescription = error.localizedDescription
             }
         }
 
+        exitIPError = lastErrorDescription ?? "无法获取出口 IP，请检查代理连通性"
         return nil
+    }
+
+    public nonisolated static func parseCloudflareTrace(_ data: Data, viaProxy: Bool) -> ProxyExitIPInfo? {
+        guard let text = String(data: data, encoding: .utf8) else { return nil }
+        var ip: String?
+        var loc: String?
+        for line in text.split(separator: "\n") {
+            let parts = line.split(separator: "=", maxSplits: 1)
+            guard parts.count == 2 else { continue }
+            let key = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
+            let value = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
+            if key == "ip", !value.isEmpty {
+                ip = value
+            } else if key == "loc", !value.isEmpty {
+                loc = value
+            }
+        }
+        guard let ip else { return nil }
+        return ProxyExitIPInfo(ip: ip, location: loc, isp: nil, checkedAt: Date(), viaProxy: viaProxy)
     }
 
     public nonisolated static func parseExitIPJSON(_ data: Data, viaProxy: Bool) -> ProxyExitIPInfo? {

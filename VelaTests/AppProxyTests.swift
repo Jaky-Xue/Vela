@@ -575,4 +575,109 @@ final class AppProxyTests: XCTestCase {
         XCTAssertEqual(stats.totalProxiedConnections, 1)
         XCTAssertGreaterThanOrEqual(stats.bytesReceived, 7)
     }
+
+    func testLocalAppProxyServerAcceptsHTTPConnectAndRecordsDomainEvent() async throws {
+        let mockUpstream = try await startMockProxyListener(
+            reply: Data("HTTP/1.1 200 Connection Established\r\n\r\nYT-TUNNEL-OK".utf8)
+        )
+        defer { mockUpstream.listener.cancel() }
+
+        let profile = ProxyProfile(
+            name: "LANClash",
+            protocolType: .http,
+            host: "127.0.0.1",
+            port: Int(mockUpstream.port),
+            routingMode: .global,
+            bypassDomains: ["localhost"]
+        )
+        let relay = LocalAppProxyServer(
+            policy: .init(profile: profile, password: ""),
+            runtime: AppProxyRuntime()
+        )
+        defer { relay.stop() }
+
+        let port = try await relay.start()
+        let clientParams = NWParameters.tcp
+        clientParams.preferNoProxies = true
+        let client = NWConnection(
+            to: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port)!),
+            using: clientParams
+        )
+        let queue = DispatchQueue(label: "org.vela.tests.httpconnectclient")
+        defer { client.cancel() }
+
+        let responseText: String = try await withCheckedThrowingContinuation { continuation in
+            let lock = NSLock()
+            var resumed = false
+            var accumulated = Data()
+            func finish(_ result: Result<String, Error>) {
+                lock.lock()
+                guard !resumed else { lock.unlock(); return }
+                resumed = true
+                lock.unlock()
+                client.stateUpdateHandler = nil
+                switch result {
+                case let .success(text): continuation.resume(returning: text)
+                case let .failure(error): continuation.resume(throwing: error)
+                }
+            }
+
+            func readLoop() {
+                client.receive(minimumIncompleteLength: 1, maximumLength: 1024) { data, _, isComplete, err in
+                    if let data, !data.isEmpty {
+                        accumulated.append(data)
+                        if let text = String(data: accumulated, encoding: .utf8),
+                           text.contains("YT-TUNNEL-OK") {
+                            finish(.success(text))
+                            return
+                        }
+                    }
+                    if let err {
+                        finish(.failure(err))
+                    } else if isComplete {
+                        finish(.success(String(data: accumulated, encoding: .utf8) ?? ""))
+                    } else {
+                        readLoop()
+                    }
+                }
+            }
+
+            client.stateUpdateHandler = { state in
+                if case .ready = state {
+                    let req = "CONNECT www.youtube.com:443 HTTP/1.1\r\nHost: www.youtube.com:443\r\n\r\n"
+                    client.send(content: Data(req.utf8), completion: .contentProcessed { err in
+                        if let err { finish(.failure(err)); return }
+                        readLoop()
+                    })
+                } else if case let .failed(err) = state {
+                    finish(.failure(err))
+                }
+            }
+            client.start(queue: queue)
+        }
+
+        XCTAssertTrue(responseText.contains("200 Connection Established"))
+        XCTAssertTrue(responseText.contains("YT-TUNNEL-OK"))
+
+        let stats = relay.statsSnapshot()
+        XCTAssertEqual(stats.totalProxiedConnections, 1)
+        XCTAssertEqual(stats.recentEvents.first?.target, "www.youtube.com:443")
+        XCTAssertEqual(stats.recentEvents.first?.isDomain, true)
+        XCTAssertEqual(stats.recentEvents.first?.route, .proxy)
+        XCTAssertEqual(stats.recentEvents.first?.succeeded, true)
+    }
+
+    func testParseCloudflareTraceExtractsIPAndLocation() {
+        let trace = Data("""
+        fl=29f123
+        h=www.cloudflare.com
+        ip=198.51.100.88
+        ts=1700000000.123
+        loc=JP
+        """.utf8)
+        let info = AppProxyService.parseCloudflareTrace(trace, viaProxy: true)
+        XCTAssertEqual(info?.ip, "198.51.100.88")
+        XCTAssertEqual(info?.location, "JP")
+        XCTAssertEqual(info?.viaProxy, true)
+    }
 }

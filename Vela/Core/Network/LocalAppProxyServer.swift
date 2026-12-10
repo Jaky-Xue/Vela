@@ -61,6 +61,8 @@ public final class LocalAppProxyServer: @unchecked Sendable {
     private var bytesReceived: UInt64 = 0
     private var lastError: String?
     private var lastErrorAt: Date?
+    private var recentEvents: [ProxyConnectionEvent] = []
+    private let maxRecentEvents = 12
 
     public var onListenerFailure: (@Sendable (Error) -> Void)?
 
@@ -115,7 +117,8 @@ public final class LocalAppProxyServer: @unchecked Sendable {
             bytesSent: bytesSent,
             bytesReceived: bytesReceived,
             lastError: lastError,
-            lastErrorAt: lastErrorAt
+            lastErrorAt: lastErrorAt,
+            recentEvents: recentEvents
         )
     }
 
@@ -128,6 +131,7 @@ public final class LocalAppProxyServer: @unchecked Sendable {
         bytesReceived = 0
         lastError = nil
         lastErrorAt = nil
+        recentEvents.removeAll()
         stateLock.unlock()
     }
 
@@ -242,7 +246,12 @@ public final class LocalAppProxyServer: @unchecked Sendable {
             return nil
         }
         let endpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: nwPort)
-        var configuration = ProxyConfiguration(socksv5Proxy: endpoint)
+        // Use HTTP CONNECT on the loopback leg so Apple's WebKit / URLSession
+        // always sends the literal domain name (`CONNECT host:443 HTTP/1.1`)
+        // instead of resolving DNS locally (which breaks behind GFW DNS
+        // poisoning and domain-based upstream rules) and never stalls on QUIC.
+        // The loopback listener still auto-detects SOCKS5 (`0x05`) too.
+        var configuration = ProxyConfiguration(httpCONNECTProxy: endpoint, tlsOptions: nil)
         configuration.allowFailover = false
 
         var excluded: [String] = [
@@ -316,27 +325,39 @@ public final class LocalAppProxyServer: @unchecked Sendable {
     fileprivate func recordOutcome(_ outcome: RelayHandshakeOutcome) {
         stateLock.lock()
         switch outcome {
-        case .proxied:
+        case let .proxied(event):
             totalProxiedConnections += 1
-        case .direct:
+            appendEventLocked(event)
+        case let .direct(event):
             totalDirectConnections += 1
-        case let .failed(message):
+            appendEventLocked(event)
+        case let .failed(message, event):
             totalFailedConnections += 1
             if let message, !message.isEmpty {
                 lastError = message
                 lastErrorAt = Date()
+            }
+            if let event {
+                appendEventLocked(event)
             }
         case .ignored:
             break
         }
         stateLock.unlock()
     }
+
+    private func appendEventLocked(_ event: ProxyConnectionEvent) {
+        recentEvents.insert(event, at: 0)
+        if recentEvents.count > maxRecentEvents {
+            recentEvents.removeLast(recentEvents.count - maxRecentEvents)
+        }
+    }
 }
 
 fileprivate enum RelayHandshakeOutcome: Sendable {
-    case proxied
-    case direct
-    case failed(String?)
+    case proxied(ProxyConnectionEvent)
+    case direct(ProxyConnectionEvent)
+    case failed(String?, ProxyConnectionEvent?)
     case ignored
 }
 
@@ -383,6 +404,8 @@ private final class AppProxyRelaySession: @unchecked Sendable {
     private let lock = NSLock()
     private var upstream: NWConnection?
     private var isClosed = false
+    private var clientReadEnded = false
+    private var upstreamReadEnded = false
 
     init(
         client: NWConnection,
@@ -420,52 +443,45 @@ private final class AppProxyRelaySession: @unchecked Sendable {
         return true
     }
 
+    private enum ClientProtocolMode {
+        case socks5
+        case httpConnect(clientLeftover: Data)
+        case httpPlain(initialUpstreamData: Data)
+    }
+
     func runHandshakeAndRelay(
         policy: LocalAppProxyServer.UpstreamPolicy,
         runtime: AppProxyRuntime,
         dnsRuntime: SecureDnsRuntime
     ) async -> RelayHandshakeOutcome {
-        // 1. Local SOCKS5 Greeting: [VER=0x05, NMETHODS, METHODS...]
-        guard let greetingHeader = await readExact(2, from: client),
-              greetingHeader[0] == 0x05 else {
+        // Peek the first byte to auto-detect SOCKS5 (0x05) vs HTTP CONNECT / plain HTTP.
+        guard let firstByte = await readExact(1, from: client), firstByte.count == 1 else {
             close()
             return .ignored
         }
-        let methodCount = Int(greetingHeader[1])
-        if methodCount > 0 {
-            guard await readExact(methodCount, from: client) != nil else {
+
+        let target: Target
+        let clientMode: ClientProtocolMode
+
+        if firstByte[0] == 0x05 {
+            guard let socksTarget = await acceptLocalSOCKS5(firstByte: firstByte[0]) else {
                 close()
                 return .ignored
             }
-        }
-        // Reply: No authentication required (0x00) on loopback
-        guard await sendData(Data([0x05, 0x00]), on: client) else {
-            close()
-            return .ignored
-        }
-
-        // 2. Local SOCKS5 Request: [VER=0x05, CMD, RSV, ATYP, DST.ADDR, DST.PORT]
-        guard let reqHeader = await readExact(4, from: client),
-              reqHeader[0] == 0x05 else {
-            close()
-            return .ignored
-        }
-        let command = reqHeader[1]
-        let atyp = reqHeader[3]
-        guard command == 0x01 else { // CONNECT only
-            _ = await sendLocalSocksReply(code: 0x07)
-            close()
-            return .ignored
+            target = socksTarget
+            clientMode = .socks5
+        } else {
+            guard let (httpTarget, mode) = await acceptLocalHTTP(firstByte: firstByte) else {
+                close()
+                return .ignored
+            }
+            target = httpTarget
+            clientMode = mode
         }
 
-        guard let target = await readTarget(atyp: atyp) else {
-            _ = await sendLocalSocksReply(code: 0x08)
-            close()
-            return .ignored
-        }
-
-        // 3. Evaluate routing rule (proxy vs direct)
+        // Evaluate routing rule (proxy vs direct)
         let decision = ProxyRuleMatcher.decide(host: target.host, for: policy.profile)
+        let targetSummary = "\(target.host):\(target.port)"
 
         let connectResult: UpstreamConnectResult
         switch decision {
@@ -487,11 +503,24 @@ private final class AppProxyRelaySession: @unchecked Sendable {
             if decision == .proxy {
                 runtime.recordProxyFailure(host: target.host, message: message)
             }
-            _ = await sendLocalSocksReply(code: replyCode)
+            switch clientMode {
+            case .socks5:
+                _ = await sendLocalSocksReply(code: replyCode)
+            case .httpConnect, .httpPlain:
+                let status = (replyCode == 0x02) ? "403 Forbidden" : "502 Bad Gateway"
+                _ = await sendData(Data("HTTP/1.1 \(status)\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".utf8), on: client)
+            }
             close()
-            return .failed(decision == .proxy ? message : nil)
+            let event = ProxyConnectionEvent(
+                target: targetSummary,
+                isDomain: target.isDomain,
+                route: decision,
+                succeeded: false,
+                detail: message
+            )
+            return .failed(decision == .proxy ? message : nil, event)
 
-        case let .connected(remote, leftover):
+        case let .connected(remote, upstreamLeftover):
             if decision == .proxy {
                 runtime.clearProxyFailure(host: target.host)
             }
@@ -499,21 +528,189 @@ private final class AppProxyRelaySession: @unchecked Sendable {
                 remote.cancel()
                 return .ignored
             }
-            guard await sendLocalSocksReply(code: 0x00) else {
-                close()
-                return .ignored
+
+            switch clientMode {
+            case .socks5:
+                guard await sendLocalSocksReply(code: 0x00) else {
+                    close()
+                    return .ignored
+                }
+            case let .httpConnect(clientLeftover):
+                guard await sendData(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8), on: client) else {
+                    close()
+                    return .ignored
+                }
+                if !clientLeftover.isEmpty {
+                    onBytes(UInt64(clientLeftover.count), 0)
+                    guard await sendData(clientLeftover, on: remote) else {
+                        close()
+                        return .ignored
+                    }
+                }
+            case let .httpPlain(initialUpstreamData):
+                if !initialUpstreamData.isEmpty {
+                    onBytes(UInt64(initialUpstreamData.count), 0)
+                    guard await sendData(initialUpstreamData, on: remote) else {
+                        close()
+                        return .ignored
+                    }
+                }
             }
-            if !leftover.isEmpty {
-                onBytes(0, UInt64(leftover.count))
-                guard await sendData(leftover, on: client) else {
+
+            if !upstreamLeftover.isEmpty {
+                onBytes(0, UInt64(upstreamLeftover.count))
+                guard await sendData(upstreamLeftover, on: client) else {
                     close()
                     return .ignored
                 }
             }
+
             startPump(from: client, to: remote, isClientToUpstream: true)
             startPump(from: remote, to: client, isClientToUpstream: false)
-            return decision == .proxy ? .proxied : .direct
+
+            let event = ProxyConnectionEvent(
+                target: targetSummary,
+                isDomain: target.isDomain,
+                route: decision,
+                succeeded: true
+            )
+            return decision == .proxy ? .proxied(event) : .direct(event)
         }
+    }
+
+    private func acceptLocalSOCKS5(firstByte: UInt8) async -> Target? {
+        guard firstByte == 0x05,
+              let nMethodsData = await readExact(1, from: client) else {
+            return nil
+        }
+        let methodCount = Int(nMethodsData[0])
+        if methodCount > 0 {
+            guard await readExact(methodCount, from: client) != nil else {
+                return nil
+            }
+        }
+        // Reply: No authentication required (0x00) on loopback
+        guard await sendData(Data([0x05, 0x00]), on: client) else {
+            return nil
+        }
+
+        // SOCKS5 Request: [VER=0x05, CMD, RSV, ATYP, DST.ADDR, DST.PORT]
+        guard let reqHeader = await readExact(4, from: client),
+              reqHeader[0] == 0x05 else {
+            return nil
+        }
+        let command = reqHeader[1]
+        let atyp = reqHeader[3]
+        guard command == 0x01 else { // CONNECT only
+            _ = await sendLocalSocksReply(code: 0x07)
+            return nil
+        }
+
+        guard let target = await readTarget(atyp: atyp) else {
+            _ = await sendLocalSocksReply(code: 0x08)
+            return nil
+        }
+        return target
+    }
+
+    private func acceptLocalHTTP(firstByte: Data) async -> (Target, ClientProtocolMode)? {
+        guard let (headerData, leftover) = await readHTTPHeader(initial: firstByte, from: client, timeout: 10),
+              let headerText = String(data: headerData, encoding: .utf8) else {
+            return nil
+        }
+
+        let lines = headerText.components(separatedBy: "\r\n")
+        guard let requestLine = lines.first else { return nil }
+        let parts = requestLine.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+        guard parts.count >= 2 else { return nil }
+
+        let method = String(parts[0]).uppercased()
+        let rawTarget = String(parts[1])
+        let httpVersion = parts.count >= 3 ? String(parts[2]) : "HTTP/1.1"
+
+        if method == "CONNECT" {
+            guard let target = parseAuthorityTarget(rawTarget, defaultPort: 443) else {
+                _ = await sendData(Data("HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".utf8), on: client)
+                return nil
+            }
+            return (target, .httpConnect(clientLeftover: leftover))
+        }
+
+        // Plain HTTP proxy request (e.g. GET http://example.com/path HTTP/1.1)
+        let target: Target
+        let rewrittenPath: String
+        if let components = URLComponents(string: rawTarget),
+           let host = components.host, !host.isEmpty {
+            let port = UInt16(components.port ?? (components.scheme?.lowercased() == "https" ? 443 : 80))
+            target = makeTarget(host: host, port: port)
+            var path = components.percentEncodedPath
+            if path.isEmpty { path = "/" }
+            if let query = components.percentEncodedQuery, !query.isEmpty {
+                path += "?" + query
+            }
+            rewrittenPath = path
+        } else if let hostHeader = lines.dropFirst().first(where: { $0.lowercased().hasPrefix("host:") }) {
+            let hostValue = hostHeader.dropFirst(5).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let parsed = parseAuthorityTarget(hostValue, defaultPort: 80) else { return nil }
+            target = parsed
+            rewrittenPath = rawTarget
+        } else {
+            return nil
+        }
+
+        var rebuiltLines = ["\(method) \(rewrittenPath) \(httpVersion)"]
+        for line in lines.dropFirst() {
+            let lower = line.lowercased()
+            if lower.hasPrefix("proxy-connection:") || lower.hasPrefix("proxy-authorization:") {
+                continue
+            }
+            rebuiltLines.append(line)
+        }
+        var initialData = Data((rebuiltLines.joined(separator: "\r\n") + "\r\n\r\n").utf8)
+        if !leftover.isEmpty {
+            initialData.append(leftover)
+        }
+        return (target, .httpPlain(initialUpstreamData: initialData))
+    }
+
+    private func parseAuthorityTarget(_ raw: String, defaultPort: UInt16) -> Target? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        let host: String
+        let port: UInt16
+
+        if trimmed.hasPrefix("["), let closeIdx = trimmed.firstIndex(of: "]") {
+            host = String(trimmed[trimmed.index(after: trimmed.startIndex)..<closeIdx])
+            let remainder = trimmed[trimmed.index(after: closeIdx)...]
+            if remainder.hasPrefix(":"), let parsed = UInt16(remainder.dropFirst()), parsed > 0 {
+                port = parsed
+            } else {
+                port = defaultPort
+            }
+        } else if let colonIdx = trimmed.lastIndex(of: ":"),
+                  trimmed.firstIndex(of: ":") == colonIdx,
+                  let parsed = UInt16(trimmed[trimmed.index(after: colonIdx)...]),
+                  parsed > 0 {
+            host = String(trimmed[..<colonIdx])
+            port = parsed
+        } else {
+            host = trimmed
+            port = defaultPort
+        }
+
+        guard !host.isEmpty else { return nil }
+        return makeTarget(host: host, port: port)
+    }
+
+    private func makeTarget(host: String, port: UInt16) -> Target {
+        if let ipv4 = IPv4Address(host) {
+            return .ipv4(host, Array(ipv4.rawValue), port)
+        }
+        if let ipv6 = IPv6Address(host) {
+            return .ipv6(host, Array(ipv6.rawValue), port)
+        }
+        return .domain(host, port)
     }
 
     // MARK: - Direct connection (with optional DoH integration)
@@ -874,6 +1071,26 @@ private final class AppProxyRelaySession: @unchecked Sendable {
         return await sendData(reply, on: client)
     }
 
+    private func finishDirection(isClientToUpstream: Bool, destination: NWConnection) {
+        let shouldClose: Bool
+        lock.lock()
+        if isClientToUpstream {
+            clientReadEnded = true
+        } else {
+            upstreamReadEnded = true
+        }
+        shouldClose = clientReadEnded && upstreamReadEnded
+        lock.unlock()
+
+        if shouldClose {
+            close()
+        } else {
+            // Propagate TCP half-close (FIN) so the peer finishes flushing its
+            // response before the connection tears down.
+            destination.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .idempotent)
+        }
+    }
+
     private func startPump(from source: NWConnection, to destination: NWConnection, isClientToUpstream: Bool) {
         source.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, isComplete, error in
             guard let self else { return }
@@ -886,8 +1103,10 @@ private final class AppProxyRelaySession: @unchecked Sendable {
                 }
                 destination.send(content: data, completion: .contentProcessed { [weak self] sendError in
                     guard let self else { return }
-                    if sendError != nil || isComplete || error != nil {
+                    if sendError != nil || error != nil {
                         self.close()
+                    } else if isComplete {
+                        self.finishDirection(isClientToUpstream: isClientToUpstream, destination: destination)
                     } else {
                         self.startPump(from: source, to: destination, isClientToUpstream: isClientToUpstream)
                     }
@@ -895,8 +1114,10 @@ private final class AppProxyRelaySession: @unchecked Sendable {
                 return
             }
 
-            if isComplete || error != nil {
+            if error != nil {
                 self.close()
+            } else if isComplete {
+                self.finishDirection(isClientToUpstream: isClientToUpstream, destination: destination)
             } else {
                 self.startPump(from: source, to: destination, isClientToUpstream: isClientToUpstream)
             }
@@ -907,11 +1128,22 @@ private final class AppProxyRelaySession: @unchecked Sendable {
         from connection: NWConnection,
         timeout: Double
     ) async -> (header: Data, leftover: Data)? {
+        await readHTTPHeader(initial: Data(), from: connection, timeout: timeout)
+    }
+
+    private func readHTTPHeader(
+        initial: Data,
+        from connection: NWConnection,
+        timeout: Double
+    ) async -> (header: Data, leftover: Data)? {
         let delimiter = Data([0x0D, 0x0A, 0x0D, 0x0A]) // \r\n\r\n
-        var buffer = Data()
+        var buffer = initial
+        if let range = buffer.range(of: delimiter) {
+            return (Data(buffer[..<range.lowerBound]), Data(buffer[range.upperBound...]))
+        }
         let deadline = Date().addingTimeInterval(timeout)
 
-        while buffer.count < 8192 {
+        while buffer.count < 16_384 {
             let remaining = deadline.timeIntervalSinceNow
             guard remaining > 0 else { return nil }
 
