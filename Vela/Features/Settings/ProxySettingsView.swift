@@ -302,17 +302,27 @@ struct ProxySettingsView: View {
 
     private var relayStatusSection: some View {
         let stats = env.proxy.relayStats
+        let isNativeDirect = env.proxy.isUsingDirectNativeProxy
         return Section {
             HStack(spacing: 10) {
-                Image(systemName: env.proxy.isRelayRunning ? "checkmark.shield.fill" : "clock.arrow.circlepath")
+                Image(systemName: (isNativeDirect || env.proxy.isRelayRunning) ? "checkmark.shield.fill" : "clock.arrow.circlepath")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(env.proxy.isRelayRunning ? Color(uiColor: .systemGreen) : palette.accent)
+                    .foregroundStyle((isNativeDirect || env.proxy.isRelayRunning) ? Color(uiColor: .systemGreen) : palette.accent)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(env.proxy.isRelayRunning ? "本地中继引擎运行中" : "正在启动本地中继…")
+                    Text(
+                        isNativeDirect
+                            ? "系统原生代理运行中"
+                            : (env.proxy.isRelayRunning ? "本地中继引擎运行中" : "正在启动本地中继…")
+                    )
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(palette.primaryText)
-                    if let port = env.proxy.listeningPort {
+                    if isNativeDirect, let active = proxySettings.activeProfile {
+                        Text("\(active.endpointSummary) · iOS 原生直连通道")
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(palette.secondaryText)
+                    } else if let port = env.proxy.listeningPort {
                         Text("127.0.0.1:\(port) · 活跃连接 \(stats.activeConnections)")
                             .font(.caption)
                             .monospacedDigit()
@@ -324,73 +334,77 @@ struct ProxySettingsView: View {
                     }
                 }
                 Spacer()
-                Button {
-                    env.proxy.refreshStats()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(palette.accent)
+                if !isNativeDirect {
+                    Button {
+                        env.proxy.refreshStats()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(palette.accent)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("刷新中继统计")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("刷新中继统计")
             }
 
-            HStack(spacing: 12) {
-                statPill(title: "代理", value: "\(stats.totalProxiedConnections)", tint: palette.accent)
-                statPill(title: "直连", value: "\(stats.totalDirectConnections)", tint: Color(uiColor: .systemTeal))
-                statPill(title: "失败", value: "\(stats.totalFailedConnections)", tint: stats.totalFailedConnections > 0 ? Color(uiColor: .systemRed) : Color(uiColor: .secondaryLabel))
-            }
+            if !isNativeDirect {
+                HStack(spacing: 12) {
+                    statPill(title: "代理", value: "\(stats.totalProxiedConnections)", tint: palette.accent)
+                    statPill(title: "直连", value: "\(stats.totalDirectConnections)", tint: Color(uiColor: .systemTeal))
+                    statPill(title: "失败", value: "\(stats.totalFailedConnections)", tint: stats.totalFailedConnections > 0 ? Color(uiColor: .systemRed) : Color(uiColor: .secondaryLabel))
+                }
 
-            HStack {
-                Text("累计转发")
-                    .font(.caption)
-                    .foregroundStyle(palette.secondaryText)
-                Spacer()
-                Text("↑ \(formatBytes(stats.bytesSent))  ↓ \(formatBytes(stats.bytesReceived))")
-                    .font(.caption.weight(.medium))
-                    .monospacedDigit()
-                    .foregroundStyle(palette.primaryText)
-            }
-
-            if let lastError = stats.lastError {
-                HStack(alignment: .top, spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.caption)
-                        .foregroundStyle(Color(uiColor: .systemOrange))
-                        .padding(.top, 1)
-                    Text("最近错误：\(lastError)")
+                HStack {
+                    Text("累计转发")
                         .font(.caption)
                         .foregroundStyle(palette.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            if !stats.recentEvents.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("最近连接")
+                    Spacer()
+                    Text("↑ \(formatBytes(stats.bytesSent))  ↓ \(formatBytes(stats.bytesReceived))")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(palette.secondaryText)
-                    ForEach(stats.recentEvents.prefix(5)) { event in
-                        HStack(spacing: 6) {
-                            Image(systemName: event.succeeded ? "checkmark.circle.fill" : "xmark.circle.fill")
-                                .font(.caption2)
-                                .foregroundStyle(event.succeeded ? Color(uiColor: .systemGreen) : Color(uiColor: .systemRed))
-                            Text(event.target)
-                                .font(.system(.caption2, design: .monospaced))
-                                .foregroundStyle(palette.primaryText)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Spacer(minLength: 4)
-                            SettingsStatusCapsule(
-                                text: event.route == .proxy ? "代理" : "直连",
-                                color: event.route == .proxy ? palette.accent : Color(uiColor: .systemTeal)
-                            )
+                        .monospacedDigit()
+                        .foregroundStyle(palette.primaryText)
+                }
+
+                if let lastError = stats.lastError {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(Color(uiColor: .systemOrange))
+                            .padding(.top, 1)
+                        Text("最近错误：\(lastError)")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                if !stats.recentEvents.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("最近连接")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(palette.secondaryText)
+                        ForEach(stats.recentEvents.prefix(5)) { event in
+                            HStack(spacing: 6) {
+                                Image(systemName: event.succeeded ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(event.succeeded ? Color(uiColor: .systemGreen) : Color(uiColor: .systemRed))
+                                Text(event.target)
+                                    .font(.system(.caption2, design: .monospaced))
+                                    .foregroundStyle(palette.primaryText)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Spacer(minLength: 4)
+                                SettingsStatusCapsule(
+                                    text: event.route == .proxy ? "代理" : "直连",
+                                    color: event.route == .proxy ? palette.accent : Color(uiColor: .systemTeal)
+                                )
+                            }
                         }
                     }
                 }
             }
         } header: {
-            Text("中继状态")
+            Text(isNativeDirect ? "运行状态" : "中继状态")
         }
     }
 

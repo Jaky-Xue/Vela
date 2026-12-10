@@ -13,6 +13,7 @@ import WebKit
 
 public extension Notification.Name {
     static let velaProxySettingsChanged = Notification.Name("org.vela.browser.proxy-settings-changed")
+    static let velaSecureDnsSettingsChanged = Notification.Name("org.vela.browser.secure-dns-settings-changed")
 }
 
 @MainActor
@@ -23,8 +24,10 @@ public final class AppProxyService {
     private let runtime: AppProxyRuntime
     private var relayServer: LocalAppProxyServer?
     private var applyTask: Task<Void, Never>?
+    @ObservationIgnored private let secureDnsObserver = NotificationObserverToken()
 
     public private(set) var isRelayRunning = false
+    public private(set) var isUsingDirectNativeProxy = false
     public private(set) var listeningPort: UInt16?
     public private(set) var relayError: String?
     public private(set) var relayStats: ProxyRelayStats = .zero
@@ -36,10 +39,11 @@ public final class AppProxyService {
     public private(set) var exitIPInfo: ProxyExitIPInfo?
     public private(set) var exitIPError: String?
 
-    /// Fast HTTPS 204/200 probe endpoints. Cloudflare's 204 endpoint responds
-    /// with zero body; Apple's success page serves as a clean fallback.
+    /// Fast HTTPS 204 probe endpoints for global connectivity verification.
+    /// Cloudflare's 204 endpoint responds with zero body; Google's gstatic 204
+    /// endpoint serves as a global fallback (avoiding domestic-only false positives).
     public static let defaultProbeURL = URL(string: "https://cp.cloudflare.com/generate_204")!
-    public static let fallbackProbeURL = URL(string: "https://www.apple.com/library/test/success.html")!
+    public static let fallbackProbeURL = URL(string: "https://www.gstatic.com/generate_204")!
 
     public init(
         settings: SettingsService,
@@ -49,6 +53,16 @@ public final class AppProxyService {
         self.settings = settings
         self.keychain = KeychainStore(service: keychainService)
         self.runtime = runtime
+        self.secureDnsObserver.token = NotificationCenter.default.addObserver(
+            forName: .velaSecureDnsSettingsChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.settings.proxySettings.isEffectivelyEnabled else { return }
+                self.applyCurrentProxy()
+            }
+        }
     }
 
     public var proxySettings: AppProxySettings {
@@ -63,8 +77,11 @@ public final class AppProxyService {
         guard settings.proxySettings.isEffectivelyEnabled, let profile = activeProfile else {
             return ""
         }
-        if isRelayRunning {
+        if isUsingDirectNativeProxy {
             return "运行中 · \(profile.protocolType.displayName)"
+        }
+        if isRelayRunning {
+            return "中继中 · \(profile.protocolType.displayName)"
         }
         return "已开启 · \(profile.protocolType.displayName)"
     }
@@ -155,6 +172,46 @@ public final class AppProxyService {
             return
         }
 
+        let dohEnabled = (settings.secureDns.mode != .off) || (runtime.dohPolicy != nil)
+        let needsRelay = AppProxyBuilder.requiresLocalRelay(for: profile, dohEnabled: dohEnabled)
+        let directCredential: (username: String, password: String)? = {
+            guard profile.requiresAuth else { return nil }
+            let user = profile.username.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (!user.isEmpty && !pass.isEmpty) ? (user, pass) : nil
+        }()
+
+        // Prefer iOS 17+ native Network.ProxyConfiguration directly whenever
+        // neither CIDR rules nor DoH handoff require the local loopback relay.
+        // This eliminates the extra loopback hop, background listener suspension,
+        // and matches the exact direct transport validated by `testProxy`.
+        if !needsRelay {
+            relayServer?.stop()
+            relayServer = nil
+            isRelayRunning = false
+            listeningPort = nil
+            relayStats = .zero
+
+            do {
+                let nativeConfig = try AppProxyBuilder.makeConfiguration(for: profile, password: pass, forProbe: false)
+                isUsingDirectNativeProxy = true
+                relayError = nil
+                runtime.resetProxyFailures()
+                runtime.update(
+                    webConfigurations: [nativeConfig],
+                    appServiceConfigurations: current.applyToAppServices ? [nativeConfig] : [],
+                    credential: directCredential,
+                    usesUnifiedRelay: false
+                )
+                syncWebKitDataStores()
+                return
+            } catch {
+                relayError = error.localizedDescription
+                stopRelayAndUnbind(preserveError: true)
+                return
+            }
+        }
+
+        isUsingDirectNativeProxy = false
         let policy = LocalAppProxyServer.UpstreamPolicy(profile: profile, password: pass)
 
         // If the loopback relay is already running, hot-swap the upstream policy
@@ -179,15 +236,10 @@ public final class AppProxyService {
             guard let data = keychain.read(account: id) else { return nil }
             return String(data: data, encoding: .utf8)
         }
-        let fallbackCredential: (username: String, password: String)? = {
-            guard profile.requiresAuth else { return nil }
-            let user = profile.username.trimmingCharacters(in: .whitespacesAndNewlines)
-            return (!user.isEmpty && !pass.isEmpty) ? (user, pass) : nil
-        }()
         runtime.update(
             webConfigurations: fallbackConfigs,
             appServiceConfigurations: current.applyToAppServices ? fallbackConfigs : [],
-            credential: fallbackCredential,
+            credential: directCredential,
             usesUnifiedRelay: false
         )
         syncWebKitDataStores()
@@ -233,7 +285,14 @@ public final class AppProxyService {
     /// Re-verifies the loopback relay when the app returns to foreground,
     /// because iOS may reclaim listening sockets while an app is suspended.
     public func ensureRunningIfNeeded() {
-        guard settings.proxySettings.isEffectivelyEnabled else { return }
+        guard settings.proxySettings.isEffectivelyEnabled, let profile = activeProfile else { return }
+        let dohEnabled = (settings.secureDns.mode != .off) || (runtime.dohPolicy != nil)
+        if !AppProxyBuilder.requiresLocalRelay(for: profile, dohEnabled: dohEnabled) {
+            if !isUsingDirectNativeProxy || runtime.webConfigurations.isEmpty {
+                applyCurrentProxy()
+            }
+            return
+        }
         if let relayServer, relayServer.isRunning, relayServer.port != nil {
             refreshStats()
             return
@@ -260,6 +319,7 @@ public final class AppProxyService {
 
     private func handleRelayDropped(error: Error) {
         isRelayRunning = false
+        isUsingDirectNativeProxy = false
         listeningPort = nil
         relayError = error.localizedDescription
         // Attempt clean recovery if proxy is still enabled.
@@ -274,6 +334,7 @@ public final class AppProxyService {
         relayServer?.stop()
         relayServer = nil
         isRelayRunning = false
+        isUsingDirectNativeProxy = false
         listeningPort = nil
         if !preserveError {
             relayError = nil
@@ -513,16 +574,34 @@ public final class AppProxyService {
         sessionConfig.urlCache = nil
         sessionConfig.waitsForConnectivity = false
         sessionConfig.requestCachePolicy = .reloadIgnoringLocalCacheData
-        sessionConfig.timeoutIntervalForRequest = 6
-        sessionConfig.timeoutIntervalForResource = 8
-        if viaProxy {
-            let activeConfigs = runtime.webConfigurations
-            if !activeConfigs.isEmpty {
-                sessionConfig.proxyConfigurations = activeConfigs
+        sessionConfig.timeoutIntervalForRequest = 8
+        sessionConfig.timeoutIntervalForResource = 12
+
+        var probeCredential: (username: String, password: String)?
+        if viaProxy, let profile = activeProfile {
+            let pass = password(forProfileId: profile.id)
+            if profile.requiresAuth {
+                let user = profile.username.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !user.isEmpty && !pass.isEmpty {
+                    probeCredential = (user, pass)
+                }
+            }
+            // In native direct mode or domain-scoped mode, probe with a dedicated
+            // `forProbe: true` configuration so exit-IP check always traverses the
+            // active upstream proxy cleanly (even if exit-IP hosts aren't in matchDomains).
+            if isUsingDirectNativeProxy || profile.routingMode == .onlyMatchingDomains,
+               let directConfig = try? AppProxyBuilder.makeConfiguration(for: profile, password: pass, forProbe: true) {
+                sessionConfig.proxyConfigurations = [directConfig]
+            } else {
+                let activeConfigs = runtime.webConfigurations
+                if !activeConfigs.isEmpty {
+                    sessionConfig.proxyConfigurations = activeConfigs
+                }
             }
         }
 
-        let session = URLSession(configuration: sessionConfig)
+        let delegate = ProxyProbeSessionDelegate(credential: probeCredential)
+        let session = URLSession(configuration: sessionConfig, delegate: delegate, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
 
         var lastErrorDescription: String?
@@ -540,11 +619,29 @@ public final class AppProxyService {
                     return parsed
                 }
             } catch {
-                lastErrorDescription = error.localizedDescription
+                lastErrorDescription = Self.describeExitIPError(error)
             }
         }
 
-        // 2. ipwho.is: returns IP + country/city + ISP.
+        // 2. api.ip.sb: fast global GeoIP JSON (ip, country, city, isp).
+        if let ipsbURL = URL(string: "https://api.ip.sb/geoip") {
+            var req = URLRequest(url: ipsbURL)
+            req.assumesHTTP3Capable = false
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            req.setValue("curl/8.0", forHTTPHeaderField: "User-Agent")
+            do {
+                let (data, response) = try await session.data(for: req)
+                if (response as? HTTPURLResponse)?.statusCode == 200,
+                   let parsed = Self.parseExitIPJSON(data, viaProxy: viaProxy) {
+                    exitIPInfo = parsed
+                    return parsed
+                }
+            } catch {
+                lastErrorDescription = Self.describeExitIPError(error)
+            }
+        }
+
+        // 3. ipwho.is: returns IP + country/city + ISP.
         if let primaryURL = URL(string: "https://ipwho.is/") {
             var req = URLRequest(url: primaryURL)
             req.assumesHTTP3Capable = false
@@ -557,11 +654,11 @@ public final class AppProxyService {
                     return parsed
                 }
             } catch {
-                lastErrorDescription = error.localizedDescription
+                lastErrorDescription = Self.describeExitIPError(error)
             }
         }
 
-        // 3. api.ipify.org fallback.
+        // 4. api.ipify.org fallback.
         if let fallbackURL = URL(string: "https://api.ipify.org?format=json") {
             var req = URLRequest(url: fallbackURL)
             req.assumesHTTP3Capable = false
@@ -574,12 +671,30 @@ public final class AppProxyService {
                     return parsed
                 }
             } catch {
-                lastErrorDescription = error.localizedDescription
+                lastErrorDescription = Self.describeExitIPError(error)
             }
         }
 
         exitIPError = lastErrorDescription ?? "无法获取出口 IP，请检查代理连通性"
         return nil
+    }
+
+    private static func describeExitIPError(_ error: Error) -> String {
+        let nsError = error as NSError
+        if nsError.domain == NSPOSIXErrorDomain && nsError.code == 80 {
+            return "代理身份认证失败，请核对用户名和密码"
+        }
+        switch nsError.code {
+        case NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateUntrusted,
+             NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorServerCertificateNotYetValid:
+            return "TLS 安全连接失败（错误码 \(nsError.code)），代理节点可能重置了 TLS 握手或证书不可信"
+        case NSURLErrorTimedOut:
+            return "检测出口 IP 超时，请检查代理节点连通性"
+        case NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost:
+            return "代理连接被中断或无法连接（错误码 \(nsError.code)）"
+        default:
+            return error.localizedDescription
+        }
     }
 
     public nonisolated static func parseCloudflareTrace(_ data: Data, viaProxy: Bool) -> ProxyExitIPInfo? {

@@ -144,11 +144,14 @@ public final class LocalAppProxyServer: @unchecked Sendable {
 
         stop()
 
-        let parameters = NWParameters.tcp
+        let tcpOptions = NWProtocolTCP.Options()
+        tcpOptions.noDelay = true
+        let parameters = NWParameters(tls: nil, tcp: tcpOptions)
         parameters.allowLocalEndpointReuse = true
         parameters.requiredInterfaceType = .loopback
+        parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
 
-        let newListener = try NWListener(using: parameters, on: .any)
+        let newListener = try NWListener(using: parameters)
 
         return try await withCheckedThrowingContinuation { continuation in
             let gate = RelayOneShotFlag()
@@ -203,6 +206,24 @@ public final class LocalAppProxyServer: @unchecked Sendable {
 
                     if gate.tryClaim() {
                         continuation.resume(throwing: ServerError.failedToBindPort)
+                    }
+
+                case let .waiting(error):
+                    // After startup, iOS background suspension can move a loopback
+                    // listener into `.waiting` without transitioning to `.failed`.
+                    self.stateLock.lock()
+                    let wasRunning = (self.listener === newListener && self.running)
+                    if wasRunning {
+                        self.running = false
+                        self.currentPort = nil
+                        self.listener = nil
+                    }
+                    let failureCallback = self.onListenerFailure
+                    self.stateLock.unlock()
+
+                    if wasRunning {
+                        newListener.cancel()
+                        failureCallback?(error)
                     }
 
                 default:
@@ -470,6 +491,10 @@ private final class AppProxyRelaySession: @unchecked Sendable {
             }
             target = socksTarget
             clientMode = .socks5
+        } else if firstByte[0] == 0x16 {
+            // Unexpected raw TLS ClientHello on plaintext loopback relay port.
+            close()
+            return .failed("本地中继收到意外的 TLS 握手字节", nil)
         } else {
             guard let (httpTarget, mode) = await acceptLocalHTTP(firstByte: firstByte) else {
                 close()
@@ -730,7 +755,7 @@ private final class AppProxyRelaySession: @unchecked Sendable {
             do {
                 let resolution = try await dohPolicy.resolver.resolve(host: host)
                 for ip in resolution.addresses {
-                    if let conn = await openRawTCP(host: NWEndpoint.Host(ip), port: port, tlsOptions: nil, timeout: 8) {
+                    if case let .success(conn) = await openRawTCP(host: NWEndpoint.Host(ip), port: port, tlsOptions: nil, timeout: 8) {
                         dnsRuntime.clearDNSFailure(host: host)
                         return .connected(conn, leftover: Data())
                     }
@@ -747,7 +772,7 @@ private final class AppProxyRelaySession: @unchecked Sendable {
         }
 
         let cleaned = DNSWireCodec.stripIPv6Brackets(host)
-        if let conn = await openRawTCP(host: NWEndpoint.Host(cleaned), port: port, tlsOptions: nil, timeout: 10) {
+        if case let .success(conn) = await openRawTCP(host: NWEndpoint.Host(cleaned), port: port, tlsOptions: nil, timeout: 10) {
             return .connected(conn, leftover: Data())
         }
         return .failed(socksReply: 0x04, message: "直连目标 \(host):\(port) 失败")
@@ -781,13 +806,18 @@ private final class AppProxyRelaySession: @unchecked Sendable {
             tlsOptions = nil
         }
 
-        guard let upstreamConn = await openRawTCP(
+        let connectOutcome = await openRawTCP(
             host: NWEndpoint.Host(proxyHost),
             port: numericPort,
             tlsOptions: tlsOptions,
             timeout: 10
-        ) else {
-            return .failed(socksReply: 0x04, message: "无法连接到代理服务器 \(proxyHost):\(profile.port)")
+        )
+        let upstreamConn: NWConnection
+        switch connectOutcome {
+        case let .success(conn):
+            upstreamConn = conn
+        case let .failure(error):
+            return .failed(socksReply: 0x04, message: "无法连接到代理服务器 \(proxyHost):\(profile.port)（\(error.localizedDescription)）")
         }
 
         let handshakeResult: UpstreamConnectResult
@@ -912,8 +942,13 @@ private final class AppProxyRelaySession: @unchecked Sendable {
                   await readExact(Int(lenBuf[0]) + 2, from: connection, timeout: 5) != nil else {
                 return .failed(socksReply: 0x01, message: "上游 SOCKS5 响应不完整")
             }
+        case 0x00:
+            // Some minimal SOCKS5 servers zero-fill ATYP=0x00 with 6 trailing zero bytes.
+            if rep == 0x00 {
+                _ = await readExact(6, from: connection, timeout: 2)
+            }
         default:
-            return .failed(socksReply: 0x01, message: "上游 SOCKS5 响应地址类型异常")
+            return .failed(socksReply: 0x01, message: "上游 SOCKS5 响应地址类型异常（ATYP=\(replyAtyp)）")
         }
 
         if rep == 0x00 {
@@ -1014,14 +1049,14 @@ private final class AppProxyRelaySession: @unchecked Sendable {
         port: UInt16,
         tlsOptions: NWProtocolTLS.Options?,
         timeout: Double
-    ) async -> NWConnection? {
-        guard let nwPort = NWEndpoint.Port(rawValue: port) else { return nil }
-        let params: NWParameters
-        if let tlsOptions {
-            params = NWParameters(tls: tlsOptions, tcp: NWProtocolTCP.Options())
-        } else {
-            params = NWParameters.tcp
+    ) async -> Result<NWConnection, NWError> {
+        guard let nwPort = NWEndpoint.Port(rawValue: port) else {
+            return .failure(.posix(.EINVAL))
         }
+        let tcpOptions = NWProtocolTCP.Options()
+        tcpOptions.noDelay = true
+        tcpOptions.enableKeepalive = true
+        let params = NWParameters(tls: tlsOptions, tcp: tcpOptions)
         // Always bypass system/app proxy configs when dialing the upstream proxy
         // or direct target so this relay never loops back into itself.
         params.preferNoProxies = true
@@ -1038,7 +1073,7 @@ private final class AppProxyRelaySession: @unchecked Sendable {
                 if gate.tryClaim() {
                     conn.stateUpdateHandler = nil
                     conn.cancel()
-                    continuation.resume(returning: nil)
+                    continuation.resume(returning: .failure(.posix(.ETIMEDOUT)))
                 }
             }
             timer.resume()
@@ -1049,14 +1084,21 @@ private final class AppProxyRelaySession: @unchecked Sendable {
                     timer.cancel()
                     if gate.tryClaim() {
                         conn.stateUpdateHandler = nil
-                        continuation.resume(returning: conn)
+                        continuation.resume(returning: .success(conn))
                     }
-                case .failed, .cancelled:
+                case let .failed(error):
                     timer.cancel()
                     if gate.tryClaim() {
                         conn.stateUpdateHandler = nil
                         conn.cancel()
-                        continuation.resume(returning: nil)
+                        continuation.resume(returning: .failure(error))
+                    }
+                case .cancelled:
+                    timer.cancel()
+                    if gate.tryClaim() {
+                        conn.stateUpdateHandler = nil
+                        conn.cancel()
+                        continuation.resume(returning: .failure(.posix(.ECANCELED)))
                     }
                 default:
                     break

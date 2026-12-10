@@ -238,6 +238,7 @@ public final class SecureDnsService {
     private func syncWebKitDataStores() {
         WKWebsiteDataStore.default().proxyConfigurations = runtime.webConfigurations
         NotificationCenter.default.post(name: .velaProxySettingsChanged, object: self)
+        NotificationCenter.default.post(name: .velaSecureDnsSettingsChanged, object: self)
     }
 
     // MARK: - Settings mutations

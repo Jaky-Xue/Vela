@@ -1163,9 +1163,11 @@ extension BrowserWebCoordinator: BrowserWebViewConfigurationProviding {
     public func makeConfiguration(for tab: BrowserTabState) -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
 
-        configuration.websiteDataStore = tab.privacyMode == .private
+        let dataStore = tab.privacyMode == .private
             ? privateWebsiteDataStore()
             : WKWebsiteDataStore.default()
+        dataStore.proxyConfigurations = AppProxyRuntime.shared.webConfigurations
+        configuration.websiteDataStore = dataStore
 
         let controller = WKUserContentController()
         configuration.userContentController = controller

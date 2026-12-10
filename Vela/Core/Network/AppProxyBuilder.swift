@@ -200,6 +200,29 @@ public enum AppProxyBuilder {
         return excluded
     }
 
+    /// Returns true only when the local loopback relay engine is needed:
+    /// - Secure DNS (DoH) is active alongside the proxy (to resolve direct/bypassed
+    ///   traffic via DoH without chaining two WebKit proxies), OR
+    /// - The active profile uses IPv4/IPv6 CIDR routing rules that Apple's native
+    ///   `ProxyConfiguration.excludedDomains` / `matchDomains` cannot express.
+    ///
+    /// For standard HTTP/HTTPS/SOCKS5 profiles without CIDR or DoH, binding
+    /// Apple's native `Network.ProxyConfiguration` directly avoids the extra
+    /// loopback hop, background listener suspension, and TLS relay overhead.
+    public static func requiresLocalRelay(for profile: ProxyProfile, dohEnabled: Bool) -> Bool {
+        if dohEnabled {
+            return true
+        }
+        let rules: [String]
+        switch profile.routingMode {
+        case .global:
+            rules = normalizeDomains(profile.bypassDomains)
+        case .onlyMatchingDomains:
+            rules = normalizeDomains(profile.matchDomains)
+        }
+        return rules.contains { ProxyRuleMatcher.isCIDR($0) }
+    }
+
     public static func makeConfiguration(
         for profile: ProxyProfile,
         password: String,

@@ -682,6 +682,87 @@ final class AppProxyTests: XCTestCase {
         XCTAssertEqual(info?.viaProxy, true)
     }
 
+    func testRequiresLocalRelayOnlyForCIDRorDoH() {
+        let simpleGlobal = ProxyProfile(
+            protocolType: .socks5,
+            host: "127.0.0.1",
+            port: 4067,
+            routingMode: .global,
+            bypassDomains: ["localhost", "127.0.0.1", "::1", "*.local"]
+        )
+        XCTAssertFalse(AppProxyBuilder.requiresLocalRelay(for: simpleGlobal, dohEnabled: false))
+        XCTAssertTrue(AppProxyBuilder.requiresLocalRelay(for: simpleGlobal, dohEnabled: true))
+
+        let cidrGlobal = ProxyProfile(
+            protocolType: .socks5,
+            host: "127.0.0.1",
+            port: 4067,
+            routingMode: .global,
+            bypassDomains: ["localhost", "192.168.0.0/16"]
+        )
+        XCTAssertTrue(AppProxyBuilder.requiresLocalRelay(for: cidrGlobal, dohEnabled: false))
+
+        let simpleMatch = ProxyProfile(
+            protocolType: .http,
+            host: "127.0.0.1",
+            port: 7890,
+            routingMode: .onlyMatchingDomains,
+            matchDomains: ["*.youtube.com", "googlevideo.com"]
+        )
+        XCTAssertFalse(AppProxyBuilder.requiresLocalRelay(for: simpleMatch, dohEnabled: false))
+    }
+
+    func testParseExitIPJSONHandlesIPSBGeoIPPayload() {
+        let ipsb = Data("""
+        {"ip":"198.51.100.99","country":"Singapore","city":"Singapore","isp":"Cloudflare Inc"}
+        """.utf8)
+        let parsed = AppProxyService.parseExitIPJSON(ipsb, viaProxy: true)
+        XCTAssertEqual(parsed?.ip, "198.51.100.99")
+        XCTAssertEqual(parsed?.location, "Singapore Singapore")
+        XCTAssertEqual(parsed?.isp, "Cloudflare Inc")
+        XCTAssertEqual(parsed?.viaProxy, true)
+    }
+
+    func testNativeDirectSOCKS5ProxyConfigurationRelaysHTTPSWithRemoteDNS() async throws {
+        let socksUpstream = try await startRealForwardingSOCKS5Proxy()
+        defer { socksUpstream.listener.cancel() }
+
+        let profile = ProxyProfile(
+            name: "NativeSOCKS5",
+            protocolType: .socks5,
+            host: "127.0.0.1",
+            port: Int(socksUpstream.port),
+            routingMode: .global,
+            bypassDomains: ["localhost"]
+        )
+        let nativeConfig = try AppProxyBuilder.makeConfiguration(for: profile, password: "", forProbe: true)
+
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.httpCookieStorage = nil
+        sessionConfig.urlCredentialStorage = nil
+        sessionConfig.urlCache = nil
+        sessionConfig.waitsForConnectivity = false
+        sessionConfig.requestCachePolicy = .reloadIgnoringLocalCacheData
+        sessionConfig.timeoutIntervalForRequest = 10
+        sessionConfig.timeoutIntervalForResource = 15
+        sessionConfig.proxyConfigurations = [nativeConfig]
+
+        let session = URLSession(configuration: sessionConfig)
+        defer { session.invalidateAndCancel() }
+
+        for urlString in [
+            "https://www.cloudflare.com/cdn-cgi/trace",
+            "https://www.youtube.com/generate_204"
+        ] {
+            var req = URLRequest(url: URL(string: urlString)!)
+            req.assumesHTTP3Capable = false
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            let (_, response) = try await session.data(for: req)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+            XCTAssertTrue((200...299).contains(status), "Unexpected status \(status) for \(urlString)")
+        }
+    }
+
     // MARK: - End-to-end URLSession & WKWebView HTTPS tests through LocalAppProxyServer
 
     func testURLSessionHTTPSThroughLocalAppProxyServerViaUpstreamHTTPAndSOCKS5() async throws {
