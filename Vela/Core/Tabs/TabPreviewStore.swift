@@ -56,6 +56,12 @@ final class TabPreviewStore {
         pruneIfNeeded()
     }
 
+    /// Memory-only lookup for immediate synchronous renders (such as lifted
+    /// floating cards during drag), avoiding disk I/O on the main actor.
+    func cachedImage(for tabId: String) -> UIImage? {
+        cache.object(forKey: tabId as NSString)
+    }
+
     func image(for tabId: String) -> UIImage? {
         if let cached = cache.object(forKey: tabId as NSString) { return cached }
         guard !pendingClear, !blockedReads.contains(tabId), let directory else { return nil }

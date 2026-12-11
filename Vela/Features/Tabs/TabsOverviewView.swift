@@ -2,8 +2,9 @@
 //  TabsOverviewView.swift
 //  Vela
 //
-//  Stable page-card identities, an appearance-aware background and restrained motion.
-//  The privacy split is applied before the first body render, including locked sessions.
+//  Stable page-card identities, screen-proportional card geometry, blurred
+//  shimmer loading placeholders, and unified long-press edit / drag-reorder /
+//  upward-swipe-to-delete interaction.
 //
 
 import SwiftUI
@@ -35,6 +36,7 @@ struct TabsOverviewView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.browserReduceTransparency) private var reduceTransparency
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var showPrivateTabs = false
     @State private var didSyncMode = false
     @State private var pendingPrivateUnlock = false
@@ -42,7 +44,34 @@ struct TabsOverviewView: View {
     @State private var searchQuery = ""
     @Namespace private var modeAnimation
     @FocusState private var searchFieldFocused: Bool
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    /// Coordinate space shared by the grid, floating dragged card, delete drop
+    /// zone, and floating edit menu.
+    private static let tabDragSpace = "vela.tabs.overview.drag"
+    private static let gridRowSpacing: CGFloat = 20
+    private static let deleteZoneMaxY: CGFloat = 112
+
+    @State private var overviewSize: CGSize = .zero
+    @State private var draggingTabID: String?
+    @GestureState private var heldTabID: String?
+    @State private var tabDragTranslation: CGSize = .zero
+    @State private var tabDragPredictedTranslation: CGSize = .zero
+    @State private var tabDragFingerLocation: CGPoint = .zero
+    @State private var tabDragStartCenter: CGPoint = .zero
+    @State private var tabDragStartSize: CGSize = .zero
+    @State private var isArmedForDelete = false
+    @State private var tabGridFrame: CGRect = .zero
+    @State private var tabCellHeights: [Int: CGFloat] = [:]
+    @State private var suppressTabTap = false
+    @State private var menuTabID: String?
+
+    /// A card that was just released in delete state, animated flying upward
+    /// while the underlying grid immediately reflows.
+    @State private var flyingOutTab: BrowserTabState?
+    @State private var flyingOutPosition: CGPoint = .zero
+    @State private var flyingOutSize: CGSize = .zero
+    @State private var flyingOutAspect: CGFloat = 0.58
+    @State private var flyingOutProgress: CGFloat = 0
 
     private var tabManager: TabManager { env.tabManager }
 
@@ -52,15 +81,13 @@ struct TabsOverviewView: View {
         displaysPrivateTabs ? .private : .regular
     }
 
+    private var isRegularWidth: Bool {
+        horizontalSizeClass == .regular
+    }
+
     /// The tabs of the mode on screen, narrowed by the search field when it
     /// has text. The pinned rail and the grid are two views of this one list,
     /// so a search reaches into both.
-    ///
-    /// The home tab is not one of the cards: it is what the browser shows once
-    /// every page is gone. While any page tab exists it stays out of the grid
-    /// — including when the user is looking at it — so 主页 appears in the
-    /// strip only after the last page has been closed, which is also the
-    /// moment it is the one card left behind.
     private var visibleTabs: [BrowserTabState] {
         let tabs = displaysPrivateTabs ? tabManager.privateTabs : tabManager.regularTabs
         let realTabs = tabs.filter { !$0.isHome }
@@ -72,11 +99,6 @@ struct TabsOverviewView: View {
         }
     }
 
-    /// The count shown beside a mode's name.
-    ///
-    /// It matches the cards this screen draws: the pages, or the single 主页
-    /// card when no page is left. The toolbar badge keeps counting pages only;
-    /// that badge is about the strip, not this screen.
     private func overviewTabCount(_ mode: BrowserSessionPrivacyMode) -> Int {
         let tabs = mode == .private ? tabManager.privateTabs : tabManager.regularTabs
         let realTabs = tabs.filter { !$0.isHome }
@@ -86,15 +108,18 @@ struct TabsOverviewView: View {
     private var pinnedTabs: [BrowserTabState] { visibleTabs.filter(\.pinned) }
     private var unpinnedTabs: [BrowserTabState] { visibleTabs.filter { !$0.pinned } }
 
+    private var currentCardAspect: CGFloat {
+        TabOverviewMetrics.cardAspect(
+            containerSize: overviewSize,
+            isRegularWidth: isRegularWidth
+        )
+    }
+
+    private var currentAspectBucket: Int {
+        Int((currentCardAspect * 100).rounded())
+    }
+
     var body: some View {
-        // The backdrop is a background, never a ZStack sibling. A
-        // `scaledToFill` picture reports its own oversized layout size back
-        // up the tree — a portrait print in a landscape window asks for the
-        // window's width at a portrait's height — and as a sibling it sized
-        // this whole surface: the stack then laid out against that inflated
-        // height, its header pushed off-screen above and the grid drawn at
-        // the print's aspect instead of the screen's. A background is
-        // proposed the content's size and cannot grow it.
         Group {
             if displaysPrivateTabs && isLocked {
                 lockedState
@@ -104,6 +129,49 @@ struct TabsOverviewView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { backgroundLayer }
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: TabOverviewSizeKey.self,
+                    value: proxy.size
+                )
+            }
+        }
+        .onPreferenceChange(TabOverviewSizeKey.self) { size in
+            overviewSize = size
+        }
+        .coordinateSpace(.named(Self.tabDragSpace))
+        .overlay(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                tabMenuLayer
+                    .allowsHitTesting(heldTabID == nil)
+                floatingTabLayer
+                flyingOutTabLayer
+            }
+        }
+        .overlay(alignment: .top) {
+            if draggingTabID != nil {
+                deleteDropZoneBanner
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(BrowserMotion.notice(reduceMotion), value: draggingTabID != nil)
+        .onChange(of: heldTabID) { previous, current in
+            if let current, draggingTabID == nil {
+                showTabMenu(id: current)
+            } else if current == nil, let previous {
+                if draggingTabID == previous {
+                    endTabDrag()
+                } else {
+                    DispatchQueue.main.async { suppressTabTap = false }
+                }
+            }
+        }
+        .onChange(of: unpinnedTabs.map(\.id)) { _, ids in
+            if let menuTabID, !ids.contains(menuTabID) {
+                closeTabMenu()
+            }
+        }
         .task { await prepare() }
         .sheet(isPresented: $pendingPrivateUnlock) {
             PrivateUnlockSheet(
@@ -116,30 +184,18 @@ struct TabsOverviewView: View {
         }
     }
 
-    /// The lock setting, asked of the environment so it shares one verified
-    /// state with the sidebar: verifying here also unlocks the iPad column,
-    /// and a backgrounded app re-locks both at once.
     private var isLocked: Bool {
         env.requiresPrivateAuthentication
     }
 
     // MARK: - Background
 
-    /// The page you came from, under frosted glass. Safari's overview does
-    /// this rather than a flat fill, and the result is what makes the
-    /// take-over read as "the same place, pulled back" instead of a new
-    /// screen. The material is what does the blurring: the page is still in
-    /// the window behind this layer, so a system blur is the honest way to
-    /// show it dimmed rather than replacing it with a gradient that has
-    /// nothing to do with what the user was reading.
     private var backgroundLayer: some View {
         ZStack {
             if reduceTransparency {
                 palette.surface
             } else {
                 Rectangle().fill(.ultraThinMaterial)
-                // A whisper of the palette surface keeps cards and labels
-                // readable over a busy page.
                 palette.surface.opacity(0.12)
             }
         }
@@ -177,23 +233,9 @@ struct TabsOverviewView: View {
         .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 16)
     }
 
-    /// The round translucent button the header's actions live in — the shape
-    /// Safari's overview buttons use against the blurred page behind them.
-    private func headerCircle(_ systemName: String) -> some View {
-        Image(systemName: systemName)
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(palette.primaryText)
-            .frame(width: 44, height: 44)
-            .overviewGlass(Circle())
-    }
-
-    /// The actions the old bottom bar carried, parked where Safari parks its
-    /// own overflow: the round ellipsis at the header's leading edge.
     private var overflowMenu: some View {
         Menu {
             Button {
-                // Reopen is scoped to the mode being viewed, so a private tab
-                // can never be restored into the regular list.
                 if tabManager.reopenLastClosedTab(privacyMode: currentMode) != nil {
                     onClose()
                 }
@@ -203,6 +245,7 @@ struct TabsOverviewView: View {
             .disabled(tabManager.recentlyClosed.allSatisfy { $0.privacyMode != currentMode })
 
             Button(role: .destructive) {
+                closeTabMenu()
                 withAnimation(BrowserMotion.layout(reduceMotion)) {
                     tabManager.closeAllTabs(privacyMode: currentMode)
                 }
@@ -232,6 +275,7 @@ struct TabsOverviewView: View {
             .accessibilityLabel("新建标签页")
 
             Button {
+                closeTabMenu()
                 if isSearching {
                     withAnimation(BrowserMotion.layout(reduceMotion)) {
                         isSearching = false
@@ -241,8 +285,6 @@ struct TabsOverviewView: View {
                     withAnimation(BrowserMotion.layout(reduceMotion)) {
                         isSearching = true
                     }
-                    // The field has to exist before it can take focus, so the
-                    // request waits one runloop turn for the insertion.
                     DispatchQueue.main.async { searchFieldFocused = true }
                 }
             } label: {
@@ -270,12 +312,6 @@ struct TabsOverviewView: View {
         }
     }
 
-    /// Mode and count in one capsule, as Safari's private indicator is. It is
-    /// a menu: tapping it is how the mode switches, with the current mode
-    /// check-marked in the list.
-    /// Mode and count in one segmented capsule, Safari's private indicator
-    /// turned into the switch itself: both modes sit visible with their own
-    /// counts, and tapping the other side is the switch — no menu in between.
     private var modePill: some View {
         HStack(spacing: 4) {
             modeSegment(
@@ -317,8 +353,6 @@ struct TabsOverviewView: View {
             .padding(.vertical, 7)
             .background {
                 if isActive {
-                    // The active side is the brighter capsule, the way
-                    // Safari's own indicator reads.
                     if reduceMotion { Capsule().fill(palette.card) }
                     else { Capsule().fill(palette.card).matchedGeometryEffect(id: "mode", in: modeAnimation) }
                 }
@@ -331,16 +365,12 @@ struct TabsOverviewView: View {
 
     private func switchMode(to isPrivate: Bool) {
         guard isPrivate != displaysPrivateTabs else { return }
+        closeTabMenu()
         withAnimation(BrowserMotion.layout(reduceMotion)) {
             showPrivateTabs = isPrivate
-            // The search was over one mode's tabs; the other mode starts
-            // unfiltered and with the field closed.
             searchQuery = ""
             isSearching = false
         }
-        // The system prompt is the answer to "open the private grid", so it
-        // appears as the mode changes rather than waiting for a second tap on
-        // the lock screen.
         if isPrivate && isLocked {
             pendingPrivateUnlock = true
         }
@@ -390,8 +420,6 @@ struct TabsOverviewView: View {
         .padding(.top, BrowserSpacing.tight)
     }
 
-    /// Pinned tabs live above the grid as compact chips, the way Safari's
-    /// overview separates them from the page cards.
     private var pinnedRail: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: BrowserSpacing.tight) {
@@ -439,64 +467,471 @@ struct TabsOverviewView: View {
         .padding(.top, BrowserSpacing.tight)
     }
 
+    // MARK: - Grid
+
+    private var gridHorizontalInset: CGFloat {
+        isRegularWidth ? BrowserSpacing.regular + 4 : BrowserSpacing.regular
+    }
+
     private var grid: some View {
         GeometryReader { geo in
-            // The reader is only consulted for two things: how many columns
-            // the width can carry, and the card aspect. The width of each
-            // card is NOT taken from it — cards are flexible and share the
-            // HStack's width out equally, so even a measurement that is one
-            // rotation behind can only change the column COUNT, never push a
-            // card past the screen edge. Fixed-width cells computed from a
-            // stale number were the last layout failure left.
-            let minimum: CGFloat = horizontalSizeClass == .regular ? 240 : 150
-            let horizontalInset = horizontalSizeClass == .regular
-                ? BrowserSpacing.regular + 4 : BrowserSpacing.regular
+            let horizontalInset = gridHorizontalInset
             let availableWidth = max(0, geo.size.width - 2 * horizontalInset)
             let spacing = BrowserSpacing.regular
-            let count = max(1, Int((availableWidth + spacing) / (minimum + spacing)))
-            let ratio = geo.size.width / max(geo.size.height, 1)
-            let aspect = horizontalSizeClass == .regular
-                ? min(1.15, max(0.80, ratio))
-                : min(1.02, max(0.72, ratio))
-            let bucket = Int((aspect * 100).rounded())
+            let columns = TabOverviewMetrics.columnCount(
+                availableWidth: availableWidth,
+                isRegularWidth: isRegularWidth,
+                spacing: spacing
+            )
+            let aspect = currentCardAspect
+            let bucket = currentAspectBucket
 
             ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: BrowserSpacing.regular), count: count), spacing: 24) {
-                    ForEach(unpinnedTabs) { tab in
-                                TabCard(
-                                    tab: tab,
-                                    aspect: aspect,
-                                    aspectBucket: bucket,
-                                    isActive: tab.id == tabManager.activeTabId,
-                                    blurPreview: tab.privacyMode == .private && env.settings.preferences.blurPrivateTabPreviews,
-                                    homePreview: tab.id == homePreviewTabId ? homePreview : nil,
-                                    onSelect: { activate(tab) },
-                                    onClose: {
-                                        withAnimation(BrowserMotion.layout(reduceMotion)) {
-                                            tabManager.closeTab(id: tab.id)
-                                        }
-                                    },
-                                    onPin: {
-                                        tabManager.setPinned(!tab.pinned, id: tab.id)
-                                    }
-                                )
-                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.92)))
+                TabOverviewGridLayout(
+                    columns: columns,
+                    columnSpacing: spacing,
+                    rowSpacing: Self.gridRowSpacing
+                ) {
+                    ForEach(Array(unpinnedTabs.enumerated()), id: \.element.id) { index, tab in
+                        tabCardCell(tab, index: index, aspect: aspect, bucket: bucket)
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.92)))
                     }
+                }
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear.preference(
+                            key: TabGridFrameKey.self,
+                            value: proxy.frame(in: CoordinateSpace.named(Self.tabDragSpace))
+                        )
+                    }
+                }
+                .onPreferenceChange(TabCellHeightKey.self) { heights in
+                    tabCellHeights = heights
+                }
+                .onPreferenceChange(TabGridFrameKey.self) { frame in
+                    tabGridFrame = frame
                 }
                 .animation(BrowserMotion.layout(reduceMotion), value: unpinnedTabs.map(\.id))
                 .padding(.horizontal, horizontalInset)
                 .padding(.top, BrowserSpacing.regular - 6)
                 .padding(.bottom, BrowserSpacing.loose)
             }
-            // A grid shorter than the screen has nothing to scroll, and this
-            // pins it to its top: no bounce, no offset, nothing for a
-            // rotation to leave parked above the header.
+            .scrollDisabled(draggingTabID != nil)
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             .contentMargins(.bottom, keyboardInset, for: .scrollContent)
             .contentMargins(.bottom, keyboardInset, for: .scrollIndicators)
         }
     }
+
+    private func tabCardCell(
+        _ tab: BrowserTabState,
+        index: Int,
+        aspect: CGFloat,
+        bucket: Int
+    ) -> some View {
+        Button {
+            if suppressTabTap {
+                suppressTabTap = false
+                return
+            }
+            guard draggingTabID == nil, heldTabID == nil, menuTabID == nil else { return }
+            activate(tab)
+        } label: {
+            tabCardContent(tab, aspect: aspect, bucket: bucket)
+        }
+        .buttonStyle(JellyPressButtonStyle(pressedScale: 0.97, pressedOpacity: 0.92))
+        .opacity(draggingTabID == tab.id ? 0 : 1)
+        .simultaneousGesture(tabDragGesture(tab))
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: TabCellHeightKey.self,
+                    value: [index: proxy.size.height]
+                )
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tab.displayTitle)
+        .accessibilityHint("长按显示编辑菜单，继续拖动可排序或向上滑动关闭")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(tab.id == tabManager.activeTabId ? .isSelected : [])
+        .accessibilityAction { activate(tab) }
+        .accessibilityAction(named: Text("关闭标签页")) {
+            closeTabWithoutExitingOverview(id: tab.id)
+        }
+    }
+
+    private func tabCardContent(
+        _ tab: BrowserTabState,
+        aspect: CGFloat,
+        bucket: Int
+    ) -> some View {
+        TabCard(
+            tab: tab,
+            aspect: aspect,
+            aspectBucket: bucket,
+            isActive: tab.id == tabManager.activeTabId,
+            blurPreview: tab.privacyMode == .private && env.settings.preferences.blurPrivateTabPreviews,
+            homePreview: tab.id == homePreviewTabId ? homePreview : nil
+        )
+    }
+
+    // MARK: - Edit menu (matches NewTabHomeView's hold-to-show floating menu)
+
+    @ViewBuilder
+    private var tabMenuLayer: some View {
+        if let anchor = tabMenuAnchor {
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture { closeTabMenu() }
+
+            TabActionMenu(
+                tab: anchor.tab,
+                onTogglePin: {
+                    closeTabMenu()
+                    withAnimation(BrowserMotion.layout(reduceMotion)) {
+                        tabManager.setPinned(!anchor.tab.pinned, id: anchor.tab.id)
+                    }
+                },
+                onCopyLink: anchor.tab.isHome || anchor.tab.url.isEmpty ? nil : {
+                    UIPasteboard.general.string = anchor.tab.url
+                    BrowserHaptics.lightImpact()
+                    closeTabMenu()
+                },
+                onCloseTab: {
+                    closeTabMenu()
+                    closeTabWithoutExitingOverview(id: anchor.tab.id)
+                }
+            )
+            .position(x: anchor.position.x, y: anchor.position.y)
+            .transition(.scale(scale: 0.88).combined(with: .opacity))
+        }
+    }
+
+    private var tabMenuAnchor: (tab: BrowserTabState, position: CGPoint)? {
+        guard let id = menuTabID,
+              let tab = unpinnedTabs.first(where: { $0.id == id }),
+              let index = unpinnedTabs.firstIndex(where: { $0.id == id }),
+              let geometry = tabGridGeometry,
+              let center = tabSlotCenter(at: index) else { return nil }
+
+        let rowCount = tab.isHome || tab.url.isEmpty ? 2 : 3
+        let menuSize = CGSize(width: 186, height: CGFloat(rowCount) * 44 + CGFloat(rowCount - 1) * 0.5)
+        let halfRow = geometry.rowHeights[index / geometry.columns] / 2
+        let gap: CGFloat = 10
+        let halfMenu = menuSize.height / 2
+        let above = center.y - halfRow - halfMenu - gap
+        let below = center.y + halfRow + halfMenu + gap
+        let top = halfMenu + 12
+        let bottom = max(overviewSize.height - halfMenu - 12, top)
+        let preferredY = above >= top ? above : below
+        let y = min(max(preferredY, top), bottom)
+
+        let halfWidth = menuSize.width / 2
+        let left = max(gridHorizontalInset + halfWidth, halfWidth + 8)
+        let right = max(overviewSize.width - gridHorizontalInset - halfWidth, left)
+        let x = min(max(center.x, left), right)
+        return (tab, CGPoint(x: x, y: y))
+    }
+
+    private func showTabMenu(id: String) {
+        guard unpinnedTabs.contains(where: { $0.id == id }) else { return }
+        suppressTabTap = true
+        BrowserHaptics.lightImpact()
+        withAnimation(BrowserMotion.jelly(reduceMotion)) {
+            menuTabID = id
+        }
+    }
+
+    private func closeTabMenu() {
+        guard menuTabID != nil else { return }
+        withAnimation(BrowserMotion.jelly(reduceMotion)) {
+            menuTabID = nil
+        }
+    }
+
+    // MARK: - Top delete drop zone
+
+    private var deleteDropZoneBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: isArmedForDelete ? "trash.fill" : "arrow.up")
+                .font(.system(size: 13, weight: .semibold))
+            Text(isArmedForDelete ? "松手关闭标签页" : "向上滑动或拖至此处关闭")
+                .font(.footnote.weight(.semibold))
+        }
+        .foregroundStyle(isArmedForDelete ? Color.white : palette.primaryText)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background {
+            if isArmedForDelete {
+                Capsule().fill(Color.red)
+            } else {
+                Capsule().fill(palette.visualStyle.cardMaterial)
+            }
+        }
+        .overlay {
+            Capsule()
+                .strokeBorder(
+                    isArmedForDelete ? Color.red.opacity(0.6) : palette.cardStroke,
+                    lineWidth: 0.5
+                )
+        }
+        .shadow(color: Color.black.opacity(isArmedForDelete ? 0.25 : 0.12), radius: 12, y: 4)
+        .scaleEffect(isArmedForDelete && !reduceMotion ? 1.05 : 1)
+        .animation(BrowserMotion.press(reduceMotion), value: isArmedForDelete)
+        .padding(.top, 12)
+        .allowsHitTesting(false)
+    }
+
+    // MARK: - Floating & flying-out card layers
+
+    @ViewBuilder
+    private var floatingTabLayer: some View {
+        if let id = draggingTabID,
+           let tab = unpinnedTabs.first(where: { $0.id == id }) {
+            let upwardPull = max(0, -tabDragTranslation.height)
+            let deleteFade = isArmedForDelete
+                ? 0.62
+                : max(0.75, 1.0 - Double(upwardPull) / 420.0)
+            let cardScale: CGFloat = reduceMotion
+                ? 1
+                : (isArmedForDelete ? 0.88 : 1.04)
+
+            tabCardContent(tab, aspect: currentCardAspect, bucket: currentAspectBucket)
+                .frame(width: tabDragStartSize.width, height: tabDragStartSize.height)
+                .scaleEffect(cardScale)
+                .shadow(color: Color.black.opacity(0.28), radius: 18, y: 8)
+                .opacity(deleteFade)
+                .allowsHitTesting(false)
+                .position(
+                    x: tabDragStartCenter.x + tabDragTranslation.width,
+                    y: tabDragStartCenter.y + tabDragTranslation.height
+                )
+                .animation(BrowserMotion.press(reduceMotion), value: isArmedForDelete)
+        }
+    }
+
+    @ViewBuilder
+    private var flyingOutTabLayer: some View {
+        if let tab = flyingOutTab {
+            tabCardContent(tab, aspect: flyingOutAspect, bucket: currentAspectBucket)
+                .frame(width: flyingOutSize.width, height: flyingOutSize.height)
+                .scaleEffect(reduceMotion ? 1 : (0.88 - 0.18 * flyingOutProgress))
+                .opacity(Double(max(0, 0.72 * (1 - flyingOutProgress))))
+                .allowsHitTesting(false)
+                .position(
+                    x: flyingOutPosition.x,
+                    y: flyingOutPosition.y - (reduceMotion ? 0 : 260 * flyingOutProgress)
+                )
+        }
+    }
+
+    // MARK: - Grid geometry & drag gesture
+
+    private struct TabGridGeometry {
+        var columns: Int
+        var cellWidth: CGFloat
+        var rowHeights: [CGFloat]
+        var origin: CGPoint
+    }
+
+    private var tabGridGeometry: TabGridGeometry? {
+        guard tabGridFrame.width > 1, !unpinnedTabs.isEmpty else { return nil }
+        let spacing = BrowserSpacing.regular
+        let columns = TabOverviewMetrics.columnCount(
+            availableWidth: tabGridFrame.width,
+            isRegularWidth: isRegularWidth,
+            spacing: spacing
+        )
+        let cellWidth = max(1, (tabGridFrame.width - spacing * CGFloat(columns - 1)) / CGFloat(columns))
+        var rowHeights: [CGFloat] = []
+        var index = 0
+        while index < unpinnedTabs.count {
+            var height: CGFloat = 0
+            for cellIndex in index..<min(index + columns, unpinnedTabs.count) {
+                height = max(height, tabCellHeights[cellIndex] ?? 0)
+            }
+            guard height > 0 else { return nil }
+            rowHeights.append(height)
+            index += columns
+        }
+        return TabGridGeometry(
+            columns: columns,
+            cellWidth: cellWidth,
+            rowHeights: rowHeights,
+            origin: tabGridFrame.origin
+        )
+    }
+
+    private func tabSlotCenter(at index: Int) -> CGPoint? {
+        guard let geometry = tabGridGeometry else { return nil }
+        return TabOverviewMetrics.slotCenter(
+            at: index,
+            count: unpinnedTabs.count,
+            columns: geometry.columns,
+            cellWidth: geometry.cellWidth,
+            rowHeights: geometry.rowHeights,
+            origin: geometry.origin,
+            columnSpacing: BrowserSpacing.regular,
+            rowSpacing: Self.gridRowSpacing
+        )
+    }
+
+    private func tabSlotIndex(at point: CGPoint) -> Int? {
+        guard let geometry = tabGridGeometry else { return nil }
+        return TabOverviewMetrics.slotIndex(
+            at: point,
+            count: unpinnedTabs.count,
+            columns: geometry.columns,
+            cellWidth: geometry.cellWidth,
+            rowHeights: geometry.rowHeights,
+            origin: geometry.origin,
+            columnSpacing: BrowserSpacing.regular,
+            rowSpacing: Self.gridRowSpacing
+        )
+    }
+
+    private func tabDragGesture(_ tab: BrowserTabState) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.22, maximumDistance: 12)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.tabDragSpace)))
+            .updating($heldTabID) { value, held, _ in
+                if case .second(true, _) = value {
+                    held = tab.id
+                }
+            }
+            .onChanged { value in
+                guard case .second(true, let drag) = value else { return }
+                suppressTabTap = true
+                guard let drag else { return }
+                if draggingTabID == nil {
+                    guard hypot(drag.translation.width, drag.translation.height) >= 12 else { return }
+                    beginTabDrag(tab)
+                    if draggingTabID == tab.id {
+                        closeTabMenu()
+                    }
+                }
+                moveTab(
+                    tab,
+                    translation: drag.translation,
+                    predictedEndTranslation: drag.predictedEndTranslation,
+                    at: drag.location
+                )
+            }
+    }
+
+    private func beginTabDrag(_ tab: BrowserTabState) {
+        guard draggingTabID == nil,
+              let index = unpinnedTabs.firstIndex(where: { $0.id == tab.id }),
+              let center = tabSlotCenter(at: index),
+              let geometry = tabGridGeometry else { return }
+        tabDragStartCenter = center
+        tabDragStartSize = CGSize(
+            width: geometry.cellWidth,
+            height: geometry.rowHeights[index / geometry.columns]
+        )
+        suppressTabTap = true
+        isArmedForDelete = false
+        BrowserHaptics.lightImpact()
+        draggingTabID = tab.id
+    }
+
+    private func moveTab(
+        _ tab: BrowserTabState,
+        translation: CGSize,
+        predictedEndTranslation: CGSize,
+        at finger: CGPoint
+    ) {
+        guard draggingTabID == tab.id else { return }
+        tabDragTranslation = translation
+        tabDragPredictedTranslation = predictedEndTranslation
+        tabDragFingerLocation = finger
+
+        let armed = TabOverviewMetrics.shouldTriggerUpwardDelete(
+            fingerY: finger.y,
+            deleteZoneMaxY: Self.deleteZoneMaxY,
+            translation: translation,
+            predictedEndTranslation: predictedEndTranslation
+        )
+        if armed != isArmedForDelete {
+            isArmedForDelete = armed
+            if armed {
+                BrowserHaptics.lightImpact()
+            }
+        }
+
+        // Do not reorder while armed for deletion or while viewing a filtered search.
+        guard !armed, searchQuery.isEmpty else { return }
+        guard let sourceSlot = unpinnedTabs.firstIndex(where: { $0.id == tab.id }),
+              let targetSlot = tabSlotIndex(at: finger),
+              targetSlot != sourceSlot,
+              targetSlot < unpinnedTabs.count else { return }
+
+        let targetTab = unpinnedTabs[targetSlot]
+        guard let fromIndex = tabManager.tabs.firstIndex(where: { $0.id == tab.id }),
+              let toIndex = tabManager.tabs.firstIndex(where: { $0.id == targetTab.id }) else { return }
+
+        withAnimation(BrowserMotion.tileDrag(reduceMotion)) {
+            tabManager.move(fromIndex: fromIndex, toIndex: toIndex)
+        }
+    }
+
+    private func endTabDrag() {
+        guard let id = draggingTabID else { return }
+        let shouldDelete = isArmedForDelete || TabOverviewMetrics.shouldTriggerUpwardDelete(
+            fingerY: tabDragFingerLocation.y,
+            deleteZoneMaxY: Self.deleteZoneMaxY,
+            translation: tabDragTranslation,
+            predictedEndTranslation: tabDragPredictedTranslation
+        )
+
+        if shouldDelete, let tab = unpinnedTabs.first(where: { $0.id == id }) {
+            let releasePosition = CGPoint(
+                x: tabDragStartCenter.x + tabDragTranslation.width,
+                y: tabDragStartCenter.y + tabDragTranslation.height
+            )
+            flyingOutTab = tab
+            flyingOutPosition = releasePosition
+            flyingOutSize = tabDragStartSize
+            flyingOutAspect = currentCardAspect
+            flyingOutProgress = 0
+
+            draggingTabID = nil
+            tabDragTranslation = .zero
+            tabDragPredictedTranslation = .zero
+            isArmedForDelete = false
+
+            BrowserHaptics.lightImpact()
+            closeTabWithoutExitingOverview(id: tab.id)
+
+            if reduceMotion {
+                flyingOutTab = nil
+            } else {
+                withAnimation(.easeIn(duration: 0.22)) {
+                    flyingOutProgress = 1
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+                    if flyingOutTab?.id == tab.id {
+                        flyingOutTab = nil
+                        flyingOutProgress = 0
+                    }
+                }
+            }
+        } else {
+            withAnimation(BrowserMotion.tileDrag(reduceMotion)) {
+                draggingTabID = nil
+                tabDragTranslation = .zero
+                tabDragPredictedTranslation = .zero
+                isArmedForDelete = false
+            }
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            suppressTabTap = false
+        }
+    }
+
+    // MARK: - Empty & locked states
 
     private var emptyState: some View {
         VStack(spacing: BrowserSpacing.compact) {
@@ -550,11 +985,19 @@ struct TabsOverviewView: View {
     // MARK: - Actions
 
     private func activate(_ tab: BrowserTabState) {
+        closeTabMenu()
         tabManager.activateTab(id: tab.id)
         onClose()
     }
 
+    private func closeTabWithoutExitingOverview(id: String) {
+        withAnimation(BrowserMotion.layout(reduceMotion)) {
+            tabManager.closeTab(id: id)
+        }
+    }
+
     private func addTab() {
+        closeTabMenu()
         let tab = tabManager.createTab(
             privacyMode: currentMode,
             openSource: .user
@@ -566,55 +1009,48 @@ struct TabsOverviewView: View {
     private func prepare() async {
         if !didSyncMode {
             didSyncMode = true
-            // The overview opens onto the mode of the tab you came from, the
-            // way Safari's does, rather than always landing on regular.
             showPrivateTabs = tabManager.activeTab?.privacyMode == .private
         }
     }
-
 }
 
-/// One tab card: the page's own screenshot with its title printed underneath
-/// and the close button riding the card's top-right corner, half off the edge
-/// — the shape Safari's overview uses, which is what this one is modelled on.
-// Keep the close hit area inside the card so edge clipping cannot shrink it.
+// MARK: - Tab Card
+
+/// One tab card: clean full-bleed webpage preview with screen-matched aspect,
+/// blurred shimmer placeholder while unloaded/loading, and title row below.
 private struct TabCard: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.browserPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var tab: BrowserTabState
     var aspect: CGFloat
-    /// The shape bucket the print is taken for, in hundredths. When it moves —
-    /// the device rotated — the task re-runs and the print is taken again: a
-    /// portrait print cover-cropped into a landscape card is a picture of the
-    /// wrong slice of the page, which reads as the card being cut apart even
-    /// when its frame is exactly right.
     var aspectBucket: Int
     var isActive: Bool
     var blurPreview: Bool
     var homePreview: UIImage?
-    var onSelect: () -> Void
-    var onClose: () -> Void
-    var onPin: () -> Void
 
-    /// The page's picture, taken from the live web view. A cold tab has no
-    /// web view to ask and keeps its placeholder until it has been opened
-    /// once.
     @State private var snapshot: UIImage?
-    @State private var swipeOffsetX: CGFloat = 0
+
+    private struct SnapshotTaskKey: Equatable {
+        var aspectBucket: Int
+        var isLoading: Bool
+        var url: String
+    }
+
+    private var resolvedSnapshot: UIImage? {
+        snapshot ?? env.tabManager.cachedPreview(for: tab.id)
+    }
 
     var body: some View {
         VStack(spacing: BrowserSpacing.tight) {
-            ZStack(alignment: .topTrailing) {
-                Button(action: onSelect) { cardFace }
-                    .buttonStyle(JellyPressButtonStyle(pressedScale: 0.97, pressedOpacity: 0.92))
-
-                closeButton
-            }
-            .shadow(color: palette.visualStyle.resolvedElevation(.card).shadowColor(for: colorScheme),
+            cardFace
+                .shadow(
+                    color: palette.visualStyle.resolvedElevation(.card).shadowColor(for: colorScheme),
                     radius: palette.visualStyle.resolvedElevation(.card).radius,
-                    y: palette.visualStyle.resolvedElevation(.card).y)
+                    y: palette.visualStyle.resolvedElevation(.card).y
+                )
 
             if tab.privacyMode != .private {
                 HStack(spacing: BrowserSpacing.tight) {
@@ -632,70 +1068,31 @@ private struct TabCard: View {
                         .foregroundStyle(palette.primaryText)
                 }
                 .frame(maxWidth: .infinity)
-                .onTapGesture(perform: onSelect)
             }
         }
-        .offset(x: swipeOffsetX)
-        .opacity(max(0.25, 1.0 - Double(abs(swipeOffsetX)) / 180.0))
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 24)
-                .onChanged { value in
-                    guard abs(value.translation.width) > abs(value.translation.height) * 1.35 else { return }
-                    swipeOffsetX = value.translation.width
-                }
-                .onEnded { value in
-                    let dx = abs(value.translation.width)
-                    let dy = abs(value.translation.height)
-                    if dx > dy * 1.35, dx > 88 {
-                        BrowserHaptics.lightImpact()
-                        onClose()
-                    } else {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                            swipeOffsetX = 0
-                        }
-                    }
-                }
-        )
         .contentShape(Rectangle())
-        .contextMenu {
-            Button(tab.pinned ? "取消固定" : "固定标签页", systemImage: tab.pinned ? "pin.slash" : "pin", action: onPin)
-            Button("关闭标签页", systemImage: "xmark", role: .destructive, action: onClose)
-        }
-        .task(id: aspectBucket) {
+        .task(id: SnapshotTaskKey(aspectBucket: aspectBucket, isLoading: tab.isLoading, url: tab.url)) {
             guard !tab.isHome else { return }
-            // The last kept picture paints first, so a live tab does not
-            // flash its icon while the fresh print is being taken.
             if snapshot == nil {
                 snapshot = await env.tabManager.previewImage(for: tab.id)
             }
-            // Let the overview finish its entrance before requesting a fresh WebKit print.
             try? await Task.sleep(nanoseconds: 450_000_000)
             guard !Task.isCancelled else { return }
-            if let fresh = await takeSnapshot(), !Task.isCancelled { snapshot = fresh }
+            if let fresh = await takeSnapshot(), !Task.isCancelled {
+                snapshot = fresh
+            }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tab.displayTitle)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAddTraits(isActive ? .isSelected : [])
-        .accessibilityAction { onSelect() }
-        .accessibilityAction(named: Text("关闭标签页")) { onClose() }
     }
 
-    /// The card's picture in a frame that owns its aspect outright.
-    ///
-    /// `Color.clear` takes the ratio-fitted size the grid proposes and the
-    /// print overflows inside an overlay, where the clip cuts it off. Placing
-    /// a `scaledToFill` image directly in the chain instead lets it report its
-    /// own oversized height back up: landscape prints then bled sideways past
-    /// the card and portrait ones grew taller than the home placeholder beside
-    /// them, and no card matched its neighbours.
     @ViewBuilder
     private var cardFace: some View {
         Color.clear
             .aspectRatio(aspect, contentMode: .fit)
             .overlay {
                 GeometryReader { geo in
-                    thumbnail.frame(width: geo.size.width, height: geo.size.height, alignment: .top).clipped()
+                    thumbnail
+                        .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+                        .clipped()
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: palette.visualStyle.cardRadius, style: .continuous))
@@ -709,67 +1106,47 @@ private struct TabCard: View {
             }
     }
 
-    /// The card's picture: the page itself where one exists, and a quiet
-    /// placeholder where none does yet — the start page's house on the home
-    /// surface, the site's icon on a tab that has never been opened here.
-    ///
-    /// The private blur lives on the picture itself, *inside* the card's clip:
-    /// the smeared content is cut off at the rounded rectangle, so the card
-    /// keeps a crisp silhouette and border while what is inside it stops being
-    /// a picture of anything.
     @ViewBuilder
     private var thumbnail: some View {
-        if !tab.isHome, let snapshot {
-            Image(uiImage: snapshot)
-                .resizable()
-                .scaledToFill()
-                .blur(radius: blurPreview ? Self.previewBlurRadius : 0)
-        } else if tab.isHome, let homePreview {
-            // The real home surface, printed before the overview covered it.
-            // Nothing here is invented: the user sees their own favourites,
-            // their own recently-closed list and their own background.
-            Image(uiImage: homePreview)
-                .resizable()
-                .scaledToFill()
-                .blur(radius: blurPreview ? Self.previewBlurRadius : 0)
-        } else {
-            ZStack {
-                palette.surface
-                if tab.isHome {
-                    HomeTabPlaceholder(isPrivate: tab.privacyMode == .private)
-                } else {
-                    SiteIconView(
-                        host: tab.displayHost,
-                        size: 32,
-                        allowsThirdPartyLookup: tab.privacyMode != .private
-                    )
-                }
+        let currentSnapshot = resolvedSnapshot
+        ZStack {
+            if !tab.isHome, let currentSnapshot {
+                Image(uiImage: currentSnapshot)
+                    .resizable()
+                    .scaledToFill()
+                    .blur(radius: blurPreview ? Self.previewBlurRadius : (tab.isLoading ? 10 : 0))
+                    .overlay {
+                        if tab.isLoading && !blurPreview {
+                            TabCardShimmerOverlay(reduceMotion: reduceMotion)
+                        }
+                    }
+                    .transition(.opacity)
+            } else if tab.isHome, let homePreview {
+                Image(uiImage: homePreview)
+                    .resizable()
+                    .scaledToFill()
+                    .blur(radius: blurPreview ? Self.previewBlurRadius : 0)
+            } else if tab.isHome {
+                HomeTabPlaceholder(isPrivate: tab.privacyMode == .private)
+            } else {
+                TabCardLoadingPlaceholder(reduceMotion: reduceMotion)
+                    .transition(.opacity)
             }
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: currentSnapshot != nil)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: tab.isLoading)
     }
 
-    /// How far a private preview is smeared. The bar the setting has to meet
-    /// is "cannot tell what the page is": five points softened the shapes but
-    /// left the layout legible, which is a blur the page survives. Thirty
-    /// points destroys the picture outright and leaves only the page's palette
-    /// — the same information a colour swatch would carry.
     static let previewBlurRadius: CGFloat = 30
 
-    /// The live page's own picture, or the one kept for it when the tab is
-    /// cold — a tab past the live-view cap, or one whose view is not the one
-    /// in the window, has no view this can honestly ask.
-    ///
-    /// Only the hosted view is snapshotted: the pool's background web views
-    /// are out of the window, and this WebKit answers an off-screen view with
-    /// a blank frame — which the card would then show in place of a picture
-    /// it already had.
     private func takeSnapshot() async -> UIImage? {
         guard let webView = env.tabManager.webView(for: tab.id),
               webView.window != nil else {
             return await env.tabManager.previewImage(for: tab.id)
         }
         let fresh: UIImage? = await withCheckedContinuation { continuation in
-            let config = WKSnapshotConfiguration(); config.snapshotWidth = 420
+            let config = WKSnapshotConfiguration()
+            config.snapshotWidth = 420
             webView.takeSnapshot(with: config) { image, _ in
                 continuation.resume(returning: image)
             }
@@ -780,31 +1157,236 @@ private struct TabCard: View {
         }
         return await env.tabManager.previewImage(for: tab.id)
     }
+}
 
-    private var closeButton: some View {
-        Button(action: onClose) {
-            Image(systemName: "xmark")
-                .font(BrowserTypography.caption.weight(.bold))
-                .foregroundStyle(palette.primaryText)
-                .frame(width: BrowserControlSize.iconTile, height: BrowserControlSize.iconTile)
-                .background(palette.card, in: Circle())
-                .overlay {
-                    Circle().strokeBorder(palette.cardStroke, lineWidth: BrowserControlSize.hairline)
-                        .allowsHitTesting(false)
+// MARK: - Blurred Shimmer Loading Placeholder
+
+/// Frosted blurred surface with a diagonal shimmer sweep for unloaded web pages.
+/// Deliberately contains no site icon in the center.
+private struct TabCardLoadingPlaceholder: View {
+    var reduceMotion: Bool
+    @Environment(\.browserPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        ZStack {
+            palette.surface
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = geo.size.height
+                ZStack {
+                    Circle()
+                        .fill(palette.secondaryText.opacity(colorScheme == .dark ? 0.16 : 0.12))
+                        .frame(width: w * 0.92, height: w * 0.92)
+                        .offset(x: -w * 0.22, y: -h * 0.18)
+                    Circle()
+                        .fill(palette.accent.opacity(colorScheme == .dark ? 0.14 : 0.10))
+                        .frame(width: w * 0.88, height: w * 0.88)
+                        .offset(x: w * 0.24, y: h * 0.20)
                 }
-                .frame(width: BrowserControlSize.touchTarget, height: BrowserControlSize.touchTarget)
-                .contentShape(Rectangle())
+                .frame(width: w, height: h)
+                .blur(radius: 26)
+            }
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .opacity(0.65)
+            TabCardShimmerOverlay(reduceMotion: reduceMotion)
         }
-        .buttonStyle(JellyPressButtonStyle())
-        .hoverEffect(.highlight)
-        .accessibilityLabel("关闭标签页")
     }
 }
 
-/// The identity check shown before the private tab list.
-///
-/// `LAContext` is what gates the private list, so the biometric prompt a user
-/// sees is the standard system one.
+private struct TabCardShimmerOverlay: View {
+    var reduceMotion: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var phase: CGFloat = -1.0
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = max(geo.size.width, 1)
+            let bandWidth = width * 0.85
+            LinearGradient(
+                colors: [
+                    Color.white.opacity(0),
+                    Color.white.opacity(colorScheme == .dark ? 0.18 : 0.36),
+                    Color.white.opacity(0)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .frame(width: bandWidth)
+            .offset(x: reduceMotion ? 0 : phase * (width + bandWidth))
+            .onAppear {
+                guard !reduceMotion else { return }
+                phase = -1.0
+                withAnimation(.linear(duration: 1.35).repeatForever(autoreverses: false)) {
+                    phase = 1.2
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .clipped()
+    }
+}
+
+// MARK: - Floating Tab Action Menu
+
+/// Floating glass action menu shown immediately on long-press without lifting
+/// the finger, matching `FavoriteActionMenu` on the home screen.
+private struct TabActionMenu: View {
+    @Environment(\.browserPalette) private var palette
+
+    var tab: BrowserTabState
+    var onTogglePin: () -> Void
+    var onCopyLink: (() -> Void)?
+    var onCloseTab: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            row(
+                tab.pinned ? "取消固定" : "固定标签页",
+                tab.pinned ? "pin.slash" : "pin",
+                action: onTogglePin
+            )
+            if let onCopyLink {
+                hairline
+                row("复制链接", "doc.on.doc", action: onCopyLink)
+            }
+            hairline
+            row("关闭标签页", "trash", tint: .red, action: onCloseTab)
+        }
+        .frame(width: 186)
+        .browserCard(radius: 14, elevation: .floating)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(tab.displayTitle)
+    }
+
+    private var hairline: some View {
+        Rectangle()
+            .fill(palette.separator)
+            .frame(height: 0.5)
+            .padding(.leading, 38)
+    }
+
+    private func row(
+        _ title: String,
+        _ symbol: String,
+        tint: Color? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 18)
+                Text(title)
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(tint ?? palette.primaryText)
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(JellyPressButtonStyle(pressedScale: 0.98, pressedOpacity: 0.7))
+    }
+}
+
+// MARK: - Grid Layout & Preference Keys
+
+private struct TabOverviewGridLayout: Layout {
+    var columns: Int
+    var columnSpacing: CGFloat
+    var rowSpacing: CGFloat
+
+    private struct Metrics {
+        var columns: Int
+        var cellWidth: CGFloat
+        var rowHeights: [CGFloat]
+    }
+
+    private func metrics(for width: CGFloat, subviews: Subviews) -> Metrics {
+        let count = max(1, columns)
+        let gapX = max(0, columnSpacing)
+        let cellWidth = max(1, (width - gapX * CGFloat(count - 1)) / CGFloat(count))
+        var rowHeights: [CGFloat] = []
+        var index = 0
+        while index < subviews.count {
+            let end = min(index + count, subviews.count)
+            var height: CGFloat = 0
+            for cellIndex in index..<end {
+                height = max(
+                    height,
+                    subviews[cellIndex].sizeThatFits(ProposedViewSize(width: cellWidth, height: nil)).height
+                )
+            }
+            rowHeights.append(height)
+            index = end
+        }
+        return Metrics(columns: count, cellWidth: cellWidth, rowHeights: rowHeights)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let width = proposal.width ?? 0
+        let metrics = metrics(for: width, subviews: subviews)
+        guard !metrics.rowHeights.isEmpty else { return CGSize(width: width, height: 0) }
+        let height = metrics.rowHeights.reduce(0, +) + max(0, rowSpacing) * CGFloat(metrics.rowHeights.count - 1)
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let metrics = metrics(for: bounds.width, subviews: subviews)
+        let gapX = max(0, columnSpacing)
+        let gapY = max(0, rowSpacing)
+        var y = bounds.minY
+        for row in metrics.rowHeights.indices {
+            let height = metrics.rowHeights[row]
+            for column in 0..<metrics.columns {
+                let index = row * metrics.columns + column
+                guard index < subviews.count else { break }
+                subviews[index].place(
+                    at: CGPoint(
+                        x: bounds.minX + CGFloat(column) * (metrics.cellWidth + gapX) + metrics.cellWidth / 2,
+                        y: y + height / 2
+                    ),
+                    anchor: .center,
+                    proposal: ProposedViewSize(width: metrics.cellWidth, height: height)
+                )
+            }
+            y += height + gapY
+        }
+    }
+}
+
+private struct TabCellHeightKey: PreferenceKey {
+    static var defaultValue: [Int: CGFloat] = [:]
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
+        value.merge(nextValue(), uniquingKeysWith: { $1 })
+    }
+}
+
+private struct TabGridFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if next != .zero {
+            value = next
+        }
+    }
+}
+
+private struct TabOverviewSizeKey: PreferenceKey {
+    static var defaultValue: CGSize = .zero
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
+        let next = nextValue()
+        if next != .zero {
+            value = next
+        }
+    }
+}
+
+// MARK: - Private Unlock Sheet
+
 private struct PrivateUnlockSheet: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
@@ -859,9 +1441,6 @@ private struct PrivateUnlockSheet: View {
         .task { await authenticate() }
     }
 
-    /// One shared check with the sidebar and every 无痕 entry point. The
-    /// sheet is only the surface that carries the error copy; the prompt itself
-    /// is the system's Face ID / Touch ID / passcode sheet.
     private func authenticate() async {
         guard !isVerifying else { return }
         isVerifying = true
@@ -881,17 +1460,8 @@ private struct PrivateUnlockSheet: View {
     }
 }
 
-
 // MARK: - Overview glass
 
-/// The one translucent treatment every control on the overview wears.
-///
-/// The mode pill, the header circles, the search field and the pinned chips
-/// used to be raw `.ultraThinMaterial` fills with no edge. Against a bright
-/// page print the material alone has no silhouette, so the controls read as
-/// islands of blur. The hairline gives each one the edge a piece of glass gets
-/// from its own rim, and using one helper keeps their radii and edges from
-/// drifting apart.
 private struct OverviewGlass<S: InsettableShape>: ViewModifier {
     @Environment(\.browserReduceTransparency) private var reduceTransparency
     @Environment(\.browserPalette) private var palette
@@ -901,9 +1471,6 @@ private struct OverviewGlass<S: InsettableShape>: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background {
-                // The system's reduced-transparency setting must not turn the
-                // overview's controls into washed-out smears over the page
-                // print; a palette control fill keeps their silhouette.
                 if reduceTransparency || palette.visualStyle.surface == .paper {
                     shape.fill(palette.card)
                 } else {
@@ -926,11 +1493,6 @@ private extension View {
     }
 }
 
-
-/// The card's honest fallback when there is no print of the home.
-///
-/// A capture can fail, for example before the home has rendered. The fallback
-/// shows the mode and nothing else; no tiles, names or rows are invented.
 private struct HomeTabPlaceholder: View {
     var isPrivate: Bool
     @Environment(\.browserPalette) private var palette

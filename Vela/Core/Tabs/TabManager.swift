@@ -224,6 +224,11 @@ public final class TabManager {
     /// were left on.
     private let previews = TabPreviewStore()
 
+    /// Memory-only preview lookup for immediate synchronous renders without disk I/O.
+    public func cachedPreview(for tabId: String) -> UIImage? {
+        previews.cachedImage(for: tabId)
+    }
+
     public func preview(for tabId: String) -> UIImage? {
         previews.image(for: tabId)
     }
