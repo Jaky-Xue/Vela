@@ -49,6 +49,20 @@ struct ProxySettingsView: View {
                     ),
                     isDisabled: proxySettings.profiles.isEmpty
                 )
+
+                SettingsToggleRow(
+                    title: "外部代理开启时仍强制启用",
+                    subtitle: env.proxy.isPausedForExternalProxy
+                        ? "检测到 Clash 等外部代理，当前已自动避让"
+                        : "默认自动避让外部代理/VPN，避免双重代理拖慢网速",
+                    symbol: "shield.lefthalf.filled",
+                    tint: Color(uiColor: .systemOrange),
+                    isOn: Binding(
+                        get: { proxySettings.overrideExternalProxy },
+                        set: { env.proxy.setOverrideExternalProxy($0) }
+                    ),
+                    isDisabled: proxySettings.profiles.isEmpty
+                )
             }
 
             if proxySettings.isEffectivelyEnabled {

@@ -2,8 +2,8 @@
 //  TabOverviewMetricsTests.swift
 //  VelaTests
 //
-//  Unit tests for screen-proportional tab card sizing, drag slot mapping,
-//  and upward-swipe deletion vs upward-reorder discrimination.
+//  Unit tests for screen-proportional horizontal tab grid sizing, column-major
+//  slot mapping, and direct upward swipe-to-close thresholds.
 //
 
 import CoreGraphics
@@ -12,28 +12,24 @@ import XCTest
 
 final class TabOverviewMetricsTests: XCTestCase {
     func testCardAspectMatchesScreenProportions() {
-        // Portrait iPhone: tall card (~0.55), no longer squashed into a 0.72 square.
         let iPhonePortrait = TabOverviewMetrics.cardAspect(
             containerSize: CGSize(width: 393, height: 852),
             isRegularWidth: false
         )
         XCTAssertEqual(iPhonePortrait, 0.55, accuracy: 0.001)
 
-        // Landscape iPhone: wide card clamped cleanly at 1.35.
         let iPhoneLandscape = TabOverviewMetrics.cardAspect(
             containerSize: CGSize(width: 852, height: 393),
             isRegularWidth: false
         )
         XCTAssertEqual(iPhoneLandscape, 1.35, accuracy: 0.001)
 
-        // Portrait iPad: follows exact screen ratio (~0.70).
         let iPadPortrait = TabOverviewMetrics.cardAspect(
             containerSize: CGSize(width: 834, height: 1194),
             isRegularWidth: true
         )
         XCTAssertEqual(iPadPortrait, 834.0 / 1194.0, accuracy: 0.001)
 
-        // Unmeasured first frame falls back cleanly without flashing square.
         let initialCompact = TabOverviewMetrics.cardAspect(
             containerSize: .zero,
             isRegularWidth: false
@@ -41,31 +37,43 @@ final class TabOverviewMetricsTests: XCTestCase {
         XCTAssertEqual(initialCompact, 0.58, accuracy: 0.001)
     }
 
-    func testColumnCountRespectsDeviceWidth() {
+    func testHorizontalRowCountMatchesPhoneAndPadLayouts() {
+        // Portrait iPhone: 2 horizontal rows.
         XCTAssertEqual(
-            TabOverviewMetrics.columnCount(availableWidth: 361, isRegularWidth: false, spacing: 16),
+            TabOverviewMetrics.rowCount(availableHeight: 620, isRegularWidth: false),
             2
         )
+        // Very short landscape iPhone: 1 row so cards remain readable.
         XCTAssertEqual(
-            TabOverviewMetrics.columnCount(availableWidth: 1000, isRegularWidth: true, spacing: 16),
-            3
+            TabOverviewMetrics.rowCount(availableHeight: 240, isRegularWidth: false),
+            1
+        )
+        // Full-height iPad: 2 rows.
+        XCTAssertEqual(
+            TabOverviewMetrics.rowCount(availableHeight: 700, isRegularWidth: true),
+            2
+        )
+        // Short split-screen iPad: 1 row.
+        XCTAssertEqual(
+            TabOverviewMetrics.rowCount(availableHeight: 420, isRegularWidth: true),
+            1
         )
     }
 
-    func testSlotCenterAndSlotIndexRoundTripAcrossRows() {
+    func testHorizontalSlotCenterAndIndexRoundTrip() {
         let origin = CGPoint(x: 16, y: 140)
-        let rowHeights: [CGFloat] = [300, 300, 300]
-        let cellWidth: CGFloat = 172
-        let colSpacing: CGFloat = 16
-        let rowSpacing: CGFloat = 20
+        let cellWidth: CGFloat = 152
+        let cellHeight: CGFloat = 290
+        let colSpacing: CGFloat = 14
+        let rowSpacing: CGFloat = 16
 
-        for index in 0..<5 {
-            guard let center = TabOverviewMetrics.slotCenter(
+        for index in 0..<7 {
+            guard let center = TabOverviewMetrics.horizontalSlotCenter(
                 at: index,
-                count: 5,
-                columns: 2,
+                count: 7,
+                rows: 2,
                 cellWidth: cellWidth,
-                rowHeights: rowHeights,
+                cellHeight: cellHeight,
                 origin: origin,
                 columnSpacing: colSpacing,
                 rowSpacing: rowSpacing
@@ -73,12 +81,12 @@ final class TabOverviewMetricsTests: XCTestCase {
                 XCTFail("Expected center for slot \(index)")
                 continue
             }
-            let hit = TabOverviewMetrics.slotIndex(
+            let hit = TabOverviewMetrics.horizontalSlotIndex(
                 at: center,
-                count: 5,
-                columns: 2,
+                count: 7,
+                rows: 2,
                 cellWidth: cellWidth,
-                rowHeights: rowHeights,
+                cellHeight: cellHeight,
                 origin: origin,
                 columnSpacing: colSpacing,
                 rowSpacing: rowSpacing
@@ -87,58 +95,39 @@ final class TabOverviewMetricsTests: XCTestCase {
         }
     }
 
-    func testUpwardDeleteTriggersInTopZoneOrOnBriskUpwardFlick() {
-        // Entering top delete drop zone always arms deletion.
+    func testDirectUpwardSwipeDetectionAndCommit() {
+        // Predominantly upward drag locks immediately into direct close.
         XCTAssertTrue(
-            TabOverviewMetrics.shouldTriggerUpwardDelete(
-                fingerY: 140,
-                deleteZoneMaxY: 160,
-                translation: CGSize(width: 0, height: -40),
-                predictedEndTranslation: CGSize(width: 0, height: -50)
-            )
+            TabOverviewMetrics.isDirectUpwardSwipe(translation: CGSize(width: 4, height: -14))
         )
-
-        // Pulling a top-row card upward arms deletion without requiring a fast flick.
-        XCTAssertTrue(
-            TabOverviewMetrics.shouldTriggerUpwardDelete(
-                fingerY: 220,
-                deleteZoneMaxY: 160,
-                translation: CGSize(width: 8, height: -72),
-                predictedEndTranslation: CGSize(width: 8, height: -72),
-                isTopRow: true
-            )
-        )
-
-        // Brisk predominantly upward flick arms deletion even in lower rows.
-        XCTAssertTrue(
-            TabOverviewMetrics.shouldTriggerUpwardDelete(
-                fingerY: 360,
-                deleteZoneMaxY: 160,
-                translation: CGSize(width: 12, height: -60),
-                predictedEndTranslation: CGSize(width: 18, height: -150),
-                isTopRow: false
-            )
-        )
-
-        // Slow upward drag from a lower row to reorder into an upper row must NOT delete.
+        // Horizontal scroll drag must NOT lock into upward close.
         XCTAssertFalse(
-            TabOverviewMetrics.shouldTriggerUpwardDelete(
-                fingerY: 260,
-                deleteZoneMaxY: 160,
-                translation: CGSize(width: -20, height: -90),
-                predictedEndTranslation: CGSize(width: -25, height: -100),
-                isTopRow: false
-            )
+            TabOverviewMetrics.isDirectUpwardSwipe(translation: CGSize(width: -28, height: -10))
+        )
+        // Downward drag must NOT lock into upward close.
+        XCTAssertFalse(
+            TabOverviewMetrics.isDirectUpwardSwipe(translation: CGSize(width: 0, height: 24))
         )
 
-        // Horizontal drag must NOT delete.
+        // Pulling upward >= 72pt commits close even when released slowly.
+        XCTAssertTrue(
+            TabOverviewMetrics.shouldCommitDirectUpwardClose(
+                translation: CGSize(width: 10, height: -76),
+                predictedEndTranslation: CGSize(width: 10, height: -76)
+            )
+        )
+        // Quick upward flick commits close with shorter travel.
+        XCTAssertTrue(
+            TabOverviewMetrics.shouldCommitDirectUpwardClose(
+                translation: CGSize(width: 8, height: -40),
+                predictedEndTranslation: CGSize(width: 12, height: -130)
+            )
+        )
+        // Small accidental nudge snaps back instead of closing.
         XCTAssertFalse(
-            TabOverviewMetrics.shouldTriggerUpwardDelete(
-                fingerY: 300,
-                deleteZoneMaxY: 160,
-                translation: CGSize(width: -140, height: -60),
-                predictedEndTranslation: CGSize(width: -240, height: -90),
-                isTopRow: true
+            TabOverviewMetrics.shouldCommitDirectUpwardClose(
+                translation: CGSize(width: 5, height: -28),
+                predictedEndTranslation: CGSize(width: 5, height: -40)
             )
         )
     }

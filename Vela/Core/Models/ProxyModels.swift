@@ -185,17 +185,36 @@ public struct AppProxySettings: Codable, Equatable, Sendable {
     public var activeProfileId: String?
     public var profiles: [ProxyProfile]
     public var applyToAppServices: Bool
+    /// When `false` (default), in-app proxy automatically pauses and yields
+    /// whenever an external system proxy / VPN (such as Clash) is active,
+    /// avoiding double-proxying and DNS interference.
+    public var overrideExternalProxy: Bool
 
     public init(
         enabled: Bool = false,
         activeProfileId: String? = nil,
         profiles: [ProxyProfile] = [],
-        applyToAppServices: Bool = true
+        applyToAppServices: Bool = true,
+        overrideExternalProxy: Bool = false
     ) {
         self.enabled = enabled
         self.activeProfileId = activeProfileId
         self.profiles = profiles
         self.applyToAppServices = applyToAppServices
+        self.overrideExternalProxy = overrideExternalProxy
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case enabled, activeProfileId, profiles, applyToAppServices, overrideExternalProxy
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        activeProfileId = try container.decodeIfPresent(String.self, forKey: .activeProfileId)
+        profiles = try container.decodeIfPresent([ProxyProfile].self, forKey: .profiles) ?? []
+        applyToAppServices = try container.decodeIfPresent(Bool.self, forKey: .applyToAppServices) ?? true
+        overrideExternalProxy = try container.decodeIfPresent(Bool.self, forKey: .overrideExternalProxy) ?? false
     }
 
     public static let `default` = AppProxySettings()

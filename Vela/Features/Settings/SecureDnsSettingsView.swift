@@ -239,6 +239,12 @@ struct SecureDnsSettingsView: View {
         case .off:
             return "已关闭 · 使用系统默认 DNS"
         case .automatic, .secure:
+            if dns.isPausedForSystemVPN {
+                return "已避让外部代理/VPN · 避免干扰分流与访问速度"
+            }
+            if dns.isPausedForAppProxy {
+                return "已避让应用内代理 · 使用代理端远程 DNS"
+            }
             if dns.isProxyRunning, let port = dns.listeningPort {
                 return "应用级 DoH 运行中 · \(selectedProfile.name)（本地端口 \(port)）"
             }
@@ -249,12 +255,14 @@ struct SecureDnsSettingsView: View {
     private var runtimeStatusSymbol: String {
         if dns.lastError != nil { return "exclamationmark.triangle.fill" }
         if settings.mode == .off { return "shield.slash" }
+        if dns.isPausedForSystemVPN || dns.isPausedForAppProxy { return "pause.circle.fill" }
         return dns.isProxyRunning ? "checkmark.shield.fill" : "clock.arrow.circlepath"
     }
 
     private var runtimeStatusColor: Color {
         if dns.lastError != nil { return Color(uiColor: .systemRed) }
         if settings.mode == .off { return Color(uiColor: .secondaryLabel) }
+        if dns.isPausedForSystemVPN || dns.isPausedForAppProxy { return Color(uiColor: .systemOrange) }
         return dns.isProxyRunning ? Color(uiColor: .systemGreen) : palette.accent
     }
 

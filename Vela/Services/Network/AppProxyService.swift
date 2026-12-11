@@ -22,12 +22,15 @@ public final class AppProxyService {
     private let settings: SettingsService
     private let keychain: KeychainStore
     private let runtime: AppProxyRuntime
+    private let isExternalProxyActive: @Sendable () -> Bool
     private var relayServer: LocalAppProxyServer?
     private var applyTask: Task<Void, Never>?
     @ObservationIgnored private let secureDnsObserver = NotificationObserverToken()
+    @ObservationIgnored private let externalProxyObserver = NotificationObserverToken()
 
     public private(set) var isRelayRunning = false
     public private(set) var isUsingDirectNativeProxy = false
+    public private(set) var isPausedForExternalProxy = false
     public private(set) var listeningPort: UInt16?
     public private(set) var relayError: String?
     public private(set) var relayStats: ProxyRelayStats = .zero
@@ -48,13 +51,25 @@ public final class AppProxyService {
     public init(
         settings: SettingsService,
         keychainService: String = AppProxySettings.keychainService,
-        runtime: AppProxyRuntime = .shared
+        runtime: AppProxyRuntime = .shared,
+        isExternalProxyActive: @escaping @Sendable () -> Bool = ExternalProxyDetector.detectCurrent
     ) {
         self.settings = settings
         self.keychain = KeychainStore(service: keychainService)
         self.runtime = runtime
+        self.isExternalProxyActive = isExternalProxyActive
         self.secureDnsObserver.token = NotificationCenter.default.addObserver(
             forName: .velaSecureDnsSettingsChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.settings.proxySettings.isEffectivelyEnabled else { return }
+                self.applyCurrentProxy()
+            }
+        }
+        self.externalProxyObserver.token = NotificationCenter.default.addObserver(
+            forName: .velaExternalProxyStateChanged,
             object: nil,
             queue: .main
         ) { [weak self] _ in
@@ -76,6 +91,9 @@ public final class AppProxyService {
     public var statusDetail: String {
         guard settings.proxySettings.isEffectivelyEnabled, let profile = activeProfile else {
             return ""
+        }
+        if isPausedForExternalProxy {
+            return "已避让外部代理"
         }
         if isUsingDirectNativeProxy {
             return "运行中 · \(profile.protocolType.displayName)"
@@ -159,9 +177,19 @@ public final class AppProxyService {
 
         let current = settings.proxySettings
         guard current.enabled, let profile = current.activeProfile else {
+            isPausedForExternalProxy = false
             stopRelayAndUnbind()
             return
         }
+
+        // Yield to an active external proxy / VPN (Clash, Shadowrocket, Surge,
+        // etc.) unless the user explicitly opted into forcing in-app proxy.
+        if !current.overrideExternalProxy && isExternalProxyActive() {
+            isPausedForExternalProxy = true
+            stopRelayAndUnbind()
+            return
+        }
+        isPausedForExternalProxy = false
 
         let pass = password(forProfileId: profile.id)
         do {
@@ -286,6 +314,12 @@ public final class AppProxyService {
     /// because iOS may reclaim listening sockets while an app is suspended.
     public func ensureRunningIfNeeded() {
         guard settings.proxySettings.isEffectivelyEnabled, let profile = activeProfile else { return }
+        let shouldPause = !settings.proxySettings.overrideExternalProxy && isExternalProxyActive()
+        if shouldPause != isPausedForExternalProxy {
+            applyCurrentProxy()
+            return
+        }
+        if shouldPause { return }
         let dohEnabled = (runtime.dohPolicy != nil)
         if !AppProxyBuilder.requiresLocalRelay(for: profile, dohEnabled: dohEnabled) {
             if !isUsingDirectNativeProxy || runtime.webConfigurations.isEmpty {
@@ -372,6 +406,13 @@ public final class AppProxyService {
     public func setApplyToAppServices(_ apply: Bool) {
         settings.updateProxySettings { proxy in
             proxy.applyToAppServices = apply
+        }
+        applyCurrentProxy()
+    }
+
+    public func setOverrideExternalProxy(_ override: Bool) {
+        settings.updateProxySettings { proxy in
+            proxy.overrideExternalProxy = override
         }
         applyCurrentProxy()
     }

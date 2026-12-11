@@ -181,6 +181,7 @@ public final class AppServices {
         guard !didBoot else { return }
         didBoot = true
 
+        ExternalProxyMonitor.shared.start()
         proxy.applyCurrentProxy()
         secureDns.applyCurrentSettings()
         bookmarks.reload()

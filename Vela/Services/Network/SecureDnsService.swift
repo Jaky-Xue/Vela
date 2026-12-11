@@ -40,9 +40,12 @@ public final class SecureDnsService {
     private var server: LocalDoHProxyServer?
     private var applyTask: Task<Void, Never>?
     private var lastActiveMode: SecureDnsMode = .automatic
+    @ObservationIgnored private let externalProxyObserver = NotificationObserverToken()
+    @ObservationIgnored private let appProxyObserver = NotificationObserverToken()
 
     public private(set) var isProxyRunning = false
     public private(set) var isPausedForSystemVPN = false
+    public private(set) var isPausedForAppProxy = false
     public private(set) var listeningPort: UInt16?
     public private(set) var lastError: String?
     public private(set) var isTesting = false
@@ -69,29 +72,34 @@ public final class SecureDnsService {
         if settings.secureDns.mode != .off {
             self.lastActiveMode = settings.secureDns.mode
         }
-    }
-
-    /// Detects an active system-level VPN / packet tunnel (e.g. Clash, Shadowrocket,
-    /// Surge, Loon, Stash) via `CFNetworkCopySystemProxySettings` scoped interfaces.
-    /// When active in `.automatic` mode, DoH yields to the system VPN so domestic
-    /// DoH resolvers (such as AliDNS) do not poison Fake-IP / overseas domains.
-    public nonisolated static func detectSystemVPN() -> Bool {
-        #if targetEnvironment(simulator)
-        return false
-        #else
-        guard let cfDict = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any],
-              let scoped = cfDict["__SCOPED__"] as? [String: Any] else {
-            return false
-        }
-        let vpnPrefixes = ["utun", "tun", "tap", "ppp", "ipsec"]
-        for key in scoped.keys {
-            let lower = key.lowercased()
-            if vpnPrefixes.contains(where: { lower.hasPrefix($0) }) {
-                return true
+        self.externalProxyObserver.token = NotificationCenter.default.addObserver(
+            forName: .velaExternalProxyStateChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.mode != .off else { return }
+                self.applyCurrentSettings()
             }
         }
-        return false
-        #endif
+        self.appProxyObserver.token = NotificationCenter.default.addObserver(
+            forName: .velaProxySettingsChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            // Ignore notifications posted by SecureDnsService itself to avoid recursion.
+            guard !(notification.object is SecureDnsService) else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.mode != .off else { return }
+                self.applyCurrentSettings()
+            }
+        }
+    }
+
+    /// Detects an active system-level VPN / packet tunnel or system HTTP/SOCKS
+    /// proxy (e.g. Clash, Shadowrocket, Surge, Loon, Stash).
+    public nonisolated static func detectSystemVPN() -> Bool {
+        ExternalProxyDetector.detectCurrent()
     }
 
     public var secureDnsSettings: SecureDnsSettings {
@@ -131,10 +139,19 @@ public final class SecureDnsService {
             return "已关闭"
         case .automatic:
             if isPausedForSystemVPN {
-                return "自动 · 避让 VPN"
+                return "已避让外部代理"
+            }
+            if isPausedForAppProxy {
+                return "已避让应用内代理"
             }
             return "自动 · \(shortProviderName)"
         case .secure:
+            if isPausedForSystemVPN {
+                return "已避让外部代理"
+            }
+            if isPausedForAppProxy {
+                return "已避让应用内代理"
+            }
             return "严格 · \(shortProviderName)"
         }
     }
@@ -148,18 +165,33 @@ public final class SecureDnsService {
 
         guard current.mode != .off else {
             isPausedForSystemVPN = false
+            isPausedForAppProxy = false
             stopServerAndUnbind()
             return
         }
 
-        // In automatic mode, yield to an active system VPN (Clash / Shadowrocket /
-        // Surge / Loon) so local DoH does not override Fake-IP or poison overseas DNS.
-        if current.mode == .automatic && isSystemVPNActive() {
+        // Priority 1: Always yield to an active external proxy / VPN (Clash,
+        // Shadowrocket, Surge, Loon, etc.) in both `.automatic` and `.secure`
+        // modes so local DoH never breaks Fake-IP or slows overseas traffic.
+        let externalActive = isSystemVPNActive()
+        if externalActive {
             isPausedForSystemVPN = true
+            isPausedForAppProxy = false
             stopServerAndUnbind()
             return
         }
+
+        // Priority 2: Yield when in-app proxy is actively enabled so remote
+        // proxy DNS is used directly without spawning a competing local relay.
+        if settings.proxySettings.isEffectivelyEnabled {
+            isPausedForSystemVPN = false
+            isPausedForAppProxy = true
+            stopServerAndUnbind()
+            return
+        }
+
         isPausedForSystemVPN = false
+        isPausedForAppProxy = false
 
         lastActiveMode = current.mode
         guard let endpointURL = DNSWireCodec.normalizeDoHURL(profile.template) else {
@@ -230,14 +262,13 @@ public final class SecureDnsService {
     /// because iOS may reclaim listening sockets while an app is suspended.
     public func ensureRunningIfNeeded() {
         guard mode != .off else { return }
-        if mode == .automatic {
-            let vpnActive = isSystemVPNActive()
-            if vpnActive != isPausedForSystemVPN {
-                applyCurrentSettings()
-                return
-            }
-            if vpnActive { return }
+        let vpnActive = isSystemVPNActive()
+        let appProxyActive = !vpnActive && settings.proxySettings.isEffectivelyEnabled
+        if vpnActive != isPausedForSystemVPN || appProxyActive != isPausedForAppProxy {
+            applyCurrentSettings()
+            return
         }
+        if vpnActive || appProxyActive { return }
         if let server, server.isRunning, server.port != nil {
             Task { await refreshStats() }
             return

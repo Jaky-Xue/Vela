@@ -2,9 +2,10 @@
 //  TabsOverviewView.swift
 //  Vela
 //
-//  Stable page-card identities, screen-proportional card geometry, blurred
-//  shimmer loading placeholders, and unified long-press edit / drag-reorder /
-//  upward-swipe-to-delete interaction.
+//  Horizontal scrolling tab overview grid (2 rows on iPhone, adaptive 1-2 rows
+//  on iPad) with screen-proportional card geometry, blurred shimmer loading
+//  placeholders, instant direct upward drag-to-close (no long-press required),
+//  and hold-to-show floating edit menu + drag-to-reorder.
 //
 
 import SwiftUI
@@ -15,23 +16,9 @@ struct TabsOverviewView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
 
-    /// A print of the real home surface, taken when the overview was opened
-    /// from it. A native SwiftUI home has no `WKWebView` to photograph, and a
-    /// drawn-in miniature would be content the user never saved. The print is
-    /// the actual surface; `nil` means it could not be taken, in which case
-    /// the card shows an honest identity placeholder.
     var homePreview: UIImage? = nil
-    /// The home tab the print belongs to. A print from one mode or tab is
-    /// never shown on another card.
     var homePreviewTabId: String? = nil
-    /// Docked keyboard occlusion above the window's bottom safe area so
-    /// searching tabs can scroll all cards clear of the keyboard without
-    /// compressing the grid layout.
     var keyboardInset: CGFloat = 0
-    /// Closes the overview. The overview is a layer in the shell's own
-    /// hierarchy rather than a presented controller, so there is no
-    /// presentation to dismiss — the shell owns the flag, and hands the way
-    /// out down here.
     var onClose: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -45,34 +32,30 @@ struct TabsOverviewView: View {
     @Namespace private var modeAnimation
     @FocusState private var searchFieldFocused: Bool
 
-    /// Coordinate space shared by the grid, floating dragged card, delete drop
-    /// zone, and floating edit menu.
     private static let tabDragSpace = "vela.tabs.overview.drag"
-    private static let gridRowSpacing: CGFloat = 20
-    private static let deleteZoneMaxY: CGFloat = 112
+    private static let gridColumnSpacing: CGFloat = 14
+    private static let gridRowSpacing: CGFloat = 16
+    private static let cardTitleAllowance: CGFloat = 24
+    private static let gridVerticalPadding: CGFloat = 20
 
     @State private var overviewSize: CGSize = .zero
+    @State private var gridAvailableSize: CGSize = .zero
+    @State private var tabGridFrame: CGRect = .zero
+
+    // Direct upward swipe-to-close state (zero long-press delay)
+    @State private var swipingUpTabID: String?
+    @State private var swipeUpOffset: CGFloat = 0
+    @State private var swipeUpArmed = false
+    @State private var closingUpTabID: String?
+
+    // Long-press edit menu & drag-to-reorder state
     @State private var draggingTabID: String?
     @GestureState private var heldTabID: String?
     @State private var tabDragTranslation: CGSize = .zero
-    @State private var tabDragPredictedTranslation: CGSize = .zero
-    @State private var tabDragFingerLocation: CGPoint = .zero
     @State private var tabDragStartCenter: CGPoint = .zero
     @State private var tabDragStartSize: CGSize = .zero
-    @State private var tabDragStartIsTopRow = false
-    @State private var isArmedForDelete = false
-    @State private var tabGridFrame: CGRect = .zero
-    @State private var tabCellHeights: [Int: CGFloat] = [:]
     @State private var suppressTabTap = false
     @State private var menuTabID: String?
-
-    /// A card that was just released in delete state, animated flying upward
-    /// while the underlying grid immediately reflows.
-    @State private var flyingOutTab: BrowserTabState?
-    @State private var flyingOutPosition: CGPoint = .zero
-    @State private var flyingOutSize: CGSize = .zero
-    @State private var flyingOutAspect: CGFloat = 0.58
-    @State private var flyingOutProgress: CGFloat = 0
 
     private var tabManager: TabManager { env.tabManager }
 
@@ -86,9 +69,6 @@ struct TabsOverviewView: View {
         horizontalSizeClass == .regular
     }
 
-    /// The tabs of the mode on screen, narrowed by the search field when it
-    /// has text. The pinned rail and the grid are two views of this one list,
-    /// so a search reaches into both.
     private var visibleTabs: [BrowserTabState] {
         let tabs = displaysPrivateTabs ? tabManager.privateTabs : tabManager.regularTabs
         let realTabs = tabs.filter { !$0.isHome }
@@ -109,15 +89,24 @@ struct TabsOverviewView: View {
     private var pinnedTabs: [BrowserTabState] { visibleTabs.filter(\.pinned) }
     private var unpinnedTabs: [BrowserTabState] { visibleTabs.filter { !$0.pinned } }
 
-    private var currentCardAspect: CGFloat {
-        TabOverviewMetrics.cardAspect(
+    private var cardSizing: TabOverviewMetrics.HorizontalCardSizing {
+        let fallbackSize = CGSize(
+            width: max(overviewSize.width, 375),
+            height: max(overviewSize.height - 150, 420)
+        )
+        let available = gridAvailableSize.height > 1 ? gridAvailableSize : fallbackSize
+        return TabOverviewMetrics.horizontalCardSizing(
+            availableSize: available,
             containerSize: overviewSize,
-            isRegularWidth: isRegularWidth
+            isRegularWidth: isRegularWidth,
+            rowSpacing: Self.gridRowSpacing,
+            verticalPadding: Self.gridVerticalPadding,
+            titleAllowance: displaysPrivateTabs ? 0 : Self.cardTitleAllowance
         )
     }
 
     private var currentAspectBucket: Int {
-        Int((currentCardAspect * 100).rounded())
+        Int((cardSizing.aspect * 100).rounded())
     }
 
     var body: some View {
@@ -147,18 +136,10 @@ struct TabsOverviewView: View {
                 tabMenuLayer
                     .allowsHitTesting(heldTabID == nil)
                 floatingTabLayer
-                flyingOutTabLayer
             }
         }
-        .overlay(alignment: .top) {
-            if draggingTabID != nil {
-                deleteDropZoneBanner
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .animation(BrowserMotion.notice(reduceMotion), value: draggingTabID != nil)
         .onChange(of: heldTabID) { previous, current in
-            if let current, draggingTabID == nil {
+            if let current, draggingTabID == nil, swipingUpTabID == nil {
                 showTabMenu(id: current)
             } else if current == nil, let previous {
                 if draggingTabID == previous {
@@ -217,7 +198,7 @@ struct TabsOverviewView: View {
             if unpinnedTabs.isEmpty && pinnedTabs.isEmpty {
                 emptyState
             } else {
-                grid
+                horizontalGrid
             }
         }
     }
@@ -231,7 +212,7 @@ struct TabsOverviewView: View {
             }
             HStack(spacing: 12) { modePill; Spacer(minLength: 0); overflowMenu }
         }
-        .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 16)
+        .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 12)
     }
 
     private var overflowMenu: some View {
@@ -468,33 +449,38 @@ struct TabsOverviewView: View {
         .padding(.top, BrowserSpacing.tight)
     }
 
-    // MARK: - Grid
+    // MARK: - Horizontal Grid
 
     private var gridHorizontalInset: CGFloat {
         isRegularWidth ? BrowserSpacing.regular + 4 : BrowserSpacing.regular
     }
 
-    private var grid: some View {
+    private var horizontalGrid: some View {
         GeometryReader { geo in
-            let horizontalInset = gridHorizontalInset
-            let availableWidth = max(0, geo.size.width - 2 * horizontalInset)
-            let spacing = BrowserSpacing.regular
-            let columns = TabOverviewMetrics.columnCount(
-                availableWidth: availableWidth,
-                isRegularWidth: isRegularWidth,
-                spacing: spacing
+            let available = CGSize(
+                width: geo.size.width,
+                height: max(180, geo.size.height - keyboardInset)
             )
-            let aspect = currentCardAspect
-            let bucket = currentAspectBucket
+            let sizing = TabOverviewMetrics.horizontalCardSizing(
+                availableSize: available,
+                containerSize: overviewSize,
+                isRegularWidth: isRegularWidth,
+                rowSpacing: Self.gridRowSpacing,
+                verticalPadding: Self.gridVerticalPadding,
+                titleAllowance: displaysPrivateTabs ? 0 : Self.cardTitleAllowance
+            )
+            let bucket = Int((sizing.aspect * 100).rounded())
 
-            ScrollView {
-                TabOverviewGridLayout(
-                    columns: columns,
-                    columnSpacing: spacing,
+            ScrollView(.horizontal, showsIndicators: false) {
+                TabOverviewHorizontalGridLayout(
+                    rows: sizing.rows,
+                    cellWidth: sizing.cardWidth,
+                    cellHeight: sizing.cellHeight,
+                    columnSpacing: Self.gridColumnSpacing,
                     rowSpacing: Self.gridRowSpacing
                 ) {
-                    ForEach(Array(unpinnedTabs.enumerated()), id: \.element.id) { index, tab in
-                        tabCardCell(tab, index: index, aspect: aspect, bucket: bucket)
+                    ForEach(unpinnedTabs) { tab in
+                        tabCardCell(tab, sizing: sizing, bucket: bucket)
                             .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.92)))
                     }
                 }
@@ -506,55 +492,78 @@ struct TabsOverviewView: View {
                         )
                     }
                 }
-                .onPreferenceChange(TabCellHeightKey.self) { heights in
-                    tabCellHeights = heights
-                }
                 .onPreferenceChange(TabGridFrameKey.self) { frame in
                     tabGridFrame = frame
                 }
                 .animation(BrowserMotion.layout(reduceMotion), value: unpinnedTabs.map(\.id))
-                .padding(.horizontal, horizontalInset)
-                .padding(.top, BrowserSpacing.regular - 6)
-                .padding(.bottom, BrowserSpacing.loose)
+                .padding(.horizontal, gridHorizontalInset)
+                .padding(.vertical, Self.gridVerticalPadding / 2)
             }
-            .scrollDisabled(draggingTabID != nil)
+            .scrollDisabled(draggingTabID != nil || swipingUpTabID != nil)
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
-            .contentMargins(.bottom, keyboardInset, for: .scrollContent)
-            .contentMargins(.bottom, keyboardInset, for: .scrollIndicators)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background {
+                Color.clear.preference(key: TabGridAvailableSizeKey.self, value: available)
+            }
+            .onPreferenceChange(TabGridAvailableSizeKey.self) { size in
+                gridAvailableSize = size
+            }
         }
+        .padding(.bottom, keyboardInset)
     }
 
     private func tabCardCell(
         _ tab: BrowserTabState,
-        index: Int,
-        aspect: CGFloat,
+        sizing: TabOverviewMetrics.HorizontalCardSizing,
         bucket: Int
     ) -> some View {
-        Button {
+        let isSwipingThis = swipingUpTabID == tab.id
+        let isClosingThis = closingUpTabID == tab.id
+        let activeOffsetY: CGFloat = isClosingThis ? -360 : (isSwipingThis ? min(0, swipeUpOffset) : 0)
+        let pullProgress = min(1.0, Double(max(0, -activeOffsetY)) / 180.0)
+        let swipeOpacity: Double = isClosingThis ? 0 : (isSwipingThis ? max(0.32, 1.0 - pullProgress * 0.68) : 1)
+        let swipeScale: CGFloat = reduceMotion ? 1 : (isClosingThis ? 0.76 : (isSwipingThis ? (1.0 - CGFloat(pullProgress) * 0.1) : 1))
+
+        return Button {
             if suppressTabTap {
                 suppressTabTap = false
                 return
             }
-            guard draggingTabID == nil, heldTabID == nil, menuTabID == nil else { return }
+            guard draggingTabID == nil, swipingUpTabID == nil, heldTabID == nil, menuTabID == nil else { return }
             activate(tab)
         } label: {
-            tabCardContent(tab, aspect: aspect, bucket: bucket)
+            tabCardContent(tab, aspect: sizing.aspect, bucket: bucket)
+                .frame(width: sizing.cardWidth, height: sizing.cellHeight)
+                .overlay {
+                    if isSwipingThis && swipeUpArmed {
+                        VStack {
+                            Label("松手关闭", systemImage: "arrow.up.circle.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Color.red.opacity(0.92), in: Capsule())
+                                .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
+                            Spacer()
+                        }
+                        .padding(.top, 12)
+                        .allowsHitTesting(false)
+                    }
+                }
         }
         .buttonStyle(JellyPressButtonStyle(pressedScale: 0.97, pressedOpacity: 0.92))
-        .opacity(draggingTabID == tab.id ? 0 : 1)
-        .simultaneousGesture(tabDragGesture(tab))
-        .background {
-            GeometryReader { proxy in
-                Color.clear.preference(
-                    key: TabCellHeightKey.self,
-                    value: [index: proxy.size.height]
-                )
-            }
-        }
+        .offset(y: activeOffsetY)
+        .scaleEffect(swipeScale)
+        .opacity(draggingTabID == tab.id ? 0 : swipeOpacity)
+        .zIndex(isSwipingThis || isClosingThis ? 10 : 0)
+        // Instant direct upward drag-to-close (zero long-press delay)
+        .simultaneousGesture(directUpwardCloseGesture(tab))
+        // Hold 0.22s for floating edit menu, drag to reorder
+        .simultaneousGesture(tabHoldReorderGesture(tab))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tab.displayTitle)
-        .accessibilityHint("长按显示编辑菜单，继续拖动可排序或向上滑动关闭")
+        .accessibilityHint("向上拖动直接关闭，长按显示编辑菜单并可拖动排序")
         .accessibilityAddTraits(.isButton)
         .accessibilityAddTraits(tab.id == tabManager.activeTabId ? .isSelected : [])
         .accessibilityAction { activate(tab) }
@@ -576,6 +585,68 @@ struct TabsOverviewView: View {
             blurPreview: tab.privacyMode == .private && env.settings.preferences.blurPrivateTabPreviews,
             homePreview: tab.id == homePreviewTabId ? homePreview : nil
         )
+    }
+
+    // MARK: - Direct upward swipe-to-close gesture (no long press)
+
+    private func directUpwardCloseGesture(_ tab: BrowserTabState) -> some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { value in
+                guard draggingTabID == nil, heldTabID == nil, menuTabID == nil else { return }
+                if swipingUpTabID == nil {
+                    guard TabOverviewMetrics.isDirectUpwardSwipe(translation: value.translation) else { return }
+                    swipingUpTabID = tab.id
+                    suppressTabTap = true
+                }
+                guard swipingUpTabID == tab.id else { return }
+                swipeUpOffset = min(0, value.translation.height)
+                let armed = TabOverviewMetrics.shouldCommitDirectUpwardClose(
+                    translation: value.translation,
+                    predictedEndTranslation: value.predictedEndTranslation
+                )
+                if armed != swipeUpArmed {
+                    swipeUpArmed = armed
+                    if armed {
+                        BrowserHaptics.lightImpact()
+                    }
+                }
+            }
+            .onEnded { value in
+                guard swipingUpTabID == tab.id else { return }
+                let shouldClose = TabOverviewMetrics.shouldCommitDirectUpwardClose(
+                    translation: value.translation,
+                    predictedEndTranslation: value.predictedEndTranslation
+                )
+                if shouldClose {
+                    BrowserHaptics.lightImpact()
+                    if reduceMotion {
+                        swipingUpTabID = nil
+                        swipeUpOffset = 0
+                        swipeUpArmed = false
+                        closeTabWithoutExitingOverview(id: tab.id)
+                    } else {
+                        withAnimation(.easeIn(duration: 0.18)) {
+                            closingUpTabID = tab.id
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                            swipingUpTabID = nil
+                            swipeUpOffset = 0
+                            swipeUpArmed = false
+                            closingUpTabID = nil
+                            closeTabWithoutExitingOverview(id: tab.id)
+                        }
+                    }
+                } else {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                        swipingUpTabID = nil
+                        swipeUpOffset = 0
+                        swipeUpArmed = false
+                    }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    suppressTabTap = false
+                }
+            }
     }
 
     // MARK: - Edit menu (matches NewTabHomeView's hold-to-show floating menu)
@@ -614,16 +685,15 @@ struct TabsOverviewView: View {
         guard let id = menuTabID,
               let tab = unpinnedTabs.first(where: { $0.id == id }),
               let index = unpinnedTabs.firstIndex(where: { $0.id == id }),
-              let geometry = tabGridGeometry,
               let center = tabSlotCenter(at: index) else { return nil }
 
         let rowCount = tab.isHome || tab.url.isEmpty ? 2 : 3
         let menuSize = CGSize(width: 186, height: CGFloat(rowCount) * 44 + CGFloat(rowCount - 1) * 0.5)
-        let halfRow = geometry.rowHeights[index / geometry.columns] / 2
+        let halfCardH = cardSizing.cellHeight / 2
         let gap: CGFloat = 10
         let halfMenu = menuSize.height / 2
-        let above = center.y - halfRow - halfMenu - gap
-        let below = center.y + halfRow + halfMenu + gap
+        let above = center.y - halfCardH - halfMenu - gap
+        let below = center.y + halfCardH + halfMenu + gap
         let top = halfMenu + 12
         let bottom = max(overviewSize.height - halfMenu - 12, top)
         let preferredY = above >= top ? above : below
@@ -652,177 +722,68 @@ struct TabsOverviewView: View {
         }
     }
 
-    // MARK: - Top delete drop zone
-
-    private var deleteDropZoneBanner: some View {
-        HStack(spacing: 8) {
-            Image(systemName: isArmedForDelete ? "trash.fill" : "arrow.up")
-                .font(.system(size: 13, weight: .semibold))
-            Text(isArmedForDelete ? "松手关闭标签页" : "向上滑动或拖至此处关闭")
-                .font(.footnote.weight(.semibold))
-        }
-        .foregroundStyle(isArmedForDelete ? Color.white : palette.primaryText)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background {
-            if isArmedForDelete {
-                Capsule().fill(Color.red)
-            } else {
-                Capsule().fill(palette.visualStyle.cardMaterial)
-            }
-        }
-        .overlay {
-            Capsule()
-                .strokeBorder(
-                    isArmedForDelete ? Color.red.opacity(0.6) : palette.cardStroke,
-                    lineWidth: 0.5
-                )
-        }
-        .shadow(color: Color.black.opacity(isArmedForDelete ? 0.25 : 0.12), radius: 12, y: 4)
-        .scaleEffect(isArmedForDelete && !reduceMotion ? 1.05 : 1)
-        .animation(BrowserMotion.press(reduceMotion), value: isArmedForDelete)
-        .padding(.top, 12)
-        .allowsHitTesting(false)
-    }
-
-    // MARK: - Floating & flying-out card layers
+    // MARK: - Floating card layer (drag-to-reorder)
 
     @ViewBuilder
     private var floatingTabLayer: some View {
         if let id = draggingTabID,
            let tab = unpinnedTabs.first(where: { $0.id == id }) {
-            let upwardPull = max(0, -tabDragTranslation.height)
-            let deleteFade = isArmedForDelete
-                ? 0.62
-                : max(0.75, 1.0 - Double(upwardPull) / 420.0)
-            let cardScale: CGFloat = reduceMotion
-                ? 1
-                : (isArmedForDelete ? 0.88 : 1.04)
-
-            tabCardContent(tab, aspect: currentCardAspect, bucket: currentAspectBucket)
+            tabCardContent(tab, aspect: cardSizing.aspect, bucket: currentAspectBucket)
                 .frame(width: tabDragStartSize.width, height: tabDragStartSize.height)
-                .overlay {
-                    if isArmedForDelete {
-                        VStack {
-                            Label("松手关闭", systemImage: "arrow.up.circle.fill")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(Color.red.opacity(0.92), in: Capsule())
-                                .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
-                            Spacer()
-                        }
-                        .padding(.top, 12)
-                        .allowsHitTesting(false)
-                    }
-                }
-                .scaleEffect(cardScale)
+                .scaleEffect(reduceMotion ? 1 : 1.05)
                 .shadow(color: Color.black.opacity(0.28), radius: 18, y: 8)
-                .opacity(deleteFade)
+                .opacity(0.95)
                 .allowsHitTesting(false)
                 .position(
                     x: tabDragStartCenter.x + tabDragTranslation.width,
                     y: tabDragStartCenter.y + tabDragTranslation.height
                 )
-                .animation(BrowserMotion.press(reduceMotion), value: isArmedForDelete)
         }
     }
 
-    @ViewBuilder
-    private var flyingOutTabLayer: some View {
-        if let tab = flyingOutTab {
-            tabCardContent(tab, aspect: flyingOutAspect, bucket: currentAspectBucket)
-                .frame(width: flyingOutSize.width, height: flyingOutSize.height)
-                .scaleEffect(reduceMotion ? 1 : (0.88 - 0.18 * flyingOutProgress))
-                .opacity(Double(max(0, 0.72 * (1 - flyingOutProgress))))
-                .allowsHitTesting(false)
-                .position(
-                    x: flyingOutPosition.x,
-                    y: flyingOutPosition.y - (reduceMotion ? 0 : 260 * flyingOutProgress)
-                )
-        }
-    }
-
-    // MARK: - Grid geometry & drag gesture
-
-    private struct TabGridGeometry {
-        var columns: Int
-        var cellWidth: CGFloat
-        var rowHeights: [CGFloat]
-        var origin: CGPoint
-    }
-
-    private var tabGridGeometry: TabGridGeometry? {
-        guard tabGridFrame.width > 1, !unpinnedTabs.isEmpty else { return nil }
-        let spacing = BrowserSpacing.regular
-        let columns = TabOverviewMetrics.columnCount(
-            availableWidth: tabGridFrame.width,
-            isRegularWidth: isRegularWidth,
-            spacing: spacing
-        )
-        let cellWidth = max(1, (tabGridFrame.width - spacing * CGFloat(columns - 1)) / CGFloat(columns))
-        var rowHeights: [CGFloat] = []
-        var index = 0
-        while index < unpinnedTabs.count {
-            var height: CGFloat = 0
-            for cellIndex in index..<min(index + columns, unpinnedTabs.count) {
-                height = max(height, tabCellHeights[cellIndex] ?? 0)
-            }
-            guard height > 0 else { return nil }
-            rowHeights.append(height)
-            index += columns
-        }
-        return TabGridGeometry(
-            columns: columns,
-            cellWidth: cellWidth,
-            rowHeights: rowHeights,
-            origin: tabGridFrame.origin
-        )
-    }
+    // MARK: - Horizontal slot geometry & long-press reorder gesture
 
     private func tabSlotCenter(at index: Int) -> CGPoint? {
-        guard let geometry = tabGridGeometry else { return nil }
-        return TabOverviewMetrics.slotCenter(
+        guard tabGridFrame.width > 1 else { return nil }
+        let sizing = cardSizing
+        return TabOverviewMetrics.horizontalSlotCenter(
             at: index,
             count: unpinnedTabs.count,
-            columns: geometry.columns,
-            cellWidth: geometry.cellWidth,
-            rowHeights: geometry.rowHeights,
-            origin: geometry.origin,
-            columnSpacing: BrowserSpacing.regular,
+            rows: sizing.rows,
+            cellWidth: sizing.cardWidth,
+            cellHeight: sizing.cellHeight,
+            origin: tabGridFrame.origin,
+            columnSpacing: Self.gridColumnSpacing,
             rowSpacing: Self.gridRowSpacing
         )
     }
 
     private func tabSlotIndex(at point: CGPoint) -> Int? {
-        guard let geometry = tabGridGeometry else { return nil }
-        return TabOverviewMetrics.slotIndex(
+        guard tabGridFrame.width > 1 else { return nil }
+        let sizing = cardSizing
+        return TabOverviewMetrics.horizontalSlotIndex(
             at: point,
             count: unpinnedTabs.count,
-            columns: geometry.columns,
-            cellWidth: geometry.cellWidth,
-            rowHeights: geometry.rowHeights,
-            origin: geometry.origin,
-            columnSpacing: BrowserSpacing.regular,
+            rows: sizing.rows,
+            cellWidth: sizing.cardWidth,
+            cellHeight: sizing.cellHeight,
+            origin: tabGridFrame.origin,
+            columnSpacing: Self.gridColumnSpacing,
             rowSpacing: Self.gridRowSpacing
         )
     }
 
-    private var resolvedDeleteZoneMaxY: CGFloat {
-        guard tabGridFrame.minY > 0 else { return Self.deleteZoneMaxY }
-        return max(Self.deleteZoneMaxY, min(tabGridFrame.minY + 18, 210))
-    }
-
-    private func tabDragGesture(_ tab: BrowserTabState) -> some Gesture {
+    private func tabHoldReorderGesture(_ tab: BrowserTabState) -> some Gesture {
         LongPressGesture(minimumDuration: 0.22, maximumDistance: 12)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.tabDragSpace)))
             .updating($heldTabID) { value, held, _ in
+                guard swipingUpTabID == nil else { return }
                 if case .second(true, _) = value {
                     held = tab.id
                 }
             }
             .onChanged { value in
+                guard swipingUpTabID == nil else { return }
                 guard case .second(true, let drag) = value else { return }
                 suppressTabTap = true
                 guard let drag else { return }
@@ -833,19 +794,10 @@ struct TabsOverviewView: View {
                         closeTabMenu()
                     }
                 }
-                moveTab(
-                    tab,
-                    translation: drag.translation,
-                    predictedEndTranslation: drag.predictedEndTranslation,
-                    at: drag.location
-                )
+                moveTab(tab, translation: drag.translation, at: drag.location)
             }
-            .onEnded { value in
-                guard case .second(true, let drag) = value else { return }
-                if let drag, draggingTabID == tab.id {
-                    tabDragTranslation = drag.translation
-                    tabDragPredictedTranslation = drag.predictedEndTranslation
-                    tabDragFingerLocation = drag.location
+            .onEnded { _ in
+                if draggingTabID == tab.id {
                     endTabDrag()
                 }
             }
@@ -854,16 +806,10 @@ struct TabsOverviewView: View {
     private func beginTabDrag(_ tab: BrowserTabState) {
         guard draggingTabID == nil,
               let index = unpinnedTabs.firstIndex(where: { $0.id == tab.id }),
-              let center = tabSlotCenter(at: index),
-              let geometry = tabGridGeometry else { return }
+              let center = tabSlotCenter(at: index) else { return }
         tabDragStartCenter = center
-        tabDragStartSize = CGSize(
-            width: geometry.cellWidth,
-            height: geometry.rowHeights[index / geometry.columns]
-        )
-        tabDragStartIsTopRow = index < geometry.columns
+        tabDragStartSize = CGSize(width: cardSizing.cardWidth, height: cardSizing.cellHeight)
         suppressTabTap = true
-        isArmedForDelete = false
         BrowserHaptics.lightImpact()
         draggingTabID = tab.id
     }
@@ -871,30 +817,12 @@ struct TabsOverviewView: View {
     private func moveTab(
         _ tab: BrowserTabState,
         translation: CGSize,
-        predictedEndTranslation: CGSize,
         at finger: CGPoint
     ) {
         guard draggingTabID == tab.id else { return }
         tabDragTranslation = translation
-        tabDragPredictedTranslation = predictedEndTranslation
-        tabDragFingerLocation = finger
 
-        let armed = TabOverviewMetrics.shouldTriggerUpwardDelete(
-            fingerY: finger.y,
-            deleteZoneMaxY: resolvedDeleteZoneMaxY,
-            translation: translation,
-            predictedEndTranslation: predictedEndTranslation,
-            isTopRow: tabDragStartIsTopRow
-        )
-        if armed != isArmedForDelete {
-            isArmedForDelete = armed
-            if armed {
-                BrowserHaptics.lightImpact()
-            }
-        }
-
-        // Do not reorder while armed for deletion or while viewing a filtered search.
-        guard !armed, searchQuery.isEmpty else { return }
+        guard searchQuery.isEmpty else { return }
         guard let sourceSlot = unpinnedTabs.firstIndex(where: { $0.id == tab.id }),
               let targetSlot = tabSlotIndex(at: finger),
               targetSlot != sourceSlot,
@@ -904,62 +832,18 @@ struct TabsOverviewView: View {
         guard let fromIndex = tabManager.tabs.firstIndex(where: { $0.id == tab.id }),
               let toIndex = tabManager.tabs.firstIndex(where: { $0.id == targetTab.id }) else { return }
 
+        BrowserHaptics.selection()
         withAnimation(BrowserMotion.tileDrag(reduceMotion)) {
             tabManager.move(fromIndex: fromIndex, toIndex: toIndex)
         }
     }
 
     private func endTabDrag() {
-        guard let id = draggingTabID else { return }
-        let shouldDelete = isArmedForDelete || TabOverviewMetrics.shouldTriggerUpwardDelete(
-            fingerY: tabDragFingerLocation.y,
-            deleteZoneMaxY: resolvedDeleteZoneMaxY,
-            translation: tabDragTranslation,
-            predictedEndTranslation: tabDragPredictedTranslation,
-            isTopRow: tabDragStartIsTopRow
-        )
-
-        if shouldDelete, let tab = unpinnedTabs.first(where: { $0.id == id }) {
-            let releasePosition = CGPoint(
-                x: tabDragStartCenter.x + tabDragTranslation.width,
-                y: tabDragStartCenter.y + tabDragTranslation.height
-            )
-            flyingOutTab = tab
-            flyingOutPosition = releasePosition
-            flyingOutSize = tabDragStartSize
-            flyingOutAspect = currentCardAspect
-            flyingOutProgress = 0
-
+        guard draggingTabID != nil else { return }
+        withAnimation(BrowserMotion.tileDrag(reduceMotion)) {
             draggingTabID = nil
             tabDragTranslation = .zero
-            tabDragPredictedTranslation = .zero
-            isArmedForDelete = false
-
-            BrowserHaptics.lightImpact()
-            closeTabWithoutExitingOverview(id: tab.id)
-
-            if reduceMotion {
-                flyingOutTab = nil
-            } else {
-                withAnimation(.easeIn(duration: 0.22)) {
-                    flyingOutProgress = 1
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
-                    if flyingOutTab?.id == tab.id {
-                        flyingOutTab = nil
-                        flyingOutProgress = 0
-                    }
-                }
-            }
-        } else {
-            withAnimation(BrowserMotion.tileDrag(reduceMotion)) {
-                draggingTabID = nil
-                tabDragTranslation = .zero
-                tabDragPredictedTranslation = .zero
-                isArmedForDelete = false
-            }
         }
-
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
             suppressTabTap = false
         }
@@ -1050,8 +934,6 @@ struct TabsOverviewView: View {
 
 // MARK: - Tab Card
 
-/// One tab card: clean full-bleed webpage preview with screen-matched aspect,
-/// blurred shimmer placeholder while unloaded/loading, and title row below.
 private struct TabCard: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.colorScheme) private var colorScheme
@@ -1195,8 +1077,6 @@ private struct TabCard: View {
 
 // MARK: - Blurred Shimmer Loading Placeholder
 
-/// Frosted blurred surface with a diagonal shimmer sweep for unloaded web pages.
-/// Deliberately contains no site icon in the center.
 private struct TabCardLoadingPlaceholder: View {
     var reduceMotion: Bool
     @Environment(\.browserPalette) private var palette
@@ -1264,8 +1144,6 @@ private struct TabCardShimmerOverlay: View {
 
 // MARK: - Floating Tab Action Menu
 
-/// Floating glass action menu shown immediately on long-press without lifting
-/// the finger, matching `FavoriteActionMenu` on the home screen.
 private struct TabActionMenu: View {
     @Environment(\.browserPalette) private var palette
 
@@ -1326,76 +1204,42 @@ private struct TabActionMenu: View {
     }
 }
 
-// MARK: - Grid Layout & Preference Keys
+// MARK: - Horizontal Column-Major Grid Layout & Preference Keys
 
-private struct TabOverviewGridLayout: Layout {
-    var columns: Int
+private struct TabOverviewHorizontalGridLayout: Layout {
+    var rows: Int
+    var cellWidth: CGFloat
+    var cellHeight: CGFloat
     var columnSpacing: CGFloat
     var rowSpacing: CGFloat
 
-    private struct Metrics {
-        var columns: Int
-        var cellWidth: CGFloat
-        var rowHeights: [CGFloat]
-    }
-
-    private func metrics(for width: CGFloat, subviews: Subviews) -> Metrics {
-        let count = max(1, columns)
-        let gapX = max(0, columnSpacing)
-        let cellWidth = max(1, (width - gapX * CGFloat(count - 1)) / CGFloat(count))
-        var rowHeights: [CGFloat] = []
-        var index = 0
-        while index < subviews.count {
-            let end = min(index + count, subviews.count)
-            var height: CGFloat = 0
-            for cellIndex in index..<end {
-                height = max(
-                    height,
-                    subviews[cellIndex].sizeThatFits(ProposedViewSize(width: cellWidth, height: nil)).height
-                )
-            }
-            rowHeights.append(height)
-            index = end
-        }
-        return Metrics(columns: count, cellWidth: cellWidth, rowHeights: rowHeights)
-    }
-
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
-        let width = proposal.width ?? 0
-        let metrics = metrics(for: width, subviews: subviews)
-        guard !metrics.rowHeights.isEmpty else { return CGSize(width: width, height: 0) }
-        let height = metrics.rowHeights.reduce(0, +) + max(0, rowSpacing) * CGFloat(metrics.rowHeights.count - 1)
+        let count = subviews.count
+        let rowCount = max(1, rows)
+        guard count > 0 else { return .zero }
+        let columns = (count + rowCount - 1) / rowCount
+        let actualRows = min(count, rowCount)
+        let width = CGFloat(columns) * cellWidth + CGFloat(max(0, columns - 1)) * max(0, columnSpacing)
+        let height = CGFloat(actualRows) * cellHeight + CGFloat(max(0, actualRows - 1)) * max(0, rowSpacing)
         return CGSize(width: width, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
-        let metrics = metrics(for: bounds.width, subviews: subviews)
+        let rowCount = max(1, rows)
         let gapX = max(0, columnSpacing)
         let gapY = max(0, rowSpacing)
-        var y = bounds.minY
-        for row in metrics.rowHeights.indices {
-            let height = metrics.rowHeights[row]
-            for column in 0..<metrics.columns {
-                let index = row * metrics.columns + column
-                guard index < subviews.count else { break }
-                subviews[index].place(
-                    at: CGPoint(
-                        x: bounds.minX + CGFloat(column) * (metrics.cellWidth + gapX) + metrics.cellWidth / 2,
-                        y: y + height / 2
-                    ),
-                    anchor: .center,
-                    proposal: ProposedViewSize(width: metrics.cellWidth, height: height)
-                )
-            }
-            y += height + gapY
+        for index in subviews.indices {
+            let column = index / rowCount
+            let row = index % rowCount
+            subviews[index].place(
+                at: CGPoint(
+                    x: bounds.minX + CGFloat(column) * (cellWidth + gapX) + cellWidth / 2,
+                    y: bounds.minY + CGFloat(row) * (cellHeight + gapY) + cellHeight / 2
+                ),
+                anchor: .center,
+                proposal: ProposedViewSize(width: cellWidth, height: cellHeight)
+            )
         }
-    }
-}
-
-private struct TabCellHeightKey: PreferenceKey {
-    static var defaultValue: [Int: CGFloat] = [:]
-    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
-        value.merge(nextValue(), uniquingKeysWith: { $1 })
     }
 }
 
@@ -1410,6 +1254,16 @@ private struct TabGridFrameKey: PreferenceKey {
 }
 
 private struct TabOverviewSizeKey: PreferenceKey {
+    static var defaultValue: CGSize = .zero
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
+        let next = nextValue()
+        if next != .zero {
+            value = next
+        }
+    }
+}
+
+private struct TabGridAvailableSizeKey: PreferenceKey {
     static var defaultValue: CGSize = .zero
     static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
         let next = nextValue()
