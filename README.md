@@ -4,7 +4,7 @@
   <img src="docs/images/app-icon.png" width="128" alt="Vela 应用图标">
 </p>
 
-当前实现与支持范围见 [4.3 更新说明](RELEASE_4.3.114.md)。
+当前实现与支持范围见 [4.3 更新说明](RELEASE_4.3.115.md)。
 
 **一个 iOS 原生浏览器。** 标签页、广告过滤、用户脚本、小说模式与书架、密码与保险箱、无痕浏览都在，而且全都跑在这台设备上。
 
@@ -229,4 +229,4 @@ GPL-3.0，全文见 [`LICENSE`](LICENSE)，署名与商标说明见 [`LICENSE-NO
 
 ## 更新说明
 
-各版本的更新说明全文见 [Releases](https://github.com/Jaky-Xue/Vela/releases)。本版说明见 [`RELEASE_4.3.114.md`](RELEASE_4.3.114.md)。
+各版本的更新说明全文见 [Releases](https://github.com/Jaky-Xue/Vela/releases)。本版说明见 [`RELEASE_4.3.115.md`](RELEASE_4.3.115.md)。
