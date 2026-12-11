@@ -92,14 +92,16 @@ enum TabOverviewMetrics {
     /// Distinguishes intentional upward swipe-to-delete from a slow upward
     /// drag meant to reorder a card into an upper row.
     ///
-    /// Triggers when either:
-    /// 1. The finger enters the top delete drop zone (`fingerY <= deleteZoneMaxY`), or
-    /// 2. The user performs a brisk, predominantly upward flick.
+    /// Triggers when any of the following holds:
+    /// 1. The finger enters the top delete drop zone (`fingerY <= deleteZoneMaxY`),
+    /// 2. The card is already in the top row (`isTopRow`) and pulled predominantly upward, or
+    /// 3. The user performs a brisk, predominantly upward flick.
     static func shouldTriggerUpwardDelete(
         fingerY: CGFloat,
         deleteZoneMaxY: CGFloat,
         translation: CGSize,
-        predictedEndTranslation: CGSize
+        predictedEndTranslation: CGSize,
+        isTopRow: Bool = false
     ) -> Bool {
         if fingerY <= deleteZoneMaxY {
             return true
@@ -107,7 +109,11 @@ enum TabOverviewMetrics {
         let upwardDistance = -translation.height
         let predictedUpward = -predictedEndTranslation.height
         let horizontalDistance = abs(translation.width)
-        let isPredominantlyUpward = upwardDistance > horizontalDistance * 1.15
-        return isPredominantlyUpward && upwardDistance >= 84 && predictedUpward >= 175
+        let isPredominantlyUpward = upwardDistance > horizontalDistance * 1.1
+        guard isPredominantlyUpward else { return false }
+        if isTopRow && upwardDistance >= 68 {
+            return true
+        }
+        return upwardDistance >= 52 && predictedUpward >= 125
     }
 }

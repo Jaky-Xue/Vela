@@ -26,8 +26,9 @@ struct BookmarksView: View {
     @State private var listEditMode: EditMode = .inactive
     @State private var path: [String] = []
     @State private var searchText = ""
-    @GestureState private var isHoldingBookmark = false
+    @GestureState private var heldNodeID: String?
     @State private var menuNodeID: String?
+    @State private var listSize: CGSize = .zero
     @State private var editingNode: BookmarkNode?
     @State private var showingNewFolder = false
     @State private var newFolderName = ""
@@ -235,16 +236,44 @@ struct BookmarksView: View {
         }
         .environment(\.editMode, $listEditMode)
         .onChange(of: path) { _, _ in
+            closeBookmarkMenu()
             if listEditMode != .inactive { listEditMode = .inactive }
         }
         .onChange(of: searchText) { _, _ in
+            closeBookmarkMenu()
             if listEditMode != .inactive { listEditMode = .inactive }
+        }
+        .onChange(of: heldNodeID) { previous, current in
+            if let current, draggingId == nil {
+                showBookmarkMenu(id: current)
+            } else if current == nil, let previous {
+                if draggingId == previous {
+                    endDragging()
+                } else {
+                    DispatchQueue.main.async { suppressTap = false }
+                }
+            }
+        }
+        .onChange(of: displayItems.map(\.id)) { _, ids in
+            if let menuNodeID, !ids.contains(menuNodeID) {
+                closeBookmarkMenu()
+            }
         }
         .coordinateSpace(name: Self.listSpace)
         .scrollDisabled(draggingId != nil)
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: BookmarkListSizeKey.self, value: proxy.size)
+            }
+        }
+        .onPreferenceChange(BookmarkListSizeKey.self) { listSize = $0 }
         .onPreferenceChange(BookmarkRowRectsKey.self) { dragRects.values = $0 }
         .overlay(alignment: .topLeading) {
-            floatingRow
+            ZStack(alignment: .topLeading) {
+                bookmarkMenuLayer
+                    .allowsHitTesting(heldNodeID == nil)
+                floatingRow
+            }
         }
         .alert("新建文件夹", isPresented: $showingNewFolder) {
             TextField("名称", text: $newFolderName)
@@ -321,7 +350,7 @@ struct BookmarksView: View {
                 suppressTap = false
                 return
             }
-            guard draggingId == nil, !isHoldingBookmark, menuNodeID == nil else { return }
+            guard draggingId == nil, heldNodeID == nil, menuNodeID == nil else { return }
             if node.isFolder {
                 path.append(node.id)
             } else if let url = Self.resolvedUrl(node.url) {
@@ -340,41 +369,8 @@ struct BookmarksView: View {
             .background(palette.controlFill, in: RoundedRectangle(cornerRadius: BrowserRadius.field, style: .continuous))
         }
         .buttonStyle(BookmarkGlassButtonStyle())
-        .simultaneousGesture(dragGesture(for: item), including: canDrag ? .all : .subviews)
-        .popover(isPresented: Binding(
-            get: { menuNodeID == node.id },
-            set: { if !$0, menuNodeID == node.id { menuNodeID = nil } }
-        )) {
-            VStack(alignment: .leading, spacing: 12) {
-                if !node.isFolder {
-                    Button("在新标签页打开", systemImage: "plus.square.on.square") {
-                        menuNodeID = nil
-                        guard let url = Self.resolvedUrl(node.url) else { return }
-                        env.tabManager.openTab(
-                            url: url,
-                            openSource: .bookmark,
-                            activate: false
-                        )
-                    }
-                    Button("拷贝网址", systemImage: "doc.on.doc") {
-                        menuNodeID = nil
-                        UIPasteboard.general.string = node.url
-                    }
-                    Divider()
-                }
-                Button("编辑", systemImage: "pencil") {
-                    menuNodeID = nil
-                    editingNode = node
-                }
-                Button("删除", systemImage: "trash", role: .destructive) {
-                    menuNodeID = nil
-                    nodeToDelete = node
-                }
-            }
-            .padding()
-            .presentationCompactAdaptation(.popover)
-        }
-        .accessibilityAction(named: Text("书签操作")) { menuNodeID = node.id }
+        .simultaneousGesture(dragGesture(for: item), including: listEditMode == .active ? .subviews : .all)
+        .accessibilityAction(named: Text("书签操作")) { showBookmarkMenu(id: node.id) }
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .opacity(draggingId == node.id ? 0 : 1)
@@ -442,33 +438,108 @@ struct BookmarksView: View {
         }
     }
 
+    // MARK: - Edit menu (matches NewTabHomeView's hold-to-show floating menu)
+
+    @ViewBuilder
+    private var bookmarkMenuLayer: some View {
+        if let id = menuNodeID,
+           let item = displayItems.first(where: { $0.id == id }),
+           let rect = dragRects.values[id] {
+            let node = item.node
+            let rowCount = node.isFolder ? 2 : 4
+            let menuWidth: CGFloat = 186
+            let menuHeight = CGFloat(rowCount) * 44 + CGFloat(rowCount - 1) * 0.5
+            let gap: CGFloat = 8
+            let halfMenuH = menuHeight / 2
+            let above = rect.minY - halfMenuH - gap
+            let below = rect.maxY + halfMenuH + gap
+            let top = halfMenuH + 12
+            let bottom = max(listSize.height - halfMenuH - 12, top)
+            let preferredY = below <= bottom ? below : above
+            let anchorY = min(max(preferredY, top), bottom)
+            let halfMenuW = menuWidth / 2
+            let left = halfMenuW + 16
+            let right = max(listSize.width - halfMenuW - 16, left)
+            let anchorX = min(max(rect.midX, left), right)
+
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture { closeBookmarkMenu() }
+
+            BookmarkRowActionMenu(
+                node: node,
+                onOpenInNewTab: node.isFolder ? nil : {
+                    closeBookmarkMenu()
+                    guard let url = Self.resolvedUrl(node.url) else { return }
+                    env.tabManager.openTab(
+                        url: url,
+                        openSource: .bookmark,
+                        activate: false
+                    )
+                },
+                onCopyUrl: node.isFolder ? nil : {
+                    UIPasteboard.general.string = node.url
+                    BrowserHaptics.lightImpact()
+                    closeBookmarkMenu()
+                },
+                onEdit: {
+                    closeBookmarkMenu()
+                    editingNode = node
+                },
+                onDelete: {
+                    closeBookmarkMenu()
+                    nodeToDelete = node
+                }
+            )
+            .position(x: anchorX, y: anchorY)
+            .transition(.scale(scale: 0.88).combined(with: .opacity))
+        }
+    }
+
+    private func showBookmarkMenu(id: String) {
+        guard displayItems.contains(where: { $0.id == id }) else { return }
+        suppressTap = true
+        BrowserHaptics.lightImpact()
+        withAnimation(BrowserMotion.jelly(reduceMotion)) {
+            menuNodeID = id
+        }
+    }
+
+    private func closeBookmarkMenu() {
+        guard menuNodeID != nil else { return }
+        withAnimation(BrowserMotion.jelly(reduceMotion)) {
+            menuNodeID = nil
+        }
+    }
+
     // MARK: - Dragging a row
 
-    /// A long press followed by movement lifts the row.
+    /// A long press shows the edit menu immediately without lifting the finger;
+    /// moving >= 12pt hides the menu and lifts the row for drag-reordering.
     private func dragGesture(for item: BookmarkTreeItem) -> some Gesture {
         LongPressGesture(minimumDuration: 0.22, maximumDistance: 12)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.listSpace)))
-            .updating($isHoldingBookmark) { value, isHolding, _ in
-                if case .second(true, _) = value { isHolding = true }
+            .updating($heldNodeID) { value, held, _ in
+                if case .second(true, _) = value { held = item.node.id }
             }
             .onChanged { value in
-                guard case .second(true, let drag?) = value else { return }
-                let dx = drag.translation.width
-                let dy = drag.translation.height
-                guard draggingId == item.id || hypot(dx, dy) >= 12 else { return }
-                beginDragging(item)
+                guard case .second(true, let drag) = value else { return }
+                suppressTap = true
+                guard let drag else { return }
+                if draggingId == nil {
+                    guard canDrag, hypot(drag.translation.width, drag.translation.height) >= 12 else { return }
+                    beginDragging(item)
+                    if draggingId == item.node.id {
+                        closeBookmarkMenu()
+                    }
+                }
                 guard draggingId == item.node.id else { return }
                 dragOffset = drag.translation.height
                 moveDragged(item, fingerY: drag.location.y)
             }
-            .onEnded { value in
+            .onEnded { _ in
                 if draggingId != nil {
                     endDragging()
-                } else if case .second(true, _) = value {
-                    suppressTap = true
-                    BrowserHaptics.lightImpact()
-                    menuNodeID = item.id
-                    DispatchQueue.main.async { suppressTap = false }
                 }
             }
     }
@@ -585,6 +656,76 @@ private struct BookmarkRowRectsKey: PreferenceKey {
 
     static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
         value.merge(nextValue(), uniquingKeysWith: { $1 })
+    }
+}
+
+private struct BookmarkListSizeKey: PreferenceKey {
+    static var defaultValue: CGSize = .zero
+
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
+        let next = nextValue()
+        if next != .zero { value = next }
+    }
+}
+
+private struct BookmarkRowActionMenu: View {
+    @Environment(\.browserPalette) private var palette
+
+    var node: BookmarkNode
+    var onOpenInNewTab: (() -> Void)?
+    var onCopyUrl: (() -> Void)?
+    var onEdit: () -> Void
+    var onDelete: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let onOpenInNewTab {
+                row("在新标签页打开", "plus.square.on.square", action: onOpenInNewTab)
+                hairline
+            }
+            if let onCopyUrl {
+                row("拷贝网址", "doc.on.doc", action: onCopyUrl)
+                hairline
+            }
+            row("编辑", "pencil", action: onEdit)
+            hairline
+            row("删除", "trash", tint: .red, action: onDelete)
+        }
+        .frame(width: 186)
+        .browserCard(radius: 14, elevation: .floating)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(node.title.isEmpty ? node.displayHost : node.title)
+    }
+
+    private var hairline: some View {
+        Rectangle()
+            .fill(palette.separator)
+            .frame(height: 0.5)
+            .padding(.leading, 38)
+    }
+
+    private func row(
+        _ title: String,
+        _ symbol: String,
+        tint: Color? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 18)
+                Text(title)
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(tint ?? palette.primaryText)
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(JellyPressButtonStyle(pressedScale: 0.98, pressedOpacity: 0.7))
     }
 }
 

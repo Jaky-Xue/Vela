@@ -31,7 +31,7 @@ struct BookmarksBarView: View {
     var isHidden: Bool = false
 
     @AppStorage("org.vela.browser.bookmark-bar-hidden-titles") private var hiddenTitleIDs = ""
-    @GestureState private var isHoldingBookmark = false
+    @GestureState private var heldNodeID: String?
     @State private var menuNodeID: String?
     @State private var editingNode: BookmarkNode?
     @State private var nodeToDelete: BookmarkNode?
@@ -39,6 +39,7 @@ struct BookmarksBarView: View {
     // MARK: - Dragging
 
     private static let dragSpace = "org.vela.browser.bookmarks-bar"
+    private static let barSpace = "org.vela.browser.bookmarks-bar-outer"
 
     /// The bookmark under the finger, once a long press has lifted it.
     @State private var draggingId: String?
@@ -49,6 +50,10 @@ struct BookmarksBarView: View {
     /// named space on its content, so these frames do not change while the
     /// strip scrolls.
     @State private var dragFrames: [String: CGRect] = [:]
+    /// Every visible module's frame in the outer bar space, used to anchor the
+    /// floating edit menu directly beneath the held bookmark.
+    @State private var barFrames: [String: CGRect] = [:]
+    @State private var barWidth: CGFloat = 0
     @State private var dragOrigin: CGRect?
     @State private var dragTranslation: CGSize = .zero
     /// A long press that moved is a drag, never a tap; the release at the end
@@ -118,9 +123,33 @@ struct BookmarksBarView: View {
         } else {
             bar
                 .frame(height: isHidden ? 0 : 36)
-                .clipped()
                 .opacity(isHidden ? 0 : 1)
                 .allowsHitTesting(!isHidden)
+                .overlay(alignment: .topLeading) {
+                    if !isHidden {
+                        bookmarkMenuLayer
+                            .allowsHitTesting(heldNodeID == nil)
+                    }
+                }
+                .onChange(of: heldNodeID) { previous, current in
+                    if let current, draggingId == nil {
+                        showBookmarkMenu(id: current)
+                    } else if current == nil, let previous {
+                        if draggingId == previous {
+                            endDragging()
+                        } else {
+                            DispatchQueue.main.async { suppressTap = false }
+                        }
+                    }
+                }
+                .onChange(of: bookmarks.map(\.id)) { _, ids in
+                    if let menuNodeID, !ids.contains(menuNodeID) {
+                        closeBookmarkMenu()
+                    }
+                }
+                .onChange(of: isHidden) { _, hidden in
+                    if hidden { closeBookmarkMenu() }
+                }
                 // Bookmarks added, removed or reordered while the bar is on
                 // screen settle into their new places with the same give the
                 // bar itself has.
@@ -173,10 +202,19 @@ struct BookmarksBarView: View {
                 }
             }
             .scrollDisabled(draggingId != nil)
+            .clipped()
             .onPreferenceChange(BookmarkBarFramesKey.self) { dragFrames = $0 }
         }
         .padding(.horizontal, 12)
         .frame(height: 36)
+        .coordinateSpace(name: Self.barSpace)
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: BookmarkBarWidthKey.self, value: proxy.size.width)
+            }
+        }
+        .onPreferenceChange(BookmarkBarWidthKey.self) { barWidth = $0 }
+        .onPreferenceChange(BookmarkBarOuterFramesKey.self) { barFrames = $0 }
     }
 
     /// A fixed control as its own glass module, the shape every bookmark in
@@ -202,7 +240,7 @@ struct BookmarksBarView: View {
                 suppressTap = false
                 return
             }
-            guard draggingId == nil, !isHoldingBookmark, menuNodeID == nil else { return }
+            guard draggingId == nil, heldNodeID == nil, menuNodeID == nil else { return }
             guard let url = BrowserUrlResolver.storedUrl(node.url) else { return }
             onNavigate(url)
         } label: {
@@ -211,51 +249,22 @@ struct BookmarksBarView: View {
         .buttonStyle(BookmarkGlassButtonStyle())
         .hoverEffect(.highlight)
         .simultaneousGesture(dragGesture(for: node))
-        .popover(isPresented: Binding(
-            get: { menuNodeID == node.id },
-            set: { if !$0, menuNodeID == node.id { menuNodeID = nil } }
-        )) {
-            VStack(alignment: .leading, spacing: 12) {
-                Button("编辑书签", systemImage: "pencil") {
-                    menuNodeID = nil
-                    editingNode = node
-                }
-                Button("在新标签页打开", systemImage: "plus.square.on.square") {
-                    menuNodeID = nil
-                    guard let url = BrowserUrlResolver.storedUrl(node.url) else { return }
-                    env.tabManager.openTab(
-                        url: url,
-                        openSource: .shortcut,
-                        activate: false
-                    )
-                }
-                Button(hidesTitle(node) ? "显示名称" : "隐藏名称",
-                       systemImage: hidesTitle(node) ? "eye" : "eye.slash") {
-                    menuNodeID = nil
-                    var ids = Set(hiddenTitleIDs.split(separator: ",").map(String.init))
-                    if ids.remove(node.id) == nil { ids.insert(node.id) }
-                    hiddenTitleIDs = ids.sorted().joined(separator: ",")
-                }
-                Divider()
-                Button("删除书签", systemImage: "trash", role: .destructive) {
-                    menuNodeID = nil
-                    nodeToDelete = node
-                }
-            }
-            .padding()
-            .presentationCompactAdaptation(.popover)
-        }
-        .accessibilityAction(named: Text("书签操作")) { menuNodeID = node.id }
+        .accessibilityAction(named: Text("书签操作")) { showBookmarkMenu(id: node.id) }
         .accessibilityLabel(node.title.isEmpty ? node.displayHost : node.title)
         // The carried copy is the only module the finger can see; the slot
         // keeps its space as a gap the other bookmarks slide around.
         .opacity(draggingId == node.id ? 0 : 1)
         .background {
             GeometryReader { proxy in
-                Color.clear.preference(
-                    key: BookmarkBarFramesKey.self,
-                    value: [node.id: proxy.frame(in: .named(Self.dragSpace))]
-                )
+                Color.clear
+                    .preference(
+                        key: BookmarkBarFramesKey.self,
+                        value: [node.id: proxy.frame(in: .named(Self.dragSpace))]
+                    )
+                    .preference(
+                        key: BookmarkBarOuterFramesKey.self,
+                        value: [node.id: proxy.frame(in: .named(Self.barSpace))]
+                    )
             }
         }
         .accessibilityHint("长按显示书签操作，继续移动可排序")
@@ -301,35 +310,102 @@ struct BookmarksBarView: View {
         }
     }
 
+    // MARK: - Edit menu (matches NewTabHomeView's hold-to-show floating menu)
+
+    private static let menuSize = CGSize(width: 186, height: 178)
+
+    @ViewBuilder
+    private var bookmarkMenuLayer: some View {
+        if let id = menuNodeID,
+           let node = bookmarks.first(where: { $0.id == id }),
+           let frame = barFrames[id] {
+            let halfW = Self.menuSize.width / 2
+            let left = halfW + 12
+            let right = max(barWidth - halfW - 12, left)
+            let anchorX = min(max(frame.midX, left), right)
+            let anchorY = 36 + 8 + Self.menuSize.height / 2
+
+            Color.clear
+                .frame(width: 2400, height: 2400)
+                .contentShape(Rectangle())
+                .onTapGesture { closeBookmarkMenu() }
+
+            BookmarkBarActionMenu(
+                node: node,
+                hidesTitle: hidesTitle(node),
+                onEdit: {
+                    closeBookmarkMenu()
+                    editingNode = node
+                },
+                onOpenInNewTab: {
+                    closeBookmarkMenu()
+                    guard let url = BrowserUrlResolver.storedUrl(node.url) else { return }
+                    env.tabManager.openTab(
+                        url: url,
+                        openSource: .shortcut,
+                        activate: false
+                    )
+                },
+                onToggleTitle: {
+                    closeBookmarkMenu()
+                    var ids = Set(hiddenTitleIDs.split(separator: ",").map(String.init))
+                    if ids.remove(node.id) == nil { ids.insert(node.id) }
+                    hiddenTitleIDs = ids.sorted().joined(separator: ",")
+                },
+                onDelete: {
+                    closeBookmarkMenu()
+                    nodeToDelete = node
+                }
+            )
+            .position(x: anchorX, y: anchorY)
+            .transition(.scale(scale: 0.88).combined(with: .opacity))
+        }
+    }
+
+    private func showBookmarkMenu(id: String) {
+        guard bookmarks.contains(where: { $0.id == id }) else { return }
+        suppressTap = true
+        BrowserHaptics.lightImpact()
+        withAnimation(BrowserMotion.jelly(reduceMotion)) {
+            menuNodeID = id
+        }
+    }
+
+    private func closeBookmarkMenu() {
+        guard menuNodeID != nil else { return }
+        withAnimation(BrowserMotion.jelly(reduceMotion)) {
+            menuNodeID = nil
+        }
+    }
+
     // MARK: - Reordering
 
-    /// A long press lifts one module, then a drag carries it along the shelf.
-    /// The shelf rearranges itself while the module is still moving, and the
-    /// order is written once, on release.
+    /// A long press shows the edit menu immediately without lifting the finger;
+    /// moving >= 12pt hides the menu and lifts the module for drag-reordering.
     private func dragGesture(for node: BookmarkNode) -> some Gesture {
         LongPressGesture(minimumDuration: 0.22, maximumDistance: 12)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.dragSpace)))
-            .updating($isHoldingBookmark) { value, isHolding, _ in
-                if case .second(true, _) = value { isHolding = true }
+            .updating($heldNodeID) { value, held, _ in
+                if case .second(true, _) = value { held = node.id }
             }
             .onChanged { value in
-                guard case .second(true, let drag?) = value else { return }
-                let dx = drag.translation.width
-                let dy = drag.translation.height
-                guard draggingId == node.id || hypot(dx, dy) >= 12 else { return }
-                beginDragging(node)
+                guard case .second(true, let drag) = value else { return }
+                suppressTap = true
+                guard let drag else { return }
+                if draggingId == nil {
+                    guard hypot(drag.translation.width, drag.translation.height) >= 12 else { return }
+                    beginDragging(node)
+                    if draggingId == node.id {
+                        closeBookmarkMenu()
+                    }
+                }
                 guard draggingId == node.id else { return }
                 dragTranslation = drag.translation
                 moveDragged(node, fingerX: drag.location.x)
             }
-            .onEnded { value in
+            .onEnded { _ in
                 if draggingId != nil {
                     endDragging()
-                } else if case .second(true, _) = value {
-                    suppressTap = true
-                    BrowserHaptics.lightImpact()
-                    menuNodeID = node.id
-                    DispatchQueue.main.async { suppressTap = false }
                 }
             }
     }
@@ -418,6 +494,81 @@ private struct BookmarkBarFramesKey: PreferenceKey {
 
     static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
         value.merge(nextValue(), uniquingKeysWith: { $1 })
+    }
+}
+
+private struct BookmarkBarOuterFramesKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { $1 })
+    }
+}
+
+private struct BookmarkBarWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        let next = nextValue()
+        if next > 0 { value = next }
+    }
+}
+
+private struct BookmarkBarActionMenu: View {
+    @Environment(\.browserPalette) private var palette
+
+    var node: BookmarkNode
+    var hidesTitle: Bool
+    var onEdit: () -> Void
+    var onOpenInNewTab: () -> Void
+    var onToggleTitle: () -> Void
+    var onDelete: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            row("编辑书签", "pencil", action: onEdit)
+            hairline
+            row("在新标签页打开", "plus.square.on.square", action: onOpenInNewTab)
+            hairline
+            row(hidesTitle ? "显示名称" : "隐藏名称", hidesTitle ? "eye" : "eye.slash", action: onToggleTitle)
+            hairline
+            row("删除书签", "trash", tint: .red, action: onDelete)
+        }
+        .frame(width: 186)
+        .browserCard(radius: 14, elevation: .floating)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(node.title.isEmpty ? node.displayHost : node.title)
+    }
+
+    private var hairline: some View {
+        Rectangle()
+            .fill(palette.separator)
+            .frame(height: 0.5)
+            .padding(.leading, 38)
+    }
+
+    private func row(
+        _ title: String,
+        _ symbol: String,
+        tint: Color? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 18)
+                Text(title)
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(tint ?? palette.primaryText)
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(JellyPressButtonStyle(pressedScale: 0.98, pressedOpacity: 0.7))
     }
 }
 

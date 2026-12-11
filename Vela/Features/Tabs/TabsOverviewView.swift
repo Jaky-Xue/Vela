@@ -59,6 +59,7 @@ struct TabsOverviewView: View {
     @State private var tabDragFingerLocation: CGPoint = .zero
     @State private var tabDragStartCenter: CGPoint = .zero
     @State private var tabDragStartSize: CGSize = .zero
+    @State private var tabDragStartIsTopRow = false
     @State private var isArmedForDelete = false
     @State private var tabGridFrame: CGRect = .zero
     @State private var tabCellHeights: [Int: CGFloat] = [:]
@@ -700,6 +701,22 @@ struct TabsOverviewView: View {
 
             tabCardContent(tab, aspect: currentCardAspect, bucket: currentAspectBucket)
                 .frame(width: tabDragStartSize.width, height: tabDragStartSize.height)
+                .overlay {
+                    if isArmedForDelete {
+                        VStack {
+                            Label("松手关闭", systemImage: "arrow.up.circle.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Color.red.opacity(0.92), in: Capsule())
+                                .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
+                            Spacer()
+                        }
+                        .padding(.top, 12)
+                        .allowsHitTesting(false)
+                    }
+                }
                 .scaleEffect(cardScale)
                 .shadow(color: Color.black.opacity(0.28), radius: 18, y: 8)
                 .opacity(deleteFade)
@@ -792,6 +809,11 @@ struct TabsOverviewView: View {
         )
     }
 
+    private var resolvedDeleteZoneMaxY: CGFloat {
+        guard tabGridFrame.minY > 0 else { return Self.deleteZoneMaxY }
+        return max(Self.deleteZoneMaxY, min(tabGridFrame.minY + 18, 210))
+    }
+
     private func tabDragGesture(_ tab: BrowserTabState) -> some Gesture {
         LongPressGesture(minimumDuration: 0.22, maximumDistance: 12)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.tabDragSpace)))
@@ -818,6 +840,15 @@ struct TabsOverviewView: View {
                     at: drag.location
                 )
             }
+            .onEnded { value in
+                guard case .second(true, let drag) = value else { return }
+                if let drag, draggingTabID == tab.id {
+                    tabDragTranslation = drag.translation
+                    tabDragPredictedTranslation = drag.predictedEndTranslation
+                    tabDragFingerLocation = drag.location
+                    endTabDrag()
+                }
+            }
     }
 
     private func beginTabDrag(_ tab: BrowserTabState) {
@@ -830,6 +861,7 @@ struct TabsOverviewView: View {
             width: geometry.cellWidth,
             height: geometry.rowHeights[index / geometry.columns]
         )
+        tabDragStartIsTopRow = index < geometry.columns
         suppressTabTap = true
         isArmedForDelete = false
         BrowserHaptics.lightImpact()
@@ -849,9 +881,10 @@ struct TabsOverviewView: View {
 
         let armed = TabOverviewMetrics.shouldTriggerUpwardDelete(
             fingerY: finger.y,
-            deleteZoneMaxY: Self.deleteZoneMaxY,
+            deleteZoneMaxY: resolvedDeleteZoneMaxY,
             translation: translation,
-            predictedEndTranslation: predictedEndTranslation
+            predictedEndTranslation: predictedEndTranslation,
+            isTopRow: tabDragStartIsTopRow
         )
         if armed != isArmedForDelete {
             isArmedForDelete = armed
@@ -880,9 +913,10 @@ struct TabsOverviewView: View {
         guard let id = draggingTabID else { return }
         let shouldDelete = isArmedForDelete || TabOverviewMetrics.shouldTriggerUpwardDelete(
             fingerY: tabDragFingerLocation.y,
-            deleteZoneMaxY: Self.deleteZoneMaxY,
+            deleteZoneMaxY: resolvedDeleteZoneMaxY,
             translation: tabDragTranslation,
-            predictedEndTranslation: tabDragPredictedTranslation
+            predictedEndTranslation: tabDragPredictedTranslation,
+            isTopRow: tabDragStartIsTopRow
         )
 
         if shouldDelete, let tab = unpinnedTabs.first(where: { $0.id == id }) {

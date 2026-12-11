@@ -91,10 +91,21 @@ final class TabOverviewMetricsTests: XCTestCase {
         // Entering top delete drop zone always arms deletion.
         XCTAssertTrue(
             TabOverviewMetrics.shouldTriggerUpwardDelete(
-                fingerY: 90,
-                deleteZoneMaxY: 112,
+                fingerY: 140,
+                deleteZoneMaxY: 160,
                 translation: CGSize(width: 0, height: -40),
                 predictedEndTranslation: CGSize(width: 0, height: -50)
+            )
+        )
+
+        // Pulling a top-row card upward arms deletion without requiring a fast flick.
+        XCTAssertTrue(
+            TabOverviewMetrics.shouldTriggerUpwardDelete(
+                fingerY: 220,
+                deleteZoneMaxY: 160,
+                translation: CGSize(width: 8, height: -72),
+                predictedEndTranslation: CGSize(width: 8, height: -72),
+                isTopRow: true
             )
         )
 
@@ -102,19 +113,21 @@ final class TabOverviewMetricsTests: XCTestCase {
         XCTAssertTrue(
             TabOverviewMetrics.shouldTriggerUpwardDelete(
                 fingerY: 360,
-                deleteZoneMaxY: 112,
-                translation: CGSize(width: 12, height: -96),
-                predictedEndTranslation: CGSize(width: 18, height: -240)
+                deleteZoneMaxY: 160,
+                translation: CGSize(width: 12, height: -60),
+                predictedEndTranslation: CGSize(width: 18, height: -150),
+                isTopRow: false
             )
         )
 
-        // Slow upward drag to reorder into an upper row must NOT delete.
+        // Slow upward drag from a lower row to reorder into an upper row must NOT delete.
         XCTAssertFalse(
             TabOverviewMetrics.shouldTriggerUpwardDelete(
                 fingerY: 260,
-                deleteZoneMaxY: 112,
-                translation: CGSize(width: -20, height: -110),
-                predictedEndTranslation: CGSize(width: -25, height: -120)
+                deleteZoneMaxY: 160,
+                translation: CGSize(width: -20, height: -90),
+                predictedEndTranslation: CGSize(width: -25, height: -100),
+                isTopRow: false
             )
         )
 
@@ -122,9 +135,10 @@ final class TabOverviewMetricsTests: XCTestCase {
         XCTAssertFalse(
             TabOverviewMetrics.shouldTriggerUpwardDelete(
                 fingerY: 300,
-                deleteZoneMaxY: 112,
+                deleteZoneMaxY: 160,
                 translation: CGSize(width: -140, height: -60),
-                predictedEndTranslation: CGSize(width: -240, height: -90)
+                predictedEndTranslation: CGSize(width: -240, height: -90),
+                isTopRow: true
             )
         )
     }
