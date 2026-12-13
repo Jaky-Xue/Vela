@@ -210,19 +210,21 @@ jobs:
           for runtime in sorted(devices, reverse=True):
               if "iOS" not in runtime:
                   continue
-              for device in devices[runtime]:
+              for device in sorted(devices[runtime], key=lambda d: not d["name"].startswith("iPad (")):
                   if device["name"].startswith("${{ matrix.device }}"):
-                      print(device["name"])
+                      print(runtime, device["name"], file=sys.stderr)
+                      print(device["udid"])
                       raise SystemExit
           raise SystemExit("no available iPhone simulator")
           ')
           echo "Testing on: $DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
 
           read -r -a selection <<< "${{ matrix.selection }}"
           xcodebuild test \
             -project Vela.xcodeproj \
             -scheme Vela \
-            -destination "platform=iOS Simulator,name=$DEVICE" \
+            -destination "platform=iOS Simulator,id=$DEVICE" \
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 180 \
             -retry-tests-on-failure \

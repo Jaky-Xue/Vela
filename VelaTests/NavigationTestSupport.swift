@@ -536,6 +536,9 @@ func loadMountedFixture(
     let web = manager.ensureWebView(for: tab)
     web.frame = host.bounds
     host.addSubview(web)
+    host.layoutIfNeeded()
+    // Start WebContent before timing the first navigation on a cold simulator.
+    _ = await runWebFixtureJavaScript("return true", in: web, timeout: .seconds(15))
     manager.load(url: url, in: tab)
 
     // A newly attached simulator web view can drop its first request before

@@ -117,6 +117,7 @@ final class CompletionRegressionTests: XCTestCase {
 
     func testGMFetchStreamsAndBinaryUploadsAndDownloadAcknowledgesSavedFile() async throws {
         let gate = TestResponseGate()
+        defer { gate.release() }
         let server=try LocalHTTPServer(routes:[
             "/page":.html("<title>Native networking</title>"),
             "/stream":.init(body:"",contentType:"text/event-stream",chunks:["data: first\n\n","data: last\n\n"],chunkDelay:0,releaseLastChunkWhen:{gate.isOpen}),
@@ -149,12 +150,12 @@ final class CompletionRegressionTests: XCTestCase {
             host: host
         )
         try await wait("!!document.documentElement.dataset.first",web:web)
-        let completedEarly = try await web.evaluateJavaScript("document.documentElement.dataset.streamDone || null")
-        XCTAssertTrue(completedEarly is NSNull)
+        let streamStillOpen = await runWebFixtureJavaScript("return !document.documentElement.dataset.streamDone", in: web)
+        XCTAssertEqual(streamStillOpen, true)
         gate.release()
         try await wait("!!document.documentElement.dataset.download && document.documentElement.dataset.uploaded==='OK'",web:web)
-        let rawID = try await web.evaluateJavaScript("document.documentElement.dataset.download")
-        let id=try XCTUnwrap(rawID as? String)
+        let rawID = await evaluateWebFixtureString("document.documentElement.dataset.download", in: web)
+        let id = try XCTUnwrap(rawID)
         let saved=try XCTUnwrap(h.downloads.tasks.first{$0.guid==id})
         defer {h.downloads.remove(guid:id,deleteFile:true,windowId:h.tabManager.windowId)}
         XCTAssertEqual(saved.status,.completed)
@@ -246,6 +247,7 @@ final class CompletionRegressionTests: XCTestCase {
         let other = try LocalHTTPServer(routes: ["/secret": .html("secret")])
         let otherBase = try await other.start(); defer { other.stop() }
         let gate = TestResponseGate()
+        defer { gate.release() }
         let server = try LocalHTTPServer(routes: [
             "/stream": .init(body:"",contentType:"text/event-stream",chunks:["first\\n","second\\n"],chunkDelay:0,releaseLastChunkWhen:{gate.isOpen}),
             "/redirect": .redirect(to:otherBase.appendingPathComponent("secret").absoluteString)

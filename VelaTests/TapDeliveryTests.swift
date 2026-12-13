@@ -73,14 +73,18 @@ final class TapDeliveryTests: XCTestCase {
         controller.view.layoutIfNeeded()
 
         let tab = env.tabManager.openTab(url: base, privacyMode: .regular)
-        for _ in 0..<300 {
+        let deadline = ContinuousClock.now + .seconds(30)
+        var ready = false
+        while ContinuousClock.now < deadline {
             if let webView = env.tabManager.webView(for: tab.id), webView.isLoading == false,
                webView.url != nil,
-               (try? await webView.evaluateJavaScript("document.body.scrollHeight")) as? Double ?? 0 > 1000 {
+               await runWebFixtureJavaScript("return document.body.scrollHeight > 1000", in: webView) == true {
+                ready = true
                 break
             }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
+        guard ready else { return XCTFail("Scroll fixture did not become ready") }
         try await Task.sleep(nanoseconds: 500_000_000)
         controller.view.layoutIfNeeded()
 
@@ -102,7 +106,9 @@ final class TapDeliveryTests: XCTestCase {
         // A single jump is the document re-laying itself out, which the
         // tracker deliberately ignores.
         for step in stride(from: 60, through: 480, by: 60) {
-            _ = try? await webView.evaluateJavaScript("window.scrollTo(0, \(step))")
+            guard await runWebFixtureJavaScript("window.scrollTo(0, \(step)); return true", in: webView) == true else {
+                return XCTFail("Scroll fixture stopped responding at \(step)")
+            }
             try await Task.sleep(nanoseconds: 80_000_000)
         }
         try await Task.sleep(nanoseconds: 700_000_000)
