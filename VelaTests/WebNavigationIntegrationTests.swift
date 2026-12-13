@@ -15,6 +15,7 @@
 //  opening a new tab made the *current* page look like it had failed.
 //
 
+import UIKit
 import XCTest
 import WebKit
 @testable import Vela
@@ -876,19 +877,34 @@ final class WebNavigationIntegrationTests: XCTestCase {
     }
 
     func testClearingTheOldStoreDoesNotAffectTheNewSession() async {
-        let first = harness.tabManager.openTab(url: url("/one"), privacyMode: .private)
-        await waitForSettled(first, expectingTitle: "Page One")
-        guard let firstView = harness.tabManager.webView(for: first.id) else {
-            return XCTFail("the first private tab has no web view")
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
+            return XCTFail("Missing window scene")
         }
-        let oldStore = firstView.configuration.websiteDataStore
-        await removeCookies(named: "vela_old_session", in: oldStore)
-        _ = await evaluateWebFixtureString(
-            "document.cookie = 'vela_old_session=1; path=/';",
-            in: firstView
-        )
-        let oldCookieArrived = await waitForCookie(named: "vela_old_session", in: oldStore)
-        XCTAssertTrue(oldCookieArrived)
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        // Only the data store should outlive the closed tab.
+        let oldStore: WKWebsiteDataStore
+        do {
+            let first = harness.tabManager.openTab(url: url("/one"), privacyMode: .private)
+            await waitForSettled(first, expectingTitle: "Page One")
+            guard let firstView = harness.tabManager.webView(for: first.id) else {
+                return XCTFail("the first private tab has no web view")
+            }
+            controller.view.addSubview(firstView)
+            defer { firstView.removeFromSuperview() }
+            oldStore = firstView.configuration.websiteDataStore
+            await removeCookies(named: "vela_old_session", in: oldStore)
+            _ = await evaluateWebFixtureString(
+                "document.cookie = 'vela_old_session=1; path=/';",
+                in: firstView
+            )
+            let oldCookieArrived = await waitForCookie(named: "vela_old_session", in: oldStore)
+            XCTAssertTrue(oldCookieArrived)
+        }
 
         // End the session and retire its store, but leave the asynchronous clear
         // pending while a new private session starts. This is the race the
@@ -905,6 +921,10 @@ final class WebNavigationIntegrationTests: XCTestCase {
         guard let secondView = harness.tabManager.webView(for: second.id) else {
             return XCTFail("the new private tab has no web view")
         }
+        // Keep the new session in the foreground while WebKit clears the old one.
+        secondView.frame = controller.view.bounds
+        controller.view.addSubview(secondView)
+        defer { secondView.removeFromSuperview() }
         let newStore = secondView.configuration.websiteDataStore
         XCTAssertFalse(
             newStore === retiredStore,
@@ -918,8 +938,6 @@ final class WebNavigationIntegrationTests: XCTestCase {
         let newCookieArrived = await waitForCookie(named: "vela_new_session", in: newStore)
         XCTAssertTrue(newCookieArrived)
 
-        // Keep both WebKit clients alive through the post-cleanup reads.
-        defer { withExtendedLifetime((firstView, secondView)) {} }
         await harness.coordinator.clearPrivateWebsiteData(retiredStore)
 
         let oldCookiePresent = await hasCookie(named: "vela_old_session", in: retiredStore)
@@ -961,19 +979,17 @@ final class WebNavigationIntegrationTests: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) async -> Bool? {
-        // Reissue only unanswered IPC after store cleanup. A returned cookie
-        // list is authoritative, including an empty list.
-        for _ in 0..<2 {
-            let names: [String]? = await awaitWebFixtureCallback(timeout: .seconds(12)) { finish in
-                store.httpCookieStore.getAllCookies { cookies in
-                    let cookieNames = cookies.map(\.name)
-                    Task { @MainActor in finish(cookieNames) }
-                }
+        let names: [String]? = await awaitWebFixtureCallback(timeout: .seconds(10)) { finish in
+            store.httpCookieStore.getAllCookies { cookies in
+                let cookieNames = cookies.map(\.name)
+                Task { @MainActor in finish(cookieNames) }
             }
-            if let names { return names.contains(name) }
         }
-        XCTFail("timed out reading cookies from WKHTTPCookieStore", file: file, line: line)
-        return nil
+        guard let names else {
+            XCTFail("timed out reading cookies from WKHTTPCookieStore", file: file, line: line)
+            return nil
+        }
+        return names.contains(name)
     }
 
     private func removeCookies(named name: String, in store: WKWebsiteDataStore) async {
