@@ -104,9 +104,14 @@ struct BrowserListSurface: ViewModifier {
             .background {
                 Group {
                     if colorScheme == .light {
-                        Color(uiColor: .systemGroupedBackground)
+                        ZStack {
+                            Color(uiColor: .systemGroupedBackground)
+                            if palette.id != "default" {
+                                palette.chromeBackground.opacity(0.45)
+                            }
+                        }
                     } else {
-                        AmbientSurfaceFill(opacity: 0.92)
+                        AmbientSurfaceFill(opacity: 0.90)
                     }
                 }
                 .ignoresSafeArea()
@@ -136,14 +141,27 @@ extension View {
 /// own spacing.
 struct SettingsListStyle: ViewModifier {
     @Environment(\.browserPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
         content
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+            .background {
+                ZStack {
+                    Color(uiColor: .systemGroupedBackground)
+                    if palette.id != "default" {
+                        palette.chromeBackground.opacity(colorScheme == .dark ? 0.22 : 0.42)
+                    }
+                }
+                .ignoresSafeArea()
+            }
             .toolbarBackground(.automatic, for: .navigationBar)
-            .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
+            .listRowBackground(
+                palette.id == "default"
+                    ? Color(uiColor: .secondarySystemGroupedBackground)
+                    : palette.card.opacity(colorScheme == .dark ? 0.94 : 0.98)
+            )
             .foregroundStyle(palette.primaryText)
             .tint(palette.accent)
             .listSectionSpacing(16)
@@ -241,16 +259,29 @@ struct BrowserFloatingChrome: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let glassTintOpacity = colorScheme == .dark ? 0.24 : 0.30
         #if compiler(>=6.2)
         if #available(iOS 26.0, *), !reduceTransparency {
             content
                 .glassEffect(
-                    interactive ? Glass.regular.tint(palette.chromeBackground.opacity(0.16)).interactive() : Glass.regular.tint(palette.chromeBackground.opacity(0.16)),
+                    interactive
+                        ? Glass.regular.tint(palette.chromeBackground.opacity(glassTintOpacity)).interactive()
+                        : Glass.regular.tint(palette.chromeBackground.opacity(glassTintOpacity)),
                     in: shape
                 )
                 .overlay {
-                    shape.strokeBorder(palette.cardStroke, lineWidth: 0.75)
-                        .allowsHitTesting(false)
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(colorScheme == .dark ? 0.22 : 0.55),
+                                palette.cardStroke
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.75
+                    )
+                    .allowsHitTesting(false)
                 }
                 .shadow(
                     color: palette.visualStyle.resolvedElevation(elevation).shadowColor(for: colorScheme),

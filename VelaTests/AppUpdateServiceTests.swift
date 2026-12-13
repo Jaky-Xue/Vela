@@ -108,4 +108,28 @@ final class AppUpdateServiceTests: XCTestCase {
             XCTFail("Expected .failed on 403, got \(serviceRateLimited.state)")
         }
     }
+
+    func testReleaseNotesParserStructuresHighlightsChecksumAndBuildMeta() {
+        let sample = """
+        # Vela 4.3（116）
+
+        - **下载实时动画与打开方式**：支持悬浮实时进度胶囊、下载列表筛选与 QuickLook 预览。
+        - **大标签页总览**：支持 120Hz 左右丝滑滑动与无闪烁上滑关闭。
+        - **全局外观优化**：提升玻璃材质质感与新版本详情页视觉层级。
+
+        未签名 IPA 来自提交 `abc1234`。iPhone、iPad 与 Release 构建均通过。[GitHub Actions 12345](https://github.com/Jaky-Xue/Vela/actions/runs/12345)
+
+        SHA-256 `0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef`
+        """
+        let doc = ReleaseNotesParser.parse(sample)
+        XCTAssertEqual(doc.headline, "Vela 4.3（116）")
+        XCTAssertEqual(doc.highlights.count, 3)
+        XCTAssertEqual(doc.highlights[0].title, "下载实时动画与打开方式")
+        XCTAssertEqual(doc.highlights[0].category, .downloads)
+        XCTAssertEqual(doc.highlights[1].category, .tabs)
+        XCTAssertEqual(doc.highlights[2].category, .appearance)
+        XCTAssertEqual(doc.sha256, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+        XCTAssertTrue(doc.buildSummary?.contains("GitHub Actions 12345") == true)
+        XCTAssertTrue(doc.paragraphs.isEmpty)
+    }
 }

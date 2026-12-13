@@ -223,7 +223,7 @@ struct MenuPanelView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, BrowserSpacing.regular)
-                .padding(.bottom, BrowserSpacing.compact)
+                .padding(.bottom, BrowserSpacing.loose)
                 .onPreferenceChange(MenuCellHeightKey.self) { height in
                     cellContentHeight = height
                 }
@@ -455,25 +455,40 @@ struct MenuPanelView: View {
                 .frame(maxWidth: 54, minHeight: 54, maxHeight: 54)
                 .background {
                     if isModeOn {
-                        tileShape.fill(palette.accent)
+                        tileShape.fill(
+                            LinearGradient(
+                                colors: [palette.accent, palette.accent.opacity(0.84)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
                     } else if isDownloadingTile {
-                        tileShape.fill(palette.accent.opacity(colorScheme == .dark ? 0.20 : 0.12))
+                        tileShape.fill(palette.accent.opacity(colorScheme == .dark ? 0.22 : 0.13))
                     } else {
                         tileShape.fill(
                             colorScheme == .dark
                                 ? palette.controlFill.opacity(0.92)
-                                : palette.controlFill.opacity(0.75)
+                                : palette.card.opacity(0.78)
                         )
                     }
                 }
                 .overlay {
                     tileShape
                         .strokeBorder(
-                            (isModeOn || isDownloadingTile) ? palette.accent : palette.cardStroke,
-                            lineWidth: (isModeOn || isDownloadingTile) ? BrowserControlSize.selectedStroke : BrowserControlSize.hairline
+                            isModeOn
+                                ? Color.white.opacity(colorScheme == .dark ? 0.24 : 0.34)
+                                : (isDownloadingTile ? palette.accent : palette.cardStroke),
+                            lineWidth: isDownloadingTile ? BrowserControlSize.selectedStroke : 0.65
                         )
                         .allowsHitTesting(false)
                 }
+                .shadow(
+                    color: isModeOn
+                        ? palette.accent.opacity(colorScheme == .dark ? 0.34 : 0.24)
+                        : Color.black.opacity(colorScheme == .dark ? 0.14 : 0.04),
+                    radius: isModeOn ? 8 : 4,
+                    y: isModeOn ? 3 : 1.5
+                )
                 .overlay(alignment: .topTrailing) {
                     if isDownloadingTile {
                         Text("\(min(activeDownloadCount, 99))")

@@ -19,7 +19,7 @@ enum TabOverviewLayoutMode: String, CaseIterable, Equatable {
     case grid
 
     static func defaultMode(isRegularWidth: Bool) -> TabOverviewLayoutMode {
-        isRegularWidth ? .grid : .deck
+        .deck
     }
 }
 

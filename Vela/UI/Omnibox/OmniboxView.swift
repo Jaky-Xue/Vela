@@ -128,12 +128,12 @@ struct OmniboxView: View {
     /// accent and thickens it rather than leaving focus to the caret alone.
     private var fieldStroke: Color {
         viewModel.isEditing
-            ? palette.accent.opacity(0.55)
-            : (colorScheme == .dark ? .white.opacity(0.26) : .black.opacity(0.18))
+            ? palette.accent.opacity(0.65)
+            : (colorScheme == .dark ? .white.opacity(0.16) : .black.opacity(0.08))
     }
 
     private var fieldStrokeWidth: CGFloat {
-        viewModel.isEditing ? 1.5 : 1
+        viewModel.isEditing ? 1.5 : 0.5
     }
 
     // MARK: - Field

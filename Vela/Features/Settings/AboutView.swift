@@ -22,7 +22,13 @@ struct AboutView: View {
 
     @State private var updater = AppUpdateService()
     @State private var showsWelcome = false
-    @State private var showsReleaseNotes = false
+    @State private var presentedRelease: PresentedRelease?
+
+    private struct PresentedRelease: Identifiable {
+        let id = UUID()
+        let release: AppReleaseInfo
+        let isNewer: Bool
+    }
 
     private static let marketingVersion = Bundle.main.object(
         forInfoDictionaryKey: "CFBundleShortVersionString"
@@ -140,17 +146,22 @@ struct AboutView: View {
             BrowserWelcomeView(layout: env.settings.interfaceLayout) { showsWelcome = false }
                 .interactiveDismissDisabled()
         }
-        .sheet(isPresented: $showsReleaseNotes) {
-            if case let .updateAvailable(release) = updater.state {
-                ReleaseNotesSheet(release: release) {
-                    showsReleaseNotes = false
-                    openURLInBrowser(release.primaryDownloadURL)
-                } onOpenReleasePage: {
-                    showsReleaseNotes = false
-                    openURLInBrowser(release.releasePageURL)
+        .sheet(item: $presentedRelease) { item in
+            ReleaseDetailSheet(
+                release: item.release,
+                currentVersion: updater.currentVersion,
+                isNewerVersion: item.isNewer,
+                onDownload: {
+                    presentedRelease = nil
+                    openURLInBrowser(item.release.primaryDownloadURL)
+                },
+                onOpenReleasePage: {
+                    presentedRelease = nil
+                    openURLInBrowser(item.release.releasePageURL)
                 }
-                .browserAmbientSheet()
-            }
+            )
+            .browserAmbientSheet()
+            .presentationSizing(.page)
         }
     }
 
@@ -207,39 +218,70 @@ struct AboutView: View {
                     isLoading: true
                 ) {}
 
-            case let .upToDate(_, checkedAt):
-                HStack(spacing: 12) {
-                    statusIconCircle(symbol: "checkmark", color: Color(uiColor: .systemGreen))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("当前已是最新版本")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(palette.primaryText)
-                        Text("检测时间 \(checkedAt.formatted(date: .omitted, time: .shortened))")
-                            .font(.caption)
-                            .foregroundStyle(Color(uiColor: .secondaryLabel))
+            case let .upToDate(latest, checkedAt):
+                VStack(spacing: 10) {
+                    HStack(spacing: 12) {
+                        statusIconCircle(symbol: "checkmark", color: Color(uiColor: .systemGreen))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("当前已是最新版本")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(palette.primaryText)
+                            Text("检测时间 \(checkedAt.formatted(date: .omitted, time: .shortened))")
+                                .font(.caption)
+                                .foregroundStyle(Color(uiColor: .secondaryLabel))
+                        }
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
-                }
-                .padding(14)
-                .background(
-                    Color(uiColor: .secondarySystemGroupedBackground),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                )
+                    .padding(14)
+                    .background(
+                        Color(uiColor: .secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    )
 
-                SettingsSolidButton(
-                    title: "重新检测",
-                    symbol: "arrow.clockwise",
-                    tone: .secondary,
-                    compact: true
-                ) {
-                    Task { await updater.checkForUpdates() }
+                    HStack(spacing: 10) {
+                        SettingsSolidButton(
+                            title: "重新检测",
+                            symbol: "arrow.clockwise",
+                            tone: .secondary,
+                            compact: true
+                        ) {
+                            Task { await updater.checkForUpdates() }
+                        }
+
+                        if let latest {
+                            SettingsSolidButton(
+                                title: "版本详情",
+                                symbol: "sparkles",
+                                tone: .tinted,
+                                compact: true
+                            ) {
+                                presentedRelease = PresentedRelease(release: latest, isNewer: false)
+                            }
+                        }
+                    }
                 }
 
             case let .updateAvailable(release):
-                VStack(alignment: .leading, spacing: 12) {
+                let parsed = ReleaseNotesParser.parse(release.notes)
+                VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 12) {
-                        statusIconCircle(symbol: "arrow.down.app.fill", color: palette.accent)
-                        VStack(alignment: .leading, spacing: 3) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [palette.accent, palette.accent.opacity(0.75)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                            Image(systemName: "arrow.down.app.fill")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(palette.onAccent)
+                        }
+                        .frame(width: 42, height: 42)
+                        .shadow(color: palette.accent.opacity(0.28), radius: 8, y: 3)
+
+                        VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
                                 Text("发现新版本 v\(release.version)")
                                     .font(.headline)
@@ -248,16 +290,49 @@ struct AboutView: View {
                                     SettingsStatusCapsule(text: size, color: palette.accent)
                                 }
                             }
-                            if let date = release.publishedAt {
-                                Text(date.formatted(date: .abbreviated, time: .omitted))
-                                    .font(.caption)
-                                    .foregroundStyle(Color(uiColor: .secondaryLabel))
+                            HStack(spacing: 6) {
+                                Text("v\(updater.currentVersion) → v\(release.version)")
+                                    .font(.caption.weight(.medium))
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.accent)
+                                if let date = release.publishedAt {
+                                    Text("· \(date.formatted(date: .abbreviated, time: .omitted))")
+                                        .font(.caption)
+                                        .foregroundStyle(Color(uiColor: .secondaryLabel))
+                                }
                             }
                         }
                         Spacer(minLength: 0)
                     }
 
-                    if !release.notes.isEmpty {
+                    if !parsed.highlights.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(parsed.highlights.prefix(3)) { item in
+                                HStack(spacing: 8) {
+                                    Image(systemName: item.category.symbolName)
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(palette.accent)
+                                        .frame(width: 16)
+                                    Text(item.title)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(palette.primaryText)
+                                        .lineLimit(1)
+                                    if !item.detail.isEmpty {
+                                        Text(item.detail)
+                                            .font(.caption)
+                                            .foregroundStyle(Color(uiColor: .secondaryLabel))
+                                            .lineLimit(1)
+                                    }
+                                }
+                            }
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            palette.controlFill.opacity(colorScheme == .dark ? 0.65 : 0.75),
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        )
+                    } else if !release.notes.isEmpty {
                         Text(release.notes)
                             .font(.caption)
                             .foregroundStyle(Color(uiColor: .secondaryLabel))
@@ -276,19 +351,33 @@ struct AboutView: View {
 
                         SettingsSolidButton(
                             title: "更新详情",
-                            symbol: "doc.plaintext",
+                            symbol: "sparkles",
                             tone: .tinted,
                             compact: true
                         ) {
-                            showsReleaseNotes = true
+                            presentedRelease = PresentedRelease(release: release, isNewer: true)
                         }
                     }
                 }
-                .padding(14)
-                .background(
-                    Color(uiColor: .secondarySystemGroupedBackground),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                )
+                .padding(16)
+                .background {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [palette.accent.opacity(colorScheme == .dark ? 0.14 : 0.08), .clear],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                        }
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(palette.accent.opacity(colorScheme == .dark ? 0.32 : 0.20), lineWidth: 0.8)
+                }
 
             case let .failed(message):
                 VStack(spacing: 10) {
@@ -333,87 +422,5 @@ struct AboutView: View {
     private func openURLInBrowser(_ url: URL) {
         env.tabManager.openTab(url: url, openSource: .user, activate: true)
         NotificationCenter.default.post(name: .velaDismissSettingsSheet, object: nil)
-    }
-}
-
-// MARK: - Release Notes Sheet
-
-private struct ReleaseNotesSheet: View {
-    @Environment(\.browserPalette) private var palette
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.dismiss) private var dismiss
-
-    var release: AppReleaseInfo
-    var onDownload: () -> Void
-    var onOpenReleasePage: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 12) {
-                        ZStack {
-                            Circle()
-                                .fill(palette.accent.opacity(colorScheme == .dark ? 0.22 : 0.12))
-                            Image(systemName: "arrow.down.app.fill")
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(palette.accent)
-                        }
-                        .frame(width: 44, height: 44)
-
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(release.title)
-                                .font(.title3.weight(.bold))
-                                .foregroundStyle(palette.primaryText)
-                            HStack(spacing: 6) {
-                                SettingsStatusCapsule(text: release.tagName, color: palette.accent)
-                                if let size = release.formattedAssetSize {
-                                    SettingsStatusCapsule(text: size, color: Color(uiColor: .systemGreen))
-                                }
-                            }
-                        }
-                    }
-
-                    if !release.notes.isEmpty {
-                        Text(release.notes)
-                            .font(.subheadline)
-                            .foregroundStyle(palette.primaryText)
-                            .lineSpacing(4)
-                            .padding(16)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                Color(uiColor: .secondarySystemGroupedBackground),
-                                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            )
-                    }
-
-                    VStack(spacing: 10) {
-                        SettingsSolidButton(
-                            title: release.ipaDownloadURL != nil ? "下载新版 IPA" : "前往下载",
-                            symbol: "arrow.down.circle.fill",
-                            tone: .accent,
-                            action: onDownload
-                        )
-
-                        SettingsSolidButton(
-                            title: "在 GitHub 查看发布页",
-                            symbol: "safari",
-                            tone: .secondary,
-                            compact: true,
-                            action: onOpenReleasePage
-                        )
-                    }
-                }
-                .padding(20)
-            }
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("更新详情")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("关闭") { dismiss() }
-                }
-            }
-        }
     }
 }

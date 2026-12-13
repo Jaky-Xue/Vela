@@ -132,9 +132,9 @@ final class TabOverviewMetricsTests: XCTestCase {
         )
     }
 
-    func testDefaultLayoutModeAdaptsBetweenPhoneAndPad() {
+    func testDefaultLayoutModeUsesLargeDeckStyleAcrossDevices() {
         XCTAssertEqual(TabOverviewLayoutMode.defaultMode(isRegularWidth: false), .deck)
-        XCTAssertEqual(TabOverviewLayoutMode.defaultMode(isRegularWidth: true), .grid)
+        XCTAssertEqual(TabOverviewLayoutMode.defaultMode(isRegularWidth: true), .deck)
     }
 
     func testDeckCardSizingCentersCardAndLeavesPeekForHorizontalSwipe() {

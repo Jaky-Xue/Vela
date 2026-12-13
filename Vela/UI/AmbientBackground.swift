@@ -195,8 +195,29 @@ struct AmbientBackgroundView: View {
 
                 if let colors = designerColors {
                     LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-                    RadialGradient(colors: [colors[1].opacity(0.7), .clear], center: .topTrailing,
-                                   startRadius: 0, endRadius: max(size.width, size.height) * 0.85)
+                    RadialGradient(
+                        colors: [colors[1].opacity(colorScheme == .dark ? 0.55 : 0.65), .clear],
+                        center: .topTrailing,
+                        startRadius: 0,
+                        endRadius: max(size.width, size.height) * 0.85
+                    )
+                    RadialGradient(
+                        colors: [colors[2].opacity(colorScheme == .dark ? 0.40 : 0.45), .clear],
+                        center: .bottomLeading,
+                        startRadius: 0,
+                        endRadius: max(size.width, size.height) * 0.78
+                    )
+                    AmbientGrain()
+                        .opacity(colorScheme == .dark ? 0.12 : 0.20)
+                        .blendMode(.overlay)
+                        .allowsHitTesting(false)
+                    RadialGradient(
+                        colors: [.clear, Color.black.opacity(colorScheme == .dark ? 0.28 : 0.03)],
+                        center: .center,
+                        startRadius: max(size.width, size.height) * 0.36,
+                        endRadius: max(size.width, size.height) * 0.90
+                    )
+                    .allowsHitTesting(false)
                 } else if style.usesAmbient, size.width > 1, size.height > 1 {
                     if colorScheme == .dark {
                         darkField(in: size)
@@ -771,36 +792,31 @@ struct AmbientBackgroundView: View {
         }
     }
 
-    /// Two faint diagonal highlights: the reflection a pane of glass gives
-    /// when it sits in front of a lit field. Static, like everything else here.
+    /// Broad, silky atmospheric light wash rather than thin sharp streaks,
+    /// giving large ambient fields gentle luminosity without visible creases.
     private func specular(in size: CGSize) -> some View {
         let longEdge = max(size.width, size.height)
         return ZStack {
-            Rectangle()
-                .fill(
-                    LinearGradient(
-                        colors: [.clear, .white.opacity(colorScheme == .dark ? 0.10 : 0.22), .clear],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-                .frame(width: longEdge * 1.5, height: 3)
-                .blur(radius: 6)
-                .rotationEffect(.degrees(-24))
-                .position(x: size.width * 0.32, y: size.height * 0.20)
+            RadialGradient(
+                colors: [
+                    Color.white.opacity(colorScheme == .dark ? 0.07 : 0.26),
+                    Color.white.opacity(colorScheme == .dark ? 0.02 : 0.08),
+                    .clear
+                ],
+                center: .topLeading,
+                startRadius: 0,
+                endRadius: longEdge * 0.72
+            )
 
-            Rectangle()
-                .fill(
-                    LinearGradient(
-                        colors: [.clear, .white.opacity(colorScheme == .dark ? 0.06 : 0.14), .clear],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-                .frame(width: longEdge * 1.2, height: 2)
-                .blur(radius: 4)
-                .rotationEffect(.degrees(-24))
-                .position(x: size.width * 0.58, y: size.height * 0.64)
+            RadialGradient(
+                colors: [
+                    Color.white.opacity(colorScheme == .dark ? 0.04 : 0.14),
+                    .clear
+                ],
+                center: .bottomTrailing,
+                startRadius: 0,
+                endRadius: longEdge * 0.58
+            )
         }
         .blendMode(.plusLighter)
         .allowsHitTesting(false)
