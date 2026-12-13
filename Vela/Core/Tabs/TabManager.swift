@@ -870,7 +870,11 @@ public final class TabManager {
         if (webView.customUserAgent ?? "") != (identity.customUserAgent ?? "") {
             webView.customUserAgent = identity.customUserAgent
         }
-        webView.load(URLRequest(url: url))
+        if url.isFileURL {
+            webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        } else {
+            webView.load(URLRequest(url: url))
+        }
         return webView
     }
 

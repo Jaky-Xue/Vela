@@ -14,6 +14,145 @@
 
 import Foundation
 
+public enum DownloadFileKind: String, Sendable, Equatable {
+    case pdf
+    case image
+    case video
+    case audio
+    case archive
+    case document
+    case web
+    case code
+    case package
+    case other
+
+    public var symbolName: String {
+        switch self {
+        case .pdf: return "doc.richtext.fill"
+        case .image: return "photo.fill"
+        case .video: return "film.fill"
+        case .audio: return "waveform"
+        case .archive: return "doc.zipper"
+        case .document: return "doc.text.fill"
+        case .web: return "globe"
+        case .code: return "chevron.left.forwardslash.chevron.right"
+        case .package: return "shippingbox.fill"
+        case .other: return "doc.fill"
+        }
+    }
+
+    public var displayLabel: String {
+        switch self {
+        case .pdf: return "PDF 文档"
+        case .image: return "图片"
+        case .video: return "视频"
+        case .audio: return "音频"
+        case .archive: return "压缩包"
+        case .document: return "文档"
+        case .web: return "网页文件"
+        case .code: return "代码/文本"
+        case .package: return "安装包"
+        case .other: return "文件"
+        }
+    }
+
+    /// Whether opening this local `file://` directly inside a Vela browser tab
+    /// renders meaningfully (as an alternative to QuickLook / external apps).
+    public var canOpenInBrowserTab: Bool {
+        switch self {
+        case .pdf, .image, .web, .code:
+            return true
+        case .video, .audio, .archive, .document, .package, .other:
+            return false
+        }
+    }
+
+    public static func detect(fileName: String, mimeType: String) -> DownloadFileKind {
+        let ext = (fileName as NSString).pathExtension.lowercased()
+        let mime = mimeType.lowercased()
+
+        if ext == "pdf" || mime.contains("pdf") { return .pdf }
+        if ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "bmp", "tiff", "svg", "avif", "ico"].contains(ext)
+            || mime.hasPrefix("image/") {
+            return .image
+        }
+        if ["mp4", "mov", "m4v", "mkv", "webm", "avi", "flv", "ts", "m3u8"].contains(ext)
+            || mime.hasPrefix("video/") {
+            return .video
+        }
+        if ["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "aiff"].contains(ext)
+            || mime.hasPrefix("audio/") {
+            return .audio
+        }
+        if ["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz"].contains(ext)
+            || mime.contains("zip") || mime.contains("tar") || mime.contains("compressed") {
+            return .archive
+        }
+        if ["html", "htm", "xhtml", "mhtml", "webarchive"].contains(ext) || mime.contains("html") {
+            return .web
+        }
+        if ["ipa", "apk", "dmg", "pkg", "deb", "exe", "msi", "appimage"].contains(ext) {
+            return .package
+        }
+        if ["doc", "docx", "xls", "xlsx", "ppt", "pptx", "pages", "numbers", "key", "rtf", "epub", "mobi", "csv"].contains(ext) {
+            return .document
+        }
+        if ["txt", "md", "markdown", "json", "xml", "yaml", "yml", "js", "ts", "swift", "py", "css", "log", "ini", "conf"].contains(ext)
+            || mime.hasPrefix("text/") || mime.contains("json") || mime.contains("xml") {
+            return .code
+        }
+        return .other
+    }
+}
+
+public struct DownloadActivityEvent: Equatable, Sendable, Identifiable {
+    public enum Kind: String, Equatable, Sendable {
+        case started
+        case completed
+        case failed
+    }
+
+    public var id: UUID
+    public var taskGuid: String
+    public var fileName: String
+    public var kind: Kind
+    public var destinationPath: String
+    public var message: String?
+    public var privacyMode: BrowserSessionPrivacyMode
+    public var windowId: String?
+    public var privateSessionId: String?
+    public var timestamp: Date
+
+    public init(
+        id: UUID = UUID(),
+        taskGuid: String,
+        fileName: String,
+        kind: Kind,
+        destinationPath: String = "",
+        message: String? = nil,
+        privacyMode: BrowserSessionPrivacyMode = .regular,
+        windowId: String? = nil,
+        privateSessionId: String? = nil,
+        timestamp: Date = Date()
+    ) {
+        self.id = id
+        self.taskGuid = taskGuid
+        self.fileName = fileName
+        self.kind = kind
+        self.destinationPath = destinationPath
+        self.message = message
+        self.privacyMode = privacyMode
+        self.windowId = windowId
+        self.privateSessionId = privateSessionId
+        self.timestamp = timestamp
+    }
+
+    public var destinationUrl: URL? {
+        guard !destinationPath.isEmpty else { return nil }
+        return URL(fileURLWithPath: destinationPath)
+    }
+}
+
 public enum DownloadStatus: String, Codable, Sendable, CaseIterable {
     case pending
     case running
@@ -163,6 +302,29 @@ public struct DownloadTask: Codable, Equatable, Sendable, Identifiable {
     public var destinationUrl: URL? {
         guard !destinationPath.isEmpty else { return nil }
         return URL(fileURLWithPath: destinationPath)
+    }
+
+    public var fileExtension: String {
+        (displayName as NSString).pathExtension.lowercased()
+    }
+
+    public var fileKind: DownloadFileKind {
+        DownloadFileKind.detect(fileName: displayName, mimeType: mimeType)
+    }
+
+    public var sourceHost: String {
+        let candidate = finalUrl.isEmpty ? requestUrl : finalUrl
+        return URL(string: candidate)?.host ?? ""
+    }
+
+    public var progressPercentText: String? {
+        guard let progress else { return nil }
+        return "\(Int((progress * 100).rounded()))%"
+    }
+
+    public var fileExistsOnDisk: Bool {
+        guard !destinationPath.isEmpty else { return false }
+        return FileManager.default.fileExists(atPath: destinationPath)
     }
 }
 

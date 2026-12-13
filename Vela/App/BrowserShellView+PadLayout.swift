@@ -204,10 +204,18 @@ extension BrowserShellView {
     /// off the trailing one, with the field filling everything between, and in
     /// portrait the whole row was clipped down to a band of empty glass. A
     /// width this layout computes cannot drift.
+    var showsDynamicPadDownloadButton: Bool {
+        let alreadyInBar = padToolbarLayout.leading.contains(.downloads) || padToolbarLayout.trailing.contains(.downloads)
+        guard !alreadyInBar else { return false }
+        return !activeWindowDownloads.isEmpty || hasRecentCompletedDownload
+    }
+
     var padTopBarContent: some View {
         GeometryReader { geo in
             let leadingWidth = Self.padClusterWidth(controlCount: padToolbarLayout.leading.count + 1)
-            let trailingWidth = Self.padClusterWidth(controlCount: padToolbarLayout.trailing.count + 1)
+            let trailingWidth = Self.padClusterWidth(
+                controlCount: padToolbarLayout.trailing.count + 1 + (showsDynamicPadDownloadButton ? 1 : 0)
+            )
             // The bar's own 12-point margins and the two 6-point gaps between
             // its pieces come out first; whatever is left is the field's.
             let fieldWidth = max(
@@ -259,6 +267,11 @@ extension BrowserShellView {
                 .frame(width: fieldWidth)
 
                 HStack(spacing: 2) {
+                    if showsDynamicPadDownloadButton {
+                        downloadChromeButton(ink: padInk)
+                            .transition(.scale(scale: 0.75).combined(with: .opacity))
+                    }
+
                     ForEach(padToolbarLayout.trailing) { control in
                         padToolbarControl(control)
                     }
@@ -305,6 +318,8 @@ extension BrowserShellView {
     func padToolbarControl(_ control: ToolbarControl) -> some View {
         if control == .tabs {
             tabsButton(ink: padInk)
+        } else if control == .downloads {
+            downloadChromeButton(ink: padInk)
         } else if control == .back {
             chromeButton(
                 symbol: control.symbolName,

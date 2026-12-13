@@ -87,6 +87,13 @@ final class ShellState {
     var qrCopyNotice: String?
     /// Live text inside the active JavaScript `prompt()` alert.
     var javascriptPromptText: String = ""
+    /// Local file URL opened directly from the floating download banner via QuickLook.
+    var quickLookDownloadURL: URL?
+    /// Tracks which `DownloadService.activityPulseToken` the user dismissed from
+    /// the floating live download banner, so a new download event re-shows it.
+    var dismissedDownloadBannerToken: Int = -1
+    /// Auto-dismiss timer for the completed download banner.
+    var downloadBannerAutoDismissTask: Task<Void, Never>?
 
     // MARK: - Tab overview
 

@@ -2,13 +2,26 @@
 //  TabOverviewMetrics.swift
 //  Vela
 //
-//  Pure geometry and gesture-decision helpers for the horizontal tab overview
-//  grid: screen-proportional card sizing, row counts (2 rows on iPhone,
-//  adaptive 1-2 rows on iPad), column-major slot arithmetic for drag
-//  reordering, and direct upward swipe-to-close thresholds.
+//  Pure geometry and gesture-decision helpers for the tab overview:
+//  - Screen-proportional deck carousel sizing (iOS App Switcher style)
+//  - Adaptive horizontal grid sizing for iPhone and iPad (including Split View,
+//    Stage Manager, portrait/landscape, and balanced centering for small counts)
+//  - Column-major slot arithmetic for drag reordering
+//  - Velocity-aware upward swipe-to-dismiss thresholds and fly-out physics.
 //
 
 import CoreGraphics
+
+enum TabOverviewLayoutMode: String, CaseIterable, Equatable {
+    /// Single-row horizontal card deck (iOS App Switcher style).
+    case deck
+    /// Adaptive 1-or-2-row horizontal grid (iPadOS multitasking / Safari style).
+    case grid
+
+    static func defaultMode(isRegularWidth: Bool) -> TabOverviewLayoutMode {
+        isRegularWidth ? .grid : .deck
+    }
+}
 
 enum TabOverviewMetrics {
     struct HorizontalCardSizing: Equatable {
@@ -17,6 +30,30 @@ enum TabOverviewMetrics {
         var faceHeight: CGFloat
         var cellHeight: CGFloat
         var aspect: CGFloat
+    }
+
+    struct DeckCardSizing: Equatable {
+        var cardWidth: CGFloat
+        var faceHeight: CGFloat
+        var cellHeight: CGFloat
+        var aspect: CGFloat
+        var cardSpacing: CGFloat
+        var horizontalInset: CGFloat
+    }
+
+    struct AdaptiveGridSizing: Equatable {
+        var rows: Int
+        var visibleColumns: Int
+        var cardWidth: CGFloat
+        var faceHeight: CGFloat
+        var cellHeight: CGFloat
+        var aspect: CGFloat
+        var columnSpacing: CGFloat
+        var rowSpacing: CGFloat
+        var horizontalInset: CGFloat
+        var contentWidth: CGFloat
+        var contentHeight: CGFloat
+        var shouldCenterHorizontally: Bool
     }
 
     /// Card aspect ratio (width / height) coordinated with the screen/window
@@ -79,6 +116,139 @@ enum TabOverviewMetrics {
         )
     }
 
+    /// Single-row App Switcher deck sizing: generous cards with symmetric
+    /// centering inset so adjacent cards peek cleanly on both edges and every
+    /// swipe left/right glides smoothly even with just 2 tabs.
+    static func deckCardSizing(
+        availableSize: CGSize,
+        containerSize: CGSize,
+        isRegularWidth: Bool,
+        headerAllowance: CGFloat
+    ) -> DeckCardSizing {
+        let safeWidth = max(availableSize.width, 320)
+        let safeHeight = max(availableSize.height, 260)
+        let isLandscape = safeWidth > safeHeight * 1.08
+        let aspect = cardAspect(containerSize: containerSize, isRegularWidth: isRegularWidth)
+
+        let maxFaceHeight = max(160, safeHeight - headerAllowance - (isRegularWidth ? 56 : 44))
+        let widthFraction: CGFloat
+        if isRegularWidth {
+            widthFraction = isLandscape ? 0.46 : 0.56
+        } else {
+            widthFraction = isLandscape ? 0.58 : 0.74
+        }
+        let targetWidth = min(safeWidth * widthFraction, isRegularWidth ? 540 : 340)
+        let widthFromHeight = maxFaceHeight * aspect
+        let cardWidth = max(168, min(targetWidth, widthFromHeight))
+        let faceHeight = cardWidth / max(aspect, 0.1)
+        let cellHeight = faceHeight + headerAllowance
+        let spacing: CGFloat = isRegularWidth ? 24 : 16
+        let inset = max(16, (safeWidth - cardWidth) / 2)
+
+        return DeckCardSizing(
+            cardWidth: cardWidth,
+            faceHeight: faceHeight,
+            cellHeight: cellHeight,
+            aspect: aspect,
+            cardSpacing: spacing,
+            horizontalInset: inset
+        )
+    }
+
+    /// Adaptive iPad/iPhone horizontal grid sizing:
+    /// - Uses 1 vertically-centered row when all tabs fit comfortably in one row
+    ///   (avoiding sparse top-left orphans on large iPad canvases).
+    /// - Uses 2 horizontally-scrollable rows when more tabs are open and height allows.
+    /// - Computes crisp, balanced column widths across iPad mini, iPad Air/Pro
+    ///   portrait & landscape, Split View, and iPhone.
+    static func adaptiveGridSizing(
+        availableSize: CGSize,
+        containerSize: CGSize,
+        tabCount: Int,
+        isRegularWidth: Bool,
+        headerAllowance: CGFloat
+    ) -> AdaptiveGridSizing {
+        let safeWidth = max(availableSize.width, 320)
+        let safeHeight = max(availableSize.height, 260)
+        let isLandscape = safeWidth > safeHeight * 1.08
+        let aspect = cardAspect(containerSize: containerSize, isRegularWidth: isRegularWidth)
+
+        let columnSpacing: CGFloat = isRegularWidth ? 22 : 14
+        let rowSpacing: CGFloat = isRegularWidth ? 22 : 16
+        let baseInset: CGFloat = isRegularWidth ? 28 : 16
+        let verticalPadding: CGFloat = isRegularWidth ? 32 : 20
+
+        let preferredColumns: Int
+        if isRegularWidth {
+            if safeWidth >= 1120 {
+                preferredColumns = 4
+            } else if safeWidth >= 780 {
+                preferredColumns = 3
+            } else {
+                preferredColumns = 2
+            }
+        } else {
+            preferredColumns = isLandscape ? 3 : 2
+        }
+
+        let maxRows = rowCount(availableHeight: safeHeight, isRegularWidth: isRegularWidth)
+        let effectiveRows: Int
+        if tabCount <= preferredColumns {
+            effectiveRows = 1
+        } else {
+            effectiveRows = maxRows
+        }
+
+        // Compute card width so preferredColumns fit cleanly with balanced gutters
+        // (and when overflowing horizontally, leave a gentle peek of the next column).
+        let totalColumnsForCount = max(1, (max(tabCount, 1) + effectiveRows - 1) / effectiveRows)
+        let overflows = totalColumnsForCount > preferredColumns
+        let peekAllowance: CGFloat = overflows ? (isRegularWidth ? 44 : 26) : 0
+        let usableWidth = max(220, safeWidth - baseInset * 2 - peekAllowance - columnSpacing * CGFloat(preferredColumns - 1))
+        let widthByColumns = usableWidth / CGFloat(preferredColumns)
+
+        let usableHeight = max(160, safeHeight - verticalPadding - rowSpacing * CGFloat(effectiveRows - 1))
+        let rawCellHeight = usableHeight / CGFloat(effectiveRows)
+        let maxFaceHeight = max(110, rawCellHeight - headerAllowance)
+        let widthByHeight = maxFaceHeight * aspect
+
+        // Cap card width on 1-row sparse layouts so a single tab on a 13" iPad
+        // doesn't balloon into an oversized poster.
+        let singleRowCap: CGFloat = isRegularWidth
+            ? min(safeWidth * (isLandscape ? 0.34 : 0.44), 380)
+            : min(safeWidth * 0.68, 280)
+        let maxCardWidth = effectiveRows == 1 ? min(widthByColumns, singleRowCap) : widthByColumns
+        let cardWidth = max(132, min(maxCardWidth, widthByHeight))
+        let faceHeight = cardWidth / max(aspect, 0.1)
+        let cellHeight = faceHeight + headerAllowance
+
+        let contentWidth = CGFloat(totalColumnsForCount) * cardWidth
+            + CGFloat(max(0, totalColumnsForCount - 1)) * columnSpacing
+        let actualRows = min(max(tabCount, 1), effectiveRows)
+        let contentHeight = CGFloat(actualRows) * cellHeight
+            + CGFloat(max(0, actualRows - 1)) * rowSpacing
+
+        let fitsHorizontally = contentWidth + baseInset * 2 <= safeWidth
+        let resolvedInset = fitsHorizontally
+            ? max(baseInset, (safeWidth - contentWidth) / 2)
+            : baseInset
+
+        return AdaptiveGridSizing(
+            rows: effectiveRows,
+            visibleColumns: preferredColumns,
+            cardWidth: cardWidth,
+            faceHeight: faceHeight,
+            cellHeight: cellHeight,
+            aspect: aspect,
+            columnSpacing: columnSpacing,
+            rowSpacing: rowSpacing,
+            horizontalInset: resolvedInset,
+            contentWidth: contentWidth,
+            contentHeight: contentHeight,
+            shouldCenterHorizontally: fitsHorizontally
+        )
+    }
+
     /// Center point of a card slot in a column-major horizontal grid.
     static func horizontalSlotCenter(
         at index: Int,
@@ -129,6 +299,17 @@ enum TabOverviewMetrics {
         return upward >= 10 && upward > abs(translation.width) * 1.15
     }
 
+    /// Returns `true` when a UIKit pan velocity/translation should lock into
+    /// upward swipe-to-dismiss instead of horizontal scrolling.
+    static func shouldLockUpwardDismiss(translation: CGSize, velocity: CGPoint) -> Bool {
+        let upwardVelocity = -velocity.y
+        let upwardDistance = -translation.height
+        if upwardVelocity >= 20 && upwardVelocity > abs(velocity.x) * 1.15 {
+            return true
+        }
+        return upwardDistance >= 6 && upwardDistance > abs(translation.width) * 1.15
+    }
+
     /// Returns `true` when releasing a direct upward drag should close the tab.
     static func shouldCommitDirectUpwardClose(
         translation: CGSize,
@@ -140,5 +321,34 @@ enum TabOverviewMetrics {
             return false
         }
         return upward >= 72 || (upward >= 32 && predictedUpward >= 110)
+    }
+
+    /// Velocity-aware App Switcher dismiss decision from UIKit pan gesture.
+    static func shouldCommitUpwardDismiss(
+        translationY: CGFloat,
+        velocityY: CGFloat,
+        cardHeight: CGFloat
+    ) -> Bool {
+        let upward = -translationY
+        let upwardVelocity = -velocityY
+        let distanceThreshold = min(115, max(72, cardHeight * 0.28))
+        if upward >= distanceThreshold {
+            return true
+        }
+        // Fast upward flick (like clearing background apps on iOS)
+        if upward >= 24 && upwardVelocity >= 480 {
+            return true
+        }
+        let projected = upward + max(0, upwardVelocity) * 0.16
+        return upward >= 32 && projected >= 135
+    }
+
+    /// Computes a velocity-matched fly-out duration so fast flicks feel instant
+    /// and gentle pulls glide smoothly off the top edge.
+    static func dismissFlyOutDuration(velocityY: CGFloat) -> Double {
+        let speed = max(0, -velocityY)
+        if speed >= 1600 { return 0.14 }
+        if speed >= 900 { return 0.17 }
+        return 0.21
     }
 }

@@ -9,6 +9,7 @@
 import SwiftUI
 import UIKit
 import WebKit
+import QuickLook
 
 extension BrowserShellView {
     func presentations() -> some View {
@@ -41,12 +42,28 @@ extension BrowserShellView {
                 .presentationSizing(.page)
         }
         .sheet(isPresented: shell.binding(forKind: .downloads)) {
-            NavigationStack { DownloadsView() }
-                .environment(env)
-                .browserListSurface()
-                .browserAmbientSheet()
-                .presentationSizing(.page)
+            NavigationStack {
+                DownloadsView(
+                    initialShowPrivate: env.currentPrivacyMode == .private,
+                    onOpenInBrowserTab: { url in
+                        showDownloads = false
+                        tabManager.openTab(
+                            url: url,
+                            privacyMode: env.currentPrivacyMode,
+                            openSource: .user
+                        )
+                    }
+                )
+            }
+            .environment(env)
+            .browserListSurface()
+            .browserAmbientSheet()
+            .presentationSizing(.page)
         }
+        .quickLookPreview(Binding(
+            get: { shell.quickLookDownloadURL },
+            set: { shell.quickLookDownloadURL = $0 }
+        ))
         .sheet(isPresented: shell.binding(forKind: .settings)) {
             NavigationStack {
                 SettingsView(initialDestination: shell.settingsDestination)
@@ -133,7 +150,9 @@ extension BrowserShellView {
                 pageTitle: menuPanelTitle,
                 onPerform: handleMenuAction,
                 onOpenShortcut: handleMenuShortcut,
-                onOpenSettings: handleMenuSettingsDestination
+                onOpenSettings: handleMenuSettingsDestination,
+                activeDownloadCount: activeWindowDownloads.count,
+                downloadProgress: activeDownloadAggregateProgress
             )
             .environment(env)
         }

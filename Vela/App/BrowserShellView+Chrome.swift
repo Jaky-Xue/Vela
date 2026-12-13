@@ -224,11 +224,111 @@ extension BrowserShellView {
             )
             .frame(maxWidth: .infinity)
 
-            if !toolbarLayout.trailing.isEmpty {
-                toolbarCluster(toolbarLayout.trailing)
+            if !toolbarLayout.trailing.isEmpty || showsDynamicPhoneDownloadButton {
+                toolbarTrailingCluster
             }
         }
         .frame(maxWidth: Self.commandBarMaxWidth)
+    }
+
+    var activeWindowDownloads: [DownloadTask] {
+        env.downloads.activeTasks(
+            privacyMode: env.currentPrivacyMode,
+            windowId: env.windowId,
+            sessionId: env.privateDownloadSessionId
+        )
+    }
+
+    var activeDownloadAggregateProgress: Double? {
+        env.downloads.aggregateProgress(
+            privacyMode: env.currentPrivacyMode,
+            windowId: env.windowId,
+            sessionId: env.privateDownloadSessionId
+        )
+    }
+
+    var activeDownloadAggregateSpeed: Int64 {
+        env.downloads.aggregateSpeedBytesPerSecond(
+            privacyMode: env.currentPrivacyMode,
+            windowId: env.windowId,
+            sessionId: env.privateDownloadSessionId
+        )
+    }
+
+    var visibleDownloadActivity: DownloadActivityEvent? {
+        env.downloads.visibleActivity(
+            privacyMode: env.currentPrivacyMode,
+            windowId: env.windowId,
+            sessionId: env.privateDownloadSessionId
+        )
+    }
+
+    var hasRecentCompletedDownload: Bool {
+        guard let event = visibleDownloadActivity, event.kind == .completed else { return false }
+        return Date().timeIntervalSince(event.timestamp) < 180
+    }
+
+    var showsDynamicPhoneDownloadButton: Bool {
+        let alreadyInBar = toolbarLayout.leading.contains(.downloads) || toolbarLayout.trailing.contains(.downloads)
+        guard !alreadyInBar else { return false }
+        return !activeWindowDownloads.isEmpty || hasRecentCompletedDownload
+    }
+
+    var showsLiveDownloadBanner: Bool {
+        guard !showDownloads else { return false }
+        if shell.dismissedDownloadBannerToken == env.downloads.activityPulseToken {
+            return false
+        }
+        if !activeWindowDownloads.isEmpty { return true }
+        if let event = visibleDownloadActivity,
+           (event.kind == .completed || event.kind == .failed),
+           Date().timeIntervalSince(event.timestamp) < 12 {
+            return true
+        }
+        return false
+    }
+
+    var toolbarTrailingCluster: some View {
+        HStack(spacing: 2) {
+            if showsDynamicPhoneDownloadButton {
+                downloadChromeButton(ink: barForeground)
+                    .transition(.scale(scale: 0.75).combined(with: .opacity))
+            }
+            ForEach(toolbarLayout.trailing) { control in
+                toolbarButton(control)
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(minWidth: BrowserChrome.barHeight)
+        .frame(height: BrowserChrome.barHeight)
+        .browserFloatingChrome(
+            radius: BrowserRadius.omnibox,
+            material: .regularMaterial,
+            tintStrength: 0.32,
+            elevation: .card
+        )
+        .animation(BrowserMotion.chrome(reduceMotion), value: showsDynamicPhoneDownloadButton)
+    }
+
+    func downloadChromeButton(ink: Color) -> some View {
+        DownloadToolbarButton(
+            progress: activeDownloadAggregateProgress,
+            isActive: !activeWindowDownloads.isEmpty,
+            isRecentlyCompleted: hasRecentCompletedDownload,
+            activeCount: activeWindowDownloads.count,
+            pulseToken: env.downloads.activityPulseToken,
+            ink: ink
+        ) {
+            showDownloads = true
+        }
+    }
+
+    func openDownloadedFileFromShell(_ url: URL) {
+        if DownloadFileOpener.canQuickLook(url: url) {
+            shell.quickLookDownloadURL = url
+        } else {
+            DownloadFileOpener.shared.presentOpenInOtherApp(url: url)
+        }
     }
 
     /// One side of the omnibox, as the user arranged it.
@@ -260,6 +360,8 @@ extension BrowserShellView {
     func toolbarButton(_ control: ToolbarControl) -> some View {
         if control == .tabs {
             tabsButton
+        } else if control == .downloads {
+            downloadChromeButton(ink: barForeground)
         } else if control == .menu {
             hamburgerButton { showMenu = true }
         } else if control == .back {
@@ -462,6 +564,7 @@ extension BrowserShellView {
     var hasFloatingTools: Bool {
         if env.overlays.isElementPickerArmed { return true }
         if showFindBar { return true }
+        if showsLiveDownloadBanner { return true }
         if let tab = activeTab, !tab.isHome, tab.serverStatus >= 400 { return true }
         return false
     }
@@ -488,6 +591,30 @@ extension BrowserShellView {
                     tab.serverStatus = 0
                 }
                 .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            if showsLiveDownloadBanner {
+                DownloadLiveBanner(
+                    activeTasks: activeWindowDownloads,
+                    aggregateProgress: activeDownloadAggregateProgress,
+                    aggregateSpeed: activeDownloadAggregateSpeed,
+                    latestActivity: visibleDownloadActivity,
+                    transferMetrics: env.downloads.transferMetrics,
+                    pulseToken: env.downloads.activityPulseToken,
+                    onOpenList: {
+                        showDownloads = true
+                    },
+                    onOpenFile: { url in
+                        shell.dismissedDownloadBannerToken = env.downloads.activityPulseToken
+                        openDownloadedFileFromShell(url)
+                    },
+                    onDismiss: {
+                        withAnimation(BrowserMotion.notice(reduceMotion)) {
+                            shell.dismissedDownloadBannerToken = env.downloads.activityPulseToken
+                        }
+                    }
+                )
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
             if showFindBar {
@@ -534,6 +661,7 @@ extension BrowserShellView {
             max(restingBottom, showFindBar ? keyboardInsetAboveSafeArea : 0) + 6
         )
         .animation(BrowserMotion.chrome(reduceMotion), value: showFindBar)
+        .animation(BrowserMotion.notice(reduceMotion), value: showsLiveDownloadBanner)
     }
 
 }

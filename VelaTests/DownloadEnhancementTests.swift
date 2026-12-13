@@ -143,4 +143,37 @@ final class DownloadEnhancementTests: XCTestCase {
         XCTAssertEqual(metrics?.formattedETA, "约 8 秒")
         XCTAssertFalse(metrics?.formattedSpeed.isEmpty ?? true)
     }
+
+    func testDownloadFileKindDetectionAndBrowserTabEligibility() {
+        XCTAssertEqual(DownloadFileKind.detect(fileName: "report.pdf", mimeType: "application/pdf"), .pdf)
+        XCTAssertTrue(DownloadFileKind.pdf.canOpenInBrowserTab)
+
+        XCTAssertEqual(DownloadFileKind.detect(fileName: "photo.HEIC", mimeType: ""), .image)
+        XCTAssertTrue(DownloadFileKind.image.canOpenInBrowserTab)
+
+        XCTAssertEqual(DownloadFileKind.detect(fileName: "clip.mp4", mimeType: "video/mp4"), .video)
+        XCTAssertFalse(DownloadFileKind.video.canOpenInBrowserTab)
+
+        XCTAssertEqual(DownloadFileKind.detect(fileName: "bundle.zip", mimeType: "application/zip"), .archive)
+        XCTAssertEqual(DownloadFileKind.detect(fileName: "Vela.ipa", mimeType: "application/octet-stream"), .package)
+        XCTAssertEqual(DownloadFileKind.detect(fileName: "index.html", mimeType: "text/html"), .web)
+        XCTAssertTrue(DownloadFileKind.web.canOpenInBrowserTab)
+        XCTAssertEqual(DownloadFileKind.detect(fileName: "notes.md", mimeType: "text/plain"), .code)
+        XCTAssertTrue(DownloadFileKind.code.canOpenInBrowserTab)
+    }
+
+    func testDownloadTaskMetadataHelpers() {
+        let task = DownloadTask(
+            requestUrl: "https://cdn.example.com/releases/Vela-4.3.pdf",
+            suggestedFileName: "Vela-4.3.pdf",
+            mimeType: "application/pdf",
+            status: .running,
+            receivedBytes: 250,
+            totalBytes: 1000
+        )
+        XCTAssertEqual(task.fileExtension, "pdf")
+        XCTAssertEqual(task.fileKind, .pdf)
+        XCTAssertEqual(task.sourceHost, "cdn.example.com")
+        XCTAssertEqual(task.progressPercentText, "25%")
+    }
 }

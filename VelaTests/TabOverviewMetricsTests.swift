@@ -131,4 +131,123 @@ final class TabOverviewMetricsTests: XCTestCase {
             )
         )
     }
+
+    func testDefaultLayoutModeAdaptsBetweenPhoneAndPad() {
+        XCTAssertEqual(TabOverviewLayoutMode.defaultMode(isRegularWidth: false), .deck)
+        XCTAssertEqual(TabOverviewLayoutMode.defaultMode(isRegularWidth: true), .grid)
+    }
+
+    func testDeckCardSizingCentersCardAndLeavesPeekForHorizontalSwipe() {
+        let phone = TabOverviewMetrics.deckCardSizing(
+            availableSize: CGSize(width: 393, height: 640),
+            containerSize: CGSize(width: 393, height: 852),
+            isRegularWidth: false,
+            headerAllowance: 34
+        )
+        XCTAssertGreaterThan(phone.cardWidth, 240)
+        XCTAssertLessThan(phone.cardWidth, 320)
+        // Symmetric centering inset keeps active card centered while neighbors peek
+        XCTAssertEqual(phone.horizontalInset, (393 - phone.cardWidth) / 2, accuracy: 0.5)
+
+        let padLandscape = TabOverviewMetrics.deckCardSizing(
+            availableSize: CGSize(width: 1194, height: 700),
+            containerSize: CGSize(width: 1194, height: 834),
+            isRegularWidth: true,
+            headerAllowance: 34
+        )
+        XCTAssertGreaterThan(padLandscape.cardWidth, 420)
+        XCTAssertLessThanOrEqual(padLandscape.cardWidth, 550)
+    }
+
+    func testAdaptiveGridSizingCentersSmallCountsOnPadAndExpandsToTwoRows() {
+        // iPad landscape with 3 tabs: 1 centered row (no sparse top-left orphan)
+        let padSparse = TabOverviewMetrics.adaptiveGridSizing(
+            availableSize: CGSize(width: 1194, height: 700),
+            containerSize: CGSize(width: 1194, height: 834),
+            tabCount: 3,
+            isRegularWidth: true,
+            headerAllowance: 34
+        )
+        XCTAssertEqual(padSparse.visibleColumns, 4)
+        XCTAssertEqual(padSparse.rows, 1)
+        XCTAssertTrue(padSparse.shouldCenterHorizontally)
+        XCTAssertGreaterThan(padSparse.horizontalInset, 28)
+
+        // iPad landscape with 8 tabs: 2 balanced rows
+        let padDense = TabOverviewMetrics.adaptiveGridSizing(
+            availableSize: CGSize(width: 1194, height: 700),
+            containerSize: CGSize(width: 1194, height: 834),
+            tabCount: 8,
+            isRegularWidth: true,
+            headerAllowance: 34
+        )
+        XCTAssertEqual(padDense.rows, 2)
+        XCTAssertGreaterThan(padDense.cardWidth, 220)
+
+        // iPad portrait with 6 tabs: 3 columns x 2 rows
+        let padPortrait = TabOverviewMetrics.adaptiveGridSizing(
+            availableSize: CGSize(width: 834, height: 1020),
+            containerSize: CGSize(width: 834, height: 1194),
+            tabCount: 6,
+            isRegularWidth: true,
+            headerAllowance: 34
+        )
+        XCTAssertEqual(padPortrait.visibleColumns, 3)
+        XCTAssertEqual(padPortrait.rows, 2)
+    }
+
+    func testVelocityBasedUpwardDismissLockAndCommit() {
+        // Horizontal swipe must never lock upward dismiss
+        XCTAssertFalse(
+            TabOverviewMetrics.shouldLockUpwardDismiss(
+                translation: CGSize(width: -24, height: -6),
+                velocity: CGPoint(x: -520, y: -40)
+            )
+        )
+        // Downward drag must never lock upward dismiss
+        XCTAssertFalse(
+            TabOverviewMetrics.shouldLockUpwardDismiss(
+                translation: CGSize(width: 0, height: 18),
+                velocity: CGPoint(x: 0, y: 220)
+            )
+        )
+        // Clean upward flick locks immediately
+        XCTAssertTrue(
+            TabOverviewMetrics.shouldLockUpwardDismiss(
+                translation: CGSize(width: 3, height: -10),
+                velocity: CGPoint(x: 20, y: -420)
+            )
+        )
+
+        // Fast upward flick commits like iOS App Switcher
+        XCTAssertTrue(
+            TabOverviewMetrics.shouldCommitUpwardDismiss(
+                translationY: -36,
+                velocityY: -640,
+                cardHeight: 420
+            )
+        )
+        // Gentle pull past threshold commits
+        XCTAssertTrue(
+            TabOverviewMetrics.shouldCommitUpwardDismiss(
+                translationY: -120,
+                velocityY: -20,
+                cardHeight: 420
+            )
+        )
+        // Tiny bump snaps back
+        XCTAssertFalse(
+            TabOverviewMetrics.shouldCommitUpwardDismiss(
+                translationY: -20,
+                velocityY: -80,
+                cardHeight: 420
+            )
+        )
+
+        // Faster flick produces shorter fly-out duration
+        XCTAssertLessThan(
+            TabOverviewMetrics.dismissFlyOutDuration(velocityY: -1800),
+            TabOverviewMetrics.dismissFlyOutDuration(velocityY: -300)
+        )
+    }
 }

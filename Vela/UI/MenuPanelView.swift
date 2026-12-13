@@ -56,6 +56,10 @@ struct MenuPanelView: View {
     /// Optional deep link into a specific Settings screen from a tile's
     /// context menu. Nil in standalone preview/test hosts.
     var onOpenSettings: ((SettingsDestination) -> Void)? = nil
+    /// Live download activity state, shown as an animated progress ring/badge on
+    /// the 下载管理 tile.
+    var activeDownloadCount: Int = 0
+    var downloadProgress: Double? = nil
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// Whether the panel is showing its editor instead of its grid.
@@ -426,12 +430,25 @@ struct MenuPanelView: View {
         // Unified monochrome palette styling across all menu tiles; only active
         // switches fill with the theme accent so state stays immediately clear.
         let isModeOn = modeIsOn(tile)
+        let isDownloadingTile = tile.action == .downloads && activeDownloadCount > 0
         let tileShape = RoundedRectangle(cornerRadius: BrowserRadius.card, style: .continuous)
         return VStack(spacing: BrowserSpacing.inline) {
-            Image(systemName: tile.symbolName)
-                .font(.system(size: BrowserControlSize.toolbarSymbol, weight: .semibold))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(isModeOn ? palette.onAccent : palette.primaryText)
+            ZStack {
+                if isDownloadingTile {
+                    DownloadProgressRingView(
+                        progress: downloadProgress,
+                        isActive: true,
+                        isCompleted: false,
+                        size: 26,
+                        lineWidth: 2.4
+                    )
+                } else {
+                    Image(systemName: tile.symbolName)
+                        .font(.system(size: BrowserControlSize.toolbarSymbol, weight: .semibold))
+                        .symbolRenderingMode(.monochrome)
+                        .foregroundStyle(isModeOn ? palette.onAccent : palette.primaryText)
+                }
+            }
                 // Capped rather than fixed: a five-column grid on a
                 // 320-point phone gives a cell a little under 54 points,
                 // and a hard 54 would push neighbouring tiles apart.
@@ -439,6 +456,8 @@ struct MenuPanelView: View {
                 .background {
                     if isModeOn {
                         tileShape.fill(palette.accent)
+                    } else if isDownloadingTile {
+                        tileShape.fill(palette.accent.opacity(colorScheme == .dark ? 0.20 : 0.12))
                     } else {
                         tileShape.fill(
                             colorScheme == .dark
@@ -450,10 +469,22 @@ struct MenuPanelView: View {
                 .overlay {
                     tileShape
                         .strokeBorder(
-                            isModeOn ? palette.accent : palette.cardStroke,
-                            lineWidth: isModeOn ? BrowserControlSize.selectedStroke : BrowserControlSize.hairline
+                            (isModeOn || isDownloadingTile) ? palette.accent : palette.cardStroke,
+                            lineWidth: (isModeOn || isDownloadingTile) ? BrowserControlSize.selectedStroke : BrowserControlSize.hairline
                         )
                         .allowsHitTesting(false)
+                }
+                .overlay(alignment: .topTrailing) {
+                    if isDownloadingTile {
+                        Text("\(min(activeDownloadCount, 99))")
+                            .font(.system(size: 10, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.onAccent)
+                            .padding(.horizontal, 5)
+                            .frame(minWidth: 18, minHeight: 18)
+                            .background(palette.accent, in: Capsule())
+                            .offset(x: 4, y: -4)
+                    }
                 }
                 .animation(BrowserMotion.press(reduceMotion), value: isModeOn)
 

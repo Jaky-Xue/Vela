@@ -122,6 +122,32 @@ extension BrowserShellView {
                 swipeBackTranslation = 0
             }
         }
+        .onChange(of: env.downloads.latestActivity?.id) { _, _ in
+            handleDownloadActivityChanged()
+        }
+    }
+
+    func handleDownloadActivityChanged() {
+        shell.downloadBannerAutoDismissTask?.cancel()
+        shell.downloadBannerAutoDismissTask = nil
+        guard let event = visibleDownloadActivity else { return }
+        if event.kind == .completed {
+            BrowserHaptics.success()
+            let token = env.downloads.activityPulseToken
+            shell.downloadBannerAutoDismissTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 7_000_000_000)
+                guard !Task.isCancelled else { return }
+                if env.downloads.activityPulseToken == token && activeWindowDownloads.isEmpty {
+                    withAnimation(BrowserMotion.notice(reduceMotion)) {
+                        shell.dismissedDownloadBannerToken = token
+                    }
+                }
+            }
+        } else if event.kind == .started {
+            BrowserHaptics.lightImpact()
+        } else if event.kind == .failed {
+            BrowserHaptics.warning()
+        }
     }
 
     var shellRoot: some View {

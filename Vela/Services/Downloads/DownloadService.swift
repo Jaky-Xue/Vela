@@ -32,6 +32,12 @@ public final class DownloadService: NSObject {
     public private(set) var activeCount: Int = 0
     public private(set) var lastError: String?
     public private(set) var transferMetrics: [String: DownloadTransferMetrics] = [:]
+    /// The latest download start/complete/failure event, driving the floating
+    /// real-time download banner and chrome completion badge.
+    public private(set) var latestActivity: DownloadActivityEvent?
+    /// Monotonically incremented on download start/complete so toolbar download
+    /// indicators play a crisp bounce/pulse animation.
+    public private(set) var activityPulseToken: Int = 0
     private var speedTrackers: [String: DownloadSpeedTracker] = [:]
     private var privateSessions: [String: String] = [:]
     private var prompts: [String: QueuedDownload] = [:]
@@ -61,6 +67,66 @@ public final class DownloadService: NSObject {
             self.isLive(task) && task.privacyMode == privacyMode && (privacyMode == .regular ||
                 (task.windowId == windowId && task.privateSessionId == sessionId))
         }.prefix(300))
+    }
+
+    public func activeTasks(privacyMode: BrowserSessionPrivacyMode, windowId: String, sessionId: String) -> [DownloadTask] {
+        visibleTasks(privacyMode: privacyMode, windowId: windowId, sessionId: sessionId)
+            .filter { $0.status == .running || $0.status == .pending }
+    }
+
+    public func runningTasks(privacyMode: BrowserSessionPrivacyMode, windowId: String, sessionId: String) -> [DownloadTask] {
+        visibleTasks(privacyMode: privacyMode, windowId: windowId, sessionId: sessionId)
+            .filter { $0.status == .running }
+    }
+
+    /// Weighted transfer progress across all currently active downloads in the
+    /// active privacy boundary, or `nil` when all active transfers have unknown
+    /// length (chunked responses).
+    public func aggregateProgress(privacyMode: BrowserSessionPrivacyMode, windowId: String, sessionId: String) -> Double? {
+        let active = activeTasks(privacyMode: privacyMode, windowId: windowId, sessionId: sessionId)
+        guard !active.isEmpty else { return nil }
+        var receivedSum: Int64 = 0
+        var totalSum: Int64 = 0
+        for task in active where task.totalBytes > 0 {
+            receivedSum += min(task.receivedBytes, task.totalBytes)
+            totalSum += task.totalBytes
+        }
+        guard totalSum > 0 else { return nil }
+        return min(1, max(0, Double(receivedSum) / Double(totalSum)))
+    }
+
+    public func aggregateSpeedBytesPerSecond(privacyMode: BrowserSessionPrivacyMode, windowId: String, sessionId: String) -> Int64 {
+        runningTasks(privacyMode: privacyMode, windowId: windowId, sessionId: sessionId)
+            .reduce(Int64(0)) { sum, task in
+                sum + (transferMetrics[task.guid]?.bytesPerSecond ?? 0)
+            }
+    }
+
+    public func visibleActivity(privacyMode: BrowserSessionPrivacyMode, windowId: String, sessionId: String) -> DownloadActivityEvent? {
+        guard let event = latestActivity else { return nil }
+        guard event.privacyMode == privacyMode else { return nil }
+        if privacyMode == .private {
+            guard event.windowId == windowId && event.privateSessionId == sessionId else { return nil }
+        }
+        return event
+    }
+
+    public func dismissLatestActivity() {
+        latestActivity = nil
+    }
+
+    private func recordActivity(_ kind: DownloadActivityEvent.Kind, for task: DownloadTask, message: String? = nil) {
+        latestActivity = DownloadActivityEvent(
+            taskGuid: task.guid,
+            fileName: task.displayName,
+            kind: kind,
+            destinationPath: task.destinationPath,
+            message: message,
+            privacyMode: task.privacyMode,
+            windowId: task.windowId,
+            privateSessionId: task.privateSessionId
+        )
+        activityPulseToken &+= 1
     }
 
     public func pendingPrompt(windowId: String) -> DownloadTask? { prompts[windowId]?.task }
@@ -429,6 +495,7 @@ public final class DownloadService: NSObject {
             destinationPath: destination.path, completedAt: Date())
         do { try Task.checkCancellation(); guard accepts(boundary) else { throw CancellationError() }; try repository.upsert(task) } catch { try? FileManager.default.removeItem(at: destination); throw error }
         reload(privacyMode: boundary.privacyMode)
+        recordActivity(.completed, for: task)
         return task
     }
 
@@ -457,6 +524,7 @@ public final class DownloadService: NSObject {
         do { try repository.upsert(task) } catch { lastError = error.localizedDescription; return }
         queued[task.guid] = item
         sourceWebViews[task.guid] = WeakWebView(item.webView)
+        recordActivity(.started, for: task)
         reload(privacyMode: task.privacyMode)
         pumpQueue()
     }
@@ -789,6 +857,9 @@ public final class DownloadService: NSObject {
         sourceWebViews.removeValue(forKey: guid)
         refreshActiveCount()
         reload(privacyMode: task.privacyMode)
+        if !resumable {
+            recordActivity(.failed, for: task, message: task.failure?.displayMessage)
+        }
         pumpQueue()
     }
 
@@ -876,6 +947,7 @@ public final class DownloadService: NSObject {
         activeGuids.insert(task.guid)
         guard persist(task) else { download.cancel(nil); releaseTracking(guid: task.guid); activeGuids.remove(task.guid); refreshActiveCount(); return task }
         observeProgress(download: download, guid: task.guid)
+        recordActivity(.started, for: task)
         reload(privacyMode: task.privacyMode)
         refreshActiveCount()
         return task
@@ -944,6 +1016,7 @@ public final class DownloadService: NSObject {
         SegmentedDownloadSession.discardArtifacts(guid: guid, destinationPath: task.destinationPath)
         refreshActiveCount()
         reload(privacyMode: task.privacyMode)
+        recordActivity(.completed, for: task)
         pumpQueue()
 
         if settings.downloadSettings.autoRemoveCompleted {
@@ -981,6 +1054,9 @@ public final class DownloadService: NSObject {
         }
         refreshActiveCount()
         reload(privacyMode: task.privacyMode)
+        if resumeData == nil {
+            recordActivity(.failed, for: task, message: task.failure?.displayMessage)
+        }
         pumpQueue()
     }
 
@@ -1212,9 +1288,40 @@ public final class DownloadService: NSObject {
         pumpQueue()
     }
 
-    public func removeCompleted() {
-        try? repository.removeCompleted(privacyMode: .regular)
-        reload()
+    public func removeCompleted(
+        privacyMode: BrowserSessionPrivacyMode = .regular,
+        windowId: String? = nil,
+        sessionId: String? = nil
+    ) {
+        if privacyMode == .private {
+            let targets = tasks.filter { task in
+                task.privacyMode == .private
+                    && (windowId == nil || task.windowId == windowId)
+                    && (sessionId == nil || task.privateSessionId == sessionId)
+                    && (task.status == .completed || task.status == .cancelled)
+            }
+            for task in targets {
+                try? repository.remove(guid: task.guid, deleteFile: false)
+            }
+        } else {
+            try? repository.removeCompleted(privacyMode: .regular)
+        }
+        reload(privacyMode: privacyMode)
+    }
+
+    public func pauseAll(privacyMode: BrowserSessionPrivacyMode, windowId: String, sessionId: String) {
+        let targets = activeTasks(privacyMode: privacyMode, windowId: windowId, sessionId: sessionId)
+        for task in targets {
+            pause(guid: task.guid, windowId: windowId)
+        }
+    }
+
+    public func resumeAll(privacyMode: BrowserSessionPrivacyMode, windowId: String, sessionId: String, in webView: WKWebView?) async {
+        let targets = visibleTasks(privacyMode: privacyMode, windowId: windowId, sessionId: sessionId)
+            .filter { $0.status == .paused || $0.status == .failed }
+        for task in targets {
+            await resume(guid: task.guid, in: webView, windowId: windowId)
+        }
     }
 
     /// Clears private download records at the end of a private session.
