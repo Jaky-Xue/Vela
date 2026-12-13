@@ -281,11 +281,11 @@ final class UIAndFilterRegressionTests: XCTestCase {
                 host: host
             )
             let colors: [String: [UInt8]] = ["one": [247,250,255], "two": [255,248,239], "three": [242,251,245]]
-            let config=WKSnapshotConfiguration();config.snapshotWidth=375
             var readyImage: UIImage?
-            for _ in 0..<30 {
+            let deadline = ContinuousClock.now + .seconds(20)
+            for _ in 0..<30 where ContinuousClock.now < deadline {
                 await waitForFixturePaint(web)
-                let image: UIImage? = await withCheckedContinuation { c in web.takeSnapshot(with:config){image,_ in c.resume(returning:image)} }
+                let image = await captureWebFixtureSnapshot(of: web, width: 375)
                 if let image, fixtureBackgroundIsVisible(image, rgb: colors[path]!) { readyImage = image; break }
                 try await Task.sleep(nanoseconds:100_000_000)
             }
@@ -361,7 +361,15 @@ final class UIAndFilterRegressionTests: XCTestCase {
 
     private func waitForFixturePaint(_ web: WKWebView) async {
         _ = try? await web.callAsyncJavaScript(
-            "await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));",
+            """
+            await new Promise(resolve => {
+                const timer = setTimeout(resolve, 250);
+                document.fonts.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+                    clearTimeout(timer);
+                    resolve();
+                })));
+            });
+            """,
             arguments: [:], in: nil, contentWorld: .page
         )
     }

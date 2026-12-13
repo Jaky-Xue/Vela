@@ -22,6 +22,28 @@ import UIKit
 import WebKit
 @testable import Vela
 
+/// A detached or throttled WebKit view can drop its snapshot callback.
+@MainActor
+func captureWebFixtureSnapshot(of webView: WKWebView, width: CGFloat) async -> UIImage? {
+    let configuration = WKSnapshotConfiguration()
+    configuration.snapshotWidth = NSNumber(value: Double(width))
+    return await withCheckedContinuation { continuation in
+        var resumed = false
+        let finish: @MainActor (UIImage?) -> Void = { image in
+            guard !resumed else { return }
+            resumed = true
+            continuation.resume(returning: image)
+        }
+        webView.takeSnapshot(with: configuration) { image, _ in
+            Task { @MainActor in finish(image) }
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5))
+            finish(nil)
+        }
+    }
+}
+
 // MARK: - Local HTTP server
 
 /// A single-purpose HTTP/1.1 server for the navigation tests.

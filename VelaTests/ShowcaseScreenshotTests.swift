@@ -106,7 +106,7 @@ final class ShowcaseScreenshotTests: XCTestCase {
                 host: host,
                 size: size
             )
-            let snapshot = await captureSnapshot(of: web, width: size.width)
+            let snapshot = await captureWebFixtureSnapshot(of: web, width: size.width)
             if let snapshot {
                 env.tabManager.storePreview(snapshot, for: tab.id)
             }
@@ -326,26 +326,6 @@ final class ShowcaseScreenshotTests: XCTestCase {
         tab.isHome = false
         tab.loadState = .finished
         return web
-    }
-
-    private func captureSnapshot(of webView: WKWebView, width: CGFloat) async -> UIImage? {
-        let config = WKSnapshotConfiguration()
-        config.snapshotWidth = NSNumber(value: Double(width))
-        return await withCheckedContinuation { continuation in
-            var resumed = false
-            let finish: @MainActor (UIImage?) -> Void = { image in
-                guard !resumed else { return }
-                resumed = true
-                continuation.resume(returning: image)
-            }
-            webView.takeSnapshot(with: config) { image, _ in
-                Task { @MainActor in finish(image) }
-            }
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
-                finish(nil)
-            }
-        }
     }
 
     private func capture<V: View>(
