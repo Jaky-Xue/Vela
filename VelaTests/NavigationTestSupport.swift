@@ -27,16 +27,35 @@ import WebKit
 func captureWebFixtureSnapshot(of webView: WKWebView, width: CGFloat) async -> UIImage? {
     let configuration = WKSnapshotConfiguration()
     configuration.snapshotWidth = NSNumber(value: Double(width))
-    return await withCheckedContinuation { continuation in
-        var resumed = false
-        let finish: @MainActor (UIImage?) -> Void = { image in
-            guard !resumed else { return }
-            resumed = true
-            continuation.resume(returning: image)
-        }
+    return await awaitWebFixtureCallback { finish in
         webView.takeSnapshot(with: configuration) { image, _ in
             Task { @MainActor in finish(image) }
         }
+    }
+}
+
+@MainActor
+func runWebFixtureJavaScript(_ script: String, in webView: WKWebView) async -> Bool? {
+    await awaitWebFixtureCallback { finish in
+        webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
+            let value = (try? result.get()) as? Bool ?? false
+            Task { @MainActor in finish(value) }
+        }
+    }
+}
+
+@MainActor
+private func awaitWebFixtureCallback<Value: Sendable>(
+    _ start: (@escaping @MainActor (Value?) -> Void) -> Void
+) async -> Value? {
+    return await withCheckedContinuation { continuation in
+        var resumed = false
+        let finish: @MainActor (Value?) -> Void = { value in
+            guard !resumed else { return }
+            resumed = true
+            continuation.resume(returning: value)
+        }
+        start(finish)
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(5))
             finish(nil)

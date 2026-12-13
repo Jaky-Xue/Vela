@@ -304,20 +304,16 @@ final class ShowcaseScreenshotTests: XCTestCase {
         web.loadHTMLString(html, baseURL: baseURL)
 
         for _ in 0..<25 {
-            let ready = try? await web.callAsyncJavaScript(
+            let ready = await runWebFixtureJavaScript(
                 "return document.readyState === 'complete' && document.body && document.body.innerText.trim().length > 10;",
-                arguments: [:],
-                in: nil,
-                contentWorld: .page
-            ) as? Bool
-            if ready == true { break }
+                in: web
+            )
+            if ready != false { break }
             try await Task.sleep(nanoseconds: 80_000_000)
         }
-        _ = try? await web.callAsyncJavaScript(
+        _ = await runWebFixtureJavaScript(
             "await new Promise(r => { const timer = setTimeout(r, 250); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); r(); })); });",
-            arguments: [:],
-            in: nil,
-            contentWorld: .page
+            in: web
         )
         // Re-assert display metadata after WebKit finishes committing.
         tab.url = baseURLString

@@ -360,7 +360,7 @@ final class UIAndFilterRegressionTests: XCTestCase {
     }
 
     private func waitForFixturePaint(_ web: WKWebView) async {
-        _ = try? await web.callAsyncJavaScript(
+        _ = await runWebFixtureJavaScript(
             """
             await new Promise(resolve => {
                 const timer = setTimeout(resolve, 250);
@@ -370,7 +370,7 @@ final class UIAndFilterRegressionTests: XCTestCase {
                 })));
             });
             """,
-            arguments: [:], in: nil, contentWorld: .page
+            in: web
         )
     }
 

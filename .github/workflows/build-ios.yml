@@ -148,10 +148,23 @@ jobs:
             selection: "-only-testing:VelaTests"
           - device: iPad
             label: iPad
-            selection: "-skip-testing:VelaTests/WebNavigationIntegrationTests"
+            selection: >-
+              -skip-testing:VelaTests/WebNavigationIntegrationTests
+              -skip-testing:VelaTests/ShowcaseScreenshotTests
+              -skip-testing:VelaTests/CompletionRegressionTests/testGMFetchStreamsAndBinaryUploadsAndDownloadAcknowledgesSavedFile
+              -skip-testing:VelaTests/UIAndFilterRegressionTests/testInvalidCustomRuleDoesNotReplaceActiveSnapshot
           - device: iPad
             label: iPad-navigation
             selection: "-only-testing:VelaTests/WebNavigationIntegrationTests"
+          - device: iPad
+            label: iPad-showcase
+            selection: "-only-testing:VelaTests/ShowcaseScreenshotTests"
+          - device: iPad
+            label: iPad-script-streaming
+            selection: "-only-testing:VelaTests/CompletionRegressionTests/testGMFetchStreamsAndBinaryUploadsAndDownloadAcknowledgesSavedFile"
+          - device: iPad
+            label: iPad-filter
+            selection: "-only-testing:VelaTests/UIAndFilterRegressionTests/testInvalidCustomRuleDoesNotReplaceActiveSnapshot"
     # The same image as the build, for the same SDK reason — and because a test
     # that passes against one SDK says nothing about the other.
     runs-on: ${{ inputs.runner || 'macos-26' }}
@@ -189,6 +202,7 @@ jobs:
           ')
           echo "Testing on: $DEVICE"
 
+          read -r -a selection <<< "${{ matrix.selection }}"
           xcodebuild test \
             -project Vela.xcodeproj \
             -scheme Vela \
@@ -197,7 +211,7 @@ jobs:
             -default-test-execution-time-allowance 180 \
             -retry-tests-on-failure \
             -resultBundlePath TestResults.xcresult \
-            "${{ matrix.selection }}" 2>&1 | tee test-output.log
+            "${selection[@]}" 2>&1 | tee test-output.log
         # `-retry-tests-on-failure` re-runs just the tests that failed, once,
         # and records both attempts in the result bundle. The simulator's
         # content-process churn intermittently drops a title round-trip the
