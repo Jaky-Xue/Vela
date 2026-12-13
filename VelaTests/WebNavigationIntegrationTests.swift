@@ -783,8 +783,9 @@ final class WebNavigationIntegrationTests: XCTestCase {
         // first keeps the test honest if that ever changes.
         let store = harness.coordinator.privateWebsiteDataStore()
         await removeCookies(named: "vela_private", in: store)
-        _ = try? await firstView.evaluateJavaScript(
-            "document.cookie = 'vela_private=shared; path=/';"
+        _ = await evaluateWebFixtureString(
+            "document.cookie = 'vela_private=shared; path=/';",
+            in: firstView
         )
 
         // The cookie store is updated asynchronously; wait for the shared store
@@ -798,10 +799,10 @@ final class WebNavigationIntegrationTests: XCTestCase {
         guard let secondView = harness.tabManager.webView(for: second.id) else {
             return XCTFail("the second private tab has no web view")
         }
-        let value = try? await secondView.evaluateJavaScript("document.cookie")
+        let value = await evaluateWebFixtureString("document.cookie", in: secondView)
         XCTAssertTrue(
-            (value as? String ?? "").contains("vela_private=shared"),
-            "the second private tab should see the first tab's cookie: \(value as? String ?? "nil")"
+            (value ?? "").contains("vela_private=shared"),
+            "the second private tab should see the first tab's cookie: \(value ?? "nil")"
         )
     }
 
@@ -813,8 +814,9 @@ final class WebNavigationIntegrationTests: XCTestCase {
         }
         let privateStore = harness.coordinator.privateWebsiteDataStore()
         await removeCookies(named: "vela_private", in: privateStore)
-        _ = try? await privateView.evaluateJavaScript(
-            "document.cookie = 'vela_private=1; path=/';"
+        _ = await evaluateWebFixtureString(
+            "document.cookie = 'vela_private=1; path=/';",
+            in: privateView
         )
         let sawPrivateCookie = await waitForCookie(named: "vela_private", in: privateStore)
         XCTAssertTrue(sawPrivateCookie)
@@ -826,8 +828,9 @@ final class WebNavigationIntegrationTests: XCTestCase {
         }
         let regularStore = regularView.configuration.websiteDataStore
         await removeCookies(named: "vela_regular", in: regularStore)
-        _ = try? await regularView.evaluateJavaScript(
-            "document.cookie = 'vela_regular=kept; path=/';"
+        _ = await evaluateWebFixtureString(
+            "document.cookie = 'vela_regular=kept; path=/';",
+            in: regularView
         )
         let sawRegularCookie = await waitForCookie(named: "vela_regular", in: regularStore)
         XCTAssertTrue(sawRegularCookie)
@@ -837,10 +840,10 @@ final class WebNavigationIntegrationTests: XCTestCase {
         harness.tabManager.endPrivateSession()
         await harness.coordinator.clearPrivateWebsiteData()
 
-        let privateCookie = await cookie(named: "vela_private", in: privateStore)
-        XCTAssertNil(privateCookie, "ending the session must empty the private store")
-        let regularCookie = await cookie(named: "vela_regular", in: regularStore)
-        XCTAssertNotNil(regularCookie, "the regular store must be untouched")
+        let privateCookiePresent = await hasCookie(named: "vela_private", in: privateStore)
+        XCTAssertEqual(privateCookiePresent, false, "ending the session must empty the private store")
+        let regularCookiePresent = await hasCookie(named: "vela_regular", in: regularStore)
+        XCTAssertEqual(regularCookiePresent, true, "the regular store must be untouched")
     }
 
     // MARK: - Private store rotation
@@ -875,8 +878,9 @@ final class WebNavigationIntegrationTests: XCTestCase {
         }
         let oldStore = firstView.configuration.websiteDataStore
         await removeCookies(named: "vela_old_session", in: oldStore)
-        _ = try? await firstView.evaluateJavaScript(
-            "document.cookie = 'vela_old_session=1; path=/';"
+        _ = await evaluateWebFixtureString(
+            "document.cookie = 'vela_old_session=1; path=/';",
+            in: firstView
         )
         let oldCookieArrived = await waitForCookie(named: "vela_old_session", in: oldStore)
         XCTAssertTrue(oldCookieArrived)
@@ -902,18 +906,19 @@ final class WebNavigationIntegrationTests: XCTestCase {
             "the new session must not reuse the retired store"
         )
         await removeCookies(named: "vela_new_session", in: newStore)
-        _ = try? await secondView.evaluateJavaScript(
-            "document.cookie = 'vela_new_session=2; path=/';"
+        _ = await evaluateWebFixtureString(
+            "document.cookie = 'vela_new_session=2; path=/';",
+            in: secondView
         )
         let newCookieArrived = await waitForCookie(named: "vela_new_session", in: newStore)
         XCTAssertTrue(newCookieArrived)
 
         await harness.coordinator.clearPrivateWebsiteData(retiredStore)
 
-        let oldCookie = await cookie(named: "vela_old_session", in: retiredStore)
-        XCTAssertNil(oldCookie, "the retired store must be emptied")
-        let newCookie = await cookie(named: "vela_new_session", in: newStore)
-        XCTAssertNotNil(newCookie, "clearing the retired store must not touch the new session")
+        let oldCookiePresent = await hasCookie(named: "vela_old_session", in: retiredStore)
+        XCTAssertEqual(oldCookiePresent, false, "the retired store must be emptied")
+        let newCookiePresent = await hasCookie(named: "vela_new_session", in: newStore)
+        XCTAssertEqual(newCookiePresent, true, "clearing the retired store must not touch the new session")
     }
 
     func testDuplicatePrivateStoreCleanupIsANoOp() async {
@@ -943,25 +948,42 @@ final class WebNavigationIntegrationTests: XCTestCase {
 
     // MARK: - Privacy test helpers
 
-    private func allCookies(in store: WKWebsiteDataStore) async -> [HTTPCookie] {
-        await withCheckedContinuation { continuation in
+    private func hasCookie(
+        named name: String,
+        in store: WKWebsiteDataStore,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async -> Bool? {
+        let names: [String]? = await awaitWebFixtureCallback(timeout: .seconds(10)) { finish in
             store.httpCookieStore.getAllCookies { cookies in
-                continuation.resume(returning: cookies)
+                let cookieNames = cookies.map(\.name)
+                Task { @MainActor in finish(cookieNames) }
             }
         }
-    }
-
-    private func cookie(named name: String, in store: WKWebsiteDataStore) async -> HTTPCookie? {
-        let cookies = await allCookies(in: store)
-        return cookies.first { $0.name == name }
+        guard let names else {
+            XCTFail("timed out reading cookies from WKHTTPCookieStore", file: file, line: line)
+            return nil
+        }
+        return names.contains(name)
     }
 
     private func removeCookies(named name: String, in store: WKWebsiteDataStore) async {
-        let cookies = await allCookies(in: store)
-        for cookie in cookies where cookie.name == name {
-            await withCheckedContinuation { continuation in
-                store.httpCookieStore.delete(cookie) {
-                    continuation.resume()
+        _ = await awaitWebFixtureCallback(timeout: .seconds(10)) { (finish: @escaping @MainActor (Bool?) -> Void) in
+            store.httpCookieStore.getAllCookies { cookies in
+                let matching = cookies.filter { $0.name == name }
+                guard !matching.isEmpty else {
+                    Task { @MainActor in finish(true) }
+                    return
+                }
+                Task { @MainActor in
+                    for cookie in matching {
+                        _ = await awaitWebFixtureCallback(timeout: .seconds(5)) { (done: @escaping @MainActor (Bool?) -> Void) in
+                            store.httpCookieStore.delete(cookie) {
+                                Task { @MainActor in done(true) }
+                            }
+                        }
+                    }
+                    finish(true)
                 }
             }
         }
@@ -974,10 +996,10 @@ final class WebNavigationIntegrationTests: XCTestCase {
     ) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            if await cookie(named: name, in: store) != nil { return true }
+            if await hasCookie(named: name, in: store) == true { return true }
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
-        return await cookie(named: name, in: store) != nil
+        return await hasCookie(named: name, in: store) == true
     }
 }
 

@@ -35,8 +35,12 @@ func captureWebFixtureSnapshot(of webView: WKWebView, width: CGFloat) async -> U
 }
 
 @MainActor
-func runWebFixtureJavaScript(_ script: String, in webView: WKWebView) async -> Bool? {
-    await awaitWebFixtureCallback { finish in
+func runWebFixtureJavaScript(
+    _ script: String,
+    in webView: WKWebView,
+    timeout: Duration = .seconds(5)
+) async -> Bool? {
+    await awaitWebFixtureCallback(timeout: timeout) { finish in
         webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
             let value = (try? result.get()) as? Bool ?? false
             Task { @MainActor in finish(value) }
@@ -45,7 +49,22 @@ func runWebFixtureJavaScript(_ script: String, in webView: WKWebView) async -> B
 }
 
 @MainActor
-private func awaitWebFixtureCallback<Value: Sendable>(
+func evaluateWebFixtureString(
+    _ script: String,
+    in webView: WKWebView,
+    timeout: Duration = .seconds(10)
+) async -> String? {
+    await awaitWebFixtureCallback(timeout: timeout) { finish in
+        webView.evaluateJavaScript(script) { value, _ in
+            let text = value as? String ?? ""
+            Task { @MainActor in finish(text) }
+        }
+    }
+}
+
+@MainActor
+func awaitWebFixtureCallback<Value: Sendable>(
+    timeout: Duration = .seconds(5),
     _ start: (@escaping @MainActor (Value?) -> Void) -> Void
 ) async -> Value? {
     return await withCheckedContinuation { continuation in
@@ -57,7 +76,7 @@ private func awaitWebFixtureCallback<Value: Sendable>(
         }
         start(finish)
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(5))
+            try? await Task.sleep(for: timeout)
             finish(nil)
         }
     }

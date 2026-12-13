@@ -1067,12 +1067,22 @@ extension BrowserWebCoordinator: BrowserWebViewConfigurationProviding {
     /// while they were still loading would cancel their requests.
     func clearPrivateWebsiteData(_ store: WKWebsiteDataStore) async {
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
-        await withCheckedContinuation { continuation in
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            var resumed = false
+            let finish: @MainActor () -> Void = {
+                guard !resumed else { return }
+                resumed = true
+                continuation.resume()
+            }
             store.removeData(
                 ofTypes: types,
                 modifiedSince: Date(timeIntervalSince1970: 0)
             ) {
-                continuation.resume()
+                Task { @MainActor in finish() }
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(15))
+                finish()
             }
         }
     }

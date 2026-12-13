@@ -92,11 +92,11 @@ final class ShowcaseScreenshotTests: XCTestCase {
         ]
 
         var primaryBrowserTab: BrowserTabState?
-        for page in pages {
-            let tab = env.tabManager.openTab(
-                url: URL(string: "about:blank")!,
-                privacyMode: .regular
-            )
+        for (index, page) in pages.enumerated() {
+            // Create each tab cold without loading `about:blank`, avoiding a
+            // cross-origin WebContent process swap when `loadHTMLString` runs.
+            let tab = env.tabManager.createTab(privacyMode: .regular)
+            tab.isHome = false
             let web = try await loadShowcaseHTML(
                 page.html,
                 baseURLString: page.url,
@@ -111,9 +111,17 @@ final class ShowcaseScreenshotTests: XCTestCase {
                 env.tabManager.storePreview(snapshot, for: tab.id)
             }
             web.removeFromSuperview()
+            // Keep only the active showcase tab's WebView alive so simulator
+            // WebContent/NetworkProcess pools do not stall under 4 concurrent pages.
+            if index < pages.count - 1 {
+                _ = env.tabManager.discardWebView(for: tab.id)
+                tab.url = page.url
+                tab.title = page.title
+                tab.isHome = false
+            }
             primaryBrowserTab = tab
         }
-        for blank in initialTabs {
+        for blank in initialTabs where blank.isHome {
             env.tabManager.closeTab(id: blank.id)
         }
 
@@ -130,6 +138,9 @@ final class ShowcaseScreenshotTests: XCTestCase {
             scheme: .light,
             settleNs: 700_000_000
         )
+        if let browserTab = primaryBrowserTab {
+            _ = env.tabManager.discardWebView(for: browserTab.id)
+        }
 
         // 2. Tabs Overview (4 populated high-res cards over luminous glacier backdrop)
         try await capture(
@@ -303,17 +314,20 @@ final class ShowcaseScreenshotTests: XCTestCase {
         tab.loadState = .finished
         web.loadHTMLString(html, baseURL: baseURL)
 
-        for _ in 0..<25 {
+        let deadline = ContinuousClock.now + .seconds(12)
+        for _ in 0..<25 where ContinuousClock.now < deadline {
             let ready = await runWebFixtureJavaScript(
                 "return document.readyState === 'complete' && document.body && document.body.innerText.trim().length > 10;",
-                in: web
+                in: web,
+                timeout: .seconds(4)
             )
-            if ready != false { break }
+            if ready == true { break }
             try await Task.sleep(nanoseconds: 80_000_000)
         }
         _ = await runWebFixtureJavaScript(
             "await new Promise(r => { const timer = setTimeout(r, 250); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); r(); })); });",
-            in: web
+            in: web,
+            timeout: .seconds(4)
         )
         // Re-assert display metadata after WebKit finishes committing.
         tab.url = baseURLString
