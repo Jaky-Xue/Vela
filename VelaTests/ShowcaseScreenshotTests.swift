@@ -314,7 +314,7 @@ final class ShowcaseScreenshotTests: XCTestCase {
             try await Task.sleep(nanoseconds: 80_000_000)
         }
         _ = try? await web.callAsyncJavaScript(
-            "await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));",
+            "await new Promise(r => { const timer = setTimeout(r, 250); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); r(); })); });",
             arguments: [:],
             in: nil,
             contentWorld: .page
@@ -332,8 +332,18 @@ final class ShowcaseScreenshotTests: XCTestCase {
         let config = WKSnapshotConfiguration()
         config.snapshotWidth = NSNumber(value: Double(width))
         return await withCheckedContinuation { continuation in
-            webView.takeSnapshot(with: config) { image, _ in
+            var resumed = false
+            let finish: @MainActor (UIImage?) -> Void = { image in
+                guard !resumed else { return }
+                resumed = true
                 continuation.resume(returning: image)
+            }
+            webView.takeSnapshot(with: config) { image, _ in
+                Task { @MainActor in finish(image) }
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                finish(nil)
             }
         }
     }
