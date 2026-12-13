@@ -136,13 +136,22 @@ jobs:
 
 
   test:
-    name: Run the unit tests (${{ matrix.device }})
+    name: Run the unit tests (${{ matrix.label }})
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        device: [iPhone, iPad]
+        include:
+          - device: iPhone
+            label: iPhone
+            selection: "-only-testing:VelaTests"
+          - device: iPad
+            label: iPad
+            selection: "-skip-testing:VelaTests/WebNavigationIntegrationTests"
+          - device: iPad
+            label: iPad-navigation
+            selection: "-only-testing:VelaTests/WebNavigationIntegrationTests"
     # The same image as the build, for the same SDK reason — and because a test
     # that passes against one SDK says nothing about the other.
     runs-on: ${{ inputs.runner || 'macos-26' }}
@@ -184,8 +193,11 @@ jobs:
             -project Vela.xcodeproj \
             -scheme Vela \
             -destination "platform=iOS Simulator,name=$DEVICE" \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 180 \
             -retry-tests-on-failure \
-            -resultBundlePath TestResults.xcresult 2>&1 | tee test-output.log
+            -resultBundlePath TestResults.xcresult \
+            "${{ matrix.selection }}" 2>&1 | tee test-output.log
         # `-retry-tests-on-failure` re-runs just the tests that failed, once,
         # and records both attempts in the result bundle. The simulator's
         # content-process churn intermittently drops a title round-trip the
@@ -208,7 +220,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-results-${{ matrix.device }}
+          name: test-results-${{ matrix.label }}
           path: |
             TestResults.xcresult
             test-output.log
@@ -224,7 +236,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ui-previews-${{ matrix.device }}
+          name: ui-previews-${{ matrix.label }}
           path: ui-previews
           if-no-files-found: ignore
           retention-days: 14
