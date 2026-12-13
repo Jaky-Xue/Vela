@@ -918,6 +918,8 @@ final class WebNavigationIntegrationTests: XCTestCase {
         let newCookieArrived = await waitForCookie(named: "vela_new_session", in: newStore)
         XCTAssertTrue(newCookieArrived)
 
+        // Keep both WebKit clients alive through the post-cleanup reads.
+        defer { withExtendedLifetime((firstView, secondView)) {} }
         await harness.coordinator.clearPrivateWebsiteData(retiredStore)
 
         let oldCookiePresent = await hasCookie(named: "vela_old_session", in: retiredStore)
@@ -959,17 +961,19 @@ final class WebNavigationIntegrationTests: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) async -> Bool? {
-        let names: [String]? = await awaitWebFixtureCallback(timeout: .seconds(10)) { finish in
-            store.httpCookieStore.getAllCookies { cookies in
-                let cookieNames = cookies.map(\.name)
-                Task { @MainActor in finish(cookieNames) }
+        // Reissue only unanswered IPC after store cleanup. A returned cookie
+        // list is authoritative, including an empty list.
+        for _ in 0..<2 {
+            let names: [String]? = await awaitWebFixtureCallback(timeout: .seconds(12)) { finish in
+                store.httpCookieStore.getAllCookies { cookies in
+                    let cookieNames = cookies.map(\.name)
+                    Task { @MainActor in finish(cookieNames) }
+                }
             }
+            if let names { return names.contains(name) }
         }
-        guard let names else {
-            XCTFail("timed out reading cookies from WKHTTPCookieStore", file: file, line: line)
-            return nil
-        }
-        return names.contains(name)
+        XCTFail("timed out reading cookies from WKHTTPCookieStore", file: file, line: line)
+        return nil
     }
 
     private func removeCookies(named name: String, in store: WKWebsiteDataStore) async {
