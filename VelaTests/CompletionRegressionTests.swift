@@ -5,12 +5,23 @@ import WebKit
 
 @MainActor
 final class CompletionRegressionTests: XCTestCase {
-    private func wait(_ expression: String, web: WKWebView) async throws {
-        for _ in 0..<200 {
-            if (try? await web.evaluateJavaScript(expression)) as? Bool == true { return }
-            try await Task.sleep(nanoseconds: 25_000_000)
+    private func wait(_ expression: String, web: WKWebView, timeout: Duration = .seconds(15)) async throws {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            let matched: Bool? = await awaitWebFixtureCallback(timeout: .seconds(5)) { finish in
+                web.evaluateJavaScript(expression) { value, _ in
+                    Task { @MainActor in finish((value as? Bool) == true) }
+                }
+            }
+            if matched == true { return }
+            try await Task.sleep(nanoseconds: 50_000_000)
         }
-        XCTFail("Timed out: " + expression)
+        let pageError = await evaluateWebFixtureString(
+            "document.documentElement.dataset.error || ''",
+            in: web,
+            timeout: .seconds(3)
+        ) ?? ""
+        XCTFail("Timed out: \(expression)" + (pageError.isEmpty ? "" : " (error: \(pageError))"))
     }
     func testPrivateHomeAndNewPagesNeverActivateRegularHome() throws {
         let h = try BrowserHarness()

@@ -155,7 +155,23 @@ jobs:
               -skip-testing:VelaTests/UIAndFilterRegressionTests/testInvalidCustomRuleDoesNotReplaceActiveSnapshot
           - device: iPad
             label: iPad-navigation
-            selection: "-only-testing:VelaTests/WebNavigationIntegrationTests"
+            selection: >-
+              -only-testing:VelaTests/WebNavigationIntegrationTests
+              -skip-testing:VelaTests/WebNavigationIntegrationTests/testClearingTheOldStoreDoesNotAffectTheNewSession
+              -skip-testing:VelaTests/WebNavigationIntegrationTests/testEndingAPrivateSessionClearsItsStore
+              -skip-testing:VelaTests/WebNavigationIntegrationTests/testANewPrivateSessionGetsAFreshStoreAfterEnding
+              -skip-testing:VelaTests/WebNavigationIntegrationTests/testDuplicatePrivateStoreCleanupIsANoOp
+              -skip-testing:VelaTests/WebNavigationIntegrationTests/testPrivateTabsShareCookies
+              -skip-testing:VelaTests/WebNavigationIntegrationTests/testPrivateTabsShareOneDataStore
+          - device: iPad
+            label: iPad-privacy
+            selection: >-
+              -only-testing:VelaTests/WebNavigationIntegrationTests/testClearingTheOldStoreDoesNotAffectTheNewSession
+              -only-testing:VelaTests/WebNavigationIntegrationTests/testEndingAPrivateSessionClearsItsStore
+              -only-testing:VelaTests/WebNavigationIntegrationTests/testANewPrivateSessionGetsAFreshStoreAfterEnding
+              -only-testing:VelaTests/WebNavigationIntegrationTests/testDuplicatePrivateStoreCleanupIsANoOp
+              -only-testing:VelaTests/WebNavigationIntegrationTests/testPrivateTabsShareCookies
+              -only-testing:VelaTests/WebNavigationIntegrationTests/testPrivateTabsShareOneDataStore
           - device: iPad
             label: iPad-showcase
             selection: "-only-testing:VelaTests/ShowcaseScreenshotTests"

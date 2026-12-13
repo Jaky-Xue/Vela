@@ -527,7 +527,13 @@ extension BrowserWebCoordinator {
         from store: WKWebsiteDataStore,
         for url: URL
     ) async -> [HTTPCookie] {
-        await withCheckedContinuation { continuation in
+        await withCheckedContinuation { (continuation: CheckedContinuation<[HTTPCookie], Never>) in
+            var resumed = false
+            let finish: @MainActor ([HTTPCookie]) -> Void = { result in
+                guard !resumed else { return }
+                resumed = true
+                continuation.resume(returning: result)
+            }
             store.httpCookieStore.getAllCookies { cookies in
                 let host = url.host?.lowercased() ?? ""
                 let path = url.path.isEmpty ? "/" : url.path
@@ -544,7 +550,11 @@ extension BrowserWebCoordinator {
                         && (cookie.expiresDate.map { $0 > Date() } ?? true)
                         && (!cookie.isSecure || secure)
                 }
-                continuation.resume(returning: matching)
+                Task { @MainActor in finish(matching) }
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(5))
+                finish([])
             }
         }
     }

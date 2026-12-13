@@ -34,6 +34,11 @@ final class WebNavigationIntegrationTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        if let harness {
+            for tab in Array(harness.tabManager.tabs) {
+                harness.tabManager.closeTab(id: tab.id)
+            }
+        }
         server?.stop()
         server = nil
         base = nil

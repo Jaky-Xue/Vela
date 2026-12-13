@@ -530,20 +530,24 @@ func loadMountedFixture(
     manager: TabManager,
     host: UIView
 ) async throws -> WKWebView {
+    tab.url = url.absoluteString
+    tab.pendingUrl = url.absoluteString
+    tab.isHome = false
     let web = manager.ensureWebView(for: tab)
     web.frame = host.bounds
     host.addSubview(web)
     manager.load(url: url, in: tab)
 
     // A newly attached simulator web view can drop its first request before
-    // any provisional navigation callback. Reissue only an unstarted load.
-    let started = await pollUntil(timeout: 5) { tab.loadState != .requested }
+    // any provisional navigation callback. Wait long enough for a cold
+    // WebContent launch before reissuing an unstarted load.
+    let started = await pollUntil(timeout: 12) { tab.loadState != .requested }
     if !started {
         web.stopLoading()
         manager.load(url: url, in: tab)
     }
 
-    guard await waitForSettled(tab, expectingTitle: title) else {
+    guard await waitForSettled(tab, expectingTitle: title, timeout: 30) else {
         throw FixtureNavigationError.didNotSettle
     }
     return web
