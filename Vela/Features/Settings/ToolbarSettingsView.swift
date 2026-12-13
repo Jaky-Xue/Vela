@@ -19,7 +19,7 @@ private enum ToolbarPlacement: String, CaseIterable, Identifiable, Hashable {
     case pad
 
     var id: String { rawValue }
-    var title: String { self == .bottom ? "底部工具栏" : "iPad 顶部工具栏" }
+    var title: String { self == .bottom ? String(localized: "底部工具栏") : String(localized: "iPad 顶部工具栏") }
 }
 
 struct ToolbarSettingsView: View {
@@ -66,7 +66,7 @@ struct ToolbarSettingsView: View {
                 Button {
                     showsGestureGuide = true
                 } label: {
-                    SettingsActionLabel(title: "查看手势演示", systemImage: "hand.draw")
+                    SettingsActionLabel(title: String(localized: "查看手势演示"), systemImage: "hand.draw")
                 }
 
                 Button {
@@ -79,7 +79,7 @@ struct ToolbarSettingsView: View {
                         )
                     }
                 } label: {
-                    SettingsActionLabel(title: "恢复默认布局", systemImage: "arrow.counterclockwise")
+                    SettingsActionLabel(title: String(localized: "恢复默认布局"), systemImage: "arrow.counterclockwise")
                 }
                 .foregroundStyle(palette.accent)
             }

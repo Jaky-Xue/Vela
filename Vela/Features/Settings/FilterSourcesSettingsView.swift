@@ -31,7 +31,7 @@ struct FilterSourcesSettingsView: View {
                             Task { await blocker.setSubscription(source.id, enabled: value) }
                         })).disabled(blocker.isCompiling)
                         HStack {
-                            Text(source.lastSuccess?.formatted(date: .abbreviated, time: .shortened) ?? "未更新")
+                            Text(source.lastSuccess?.formatted(date: .abbreviated, time: .shortened) ?? String(localized: "未更新"))
                             Spacer()
                             if source.error != nil { Label("使用缓存", systemImage: "exclamationmark.circle") }
                         }.font(.caption).foregroundStyle(palette.secondaryText)
@@ -53,12 +53,12 @@ struct FilterSourcesSettingsView: View {
                 Button {
                     sourceName = ""; sourceURL = ""; message = nil; showAddSource = true
                 } label: {
-                    SettingsActionLabel(title: "添加订阅", systemImage: "plus")
+                    SettingsActionLabel(title: String(localized: "添加订阅"), systemImage: "plus")
                 }
                 Button {
                     Task { await blocker.refreshSubscriptions() }
                 } label: {
-                    SettingsActionLabel(title: "更新订阅", systemImage: "arrow.clockwise")
+                    SettingsActionLabel(title: String(localized: "更新订阅"), systemImage: "arrow.clockwise")
                 }
                 .disabled(blocker.isCompiling || sources.isEmpty)
             }
@@ -66,7 +66,7 @@ struct FilterSourcesSettingsView: View {
                 Button {
                     customText = env.settings.contentBlocker.customRules ?? ""; message = nil; showRules = true
                 } label: {
-                    SettingsActionLabel(title: "编辑规则", systemImage: "square.and.pencil")
+                    SettingsActionLabel(title: String(localized: "编辑规则"), systemImage: "square.and.pencil")
                 }
             }
             Section("规则状态") {
@@ -122,8 +122,8 @@ struct FilterSourcesSettingsView: View {
         NavigationStack {
             List {
                 Section {
-                    SettingsInputRow(title: "订阅名称", prompt: "例如：常用过滤", text: $sourceName)
-                    SettingsInputRow(title: "订阅地址", prompt: "https://example.com/filter.txt", text: $sourceURL, keyboard: .URL)
+                    SettingsInputRow(title: String(localized: "订阅名称"), prompt: String(localized: "例如：常用过滤"), text: $sourceName)
+                    SettingsInputRow(title: String(localized: "订阅地址"), prompt: "https://example.com/filter.txt", text: $sourceURL, keyboard: .URL)
                 }.disabled(blocker.isCompiling)
                 if blocker.isCompiling { ProgressView("添加中…") }
                 if let message { Section { Text(message).font(.footnote).foregroundStyle(.orange) } }
@@ -133,7 +133,7 @@ struct FilterSourcesSettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .browserKeyboardDismissToolbar()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(blocker.isCompiling ? "关闭" : "取消") { showAddSource = false } }
+                ToolbarItem(placement: .cancellationAction) { Button(blocker.isCompiling ? String(localized: "关闭") : String(localized: "取消")) { showAddSource = false } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("添加") { Task {
                         if await blocker.addSubscription(name: sourceName, url: sourceURL) { showAddSource = false }
@@ -181,8 +181,8 @@ struct FilterSourcesSettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .browserKeyboardDismissToolbar()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(blocker.isCompiling ? "关闭" : "取消") { showRules = false } }
-                ToolbarItem(placement: .confirmationAction) { Button(blocker.isCompiling ? "保存中" : "保存") { Task {
+                ToolbarItem(placement: .cancellationAction) { Button(blocker.isCompiling ? String(localized: "关闭") : String(localized: "取消")) { showRules = false } }
+                ToolbarItem(placement: .confirmationAction) { Button(blocker.isCompiling ? String(localized: "保存中") : String(localized: "保存")) { Task {
                     if await blocker.saveCustomRules(customText) { showRules = false } else { message = blocker.lastError }
                 }}.disabled(blocker.isCompiling) }
             }

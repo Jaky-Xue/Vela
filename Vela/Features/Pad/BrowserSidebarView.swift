@@ -112,12 +112,12 @@ struct BrowserSidebarView: View {
                 isSearching.toggle()
             }
 
-            headerButton(symbol: "plus", label: "新建标签页") {
+            headerButton(symbol: "plus", label: String(localized: "新建标签页")) {
                 createTab()
             }
 
             if let onClose {
-                headerButton(symbol: "xmark", label: "收起侧边栏", action: onClose)
+                headerButton(symbol: "xmark", label: String(localized: "收起侧边栏"), action: onClose)
             }
         }
         .padding(.horizontal, 12)
@@ -133,8 +133,8 @@ struct BrowserSidebarView: View {
     /// twice the width and twice the text.
     private var modeSwitch: some View {
         HStack(spacing: 2) {
-            modeButton(.regular, symbol: "globe", label: "普通标签页")
-            modeButton(.private, symbol: "eyeglasses", label: "无痕标签页")
+            modeButton(.regular, symbol: "globe", label: String(localized: "普通标签页"))
+            modeButton(.private, symbol: "eyeglasses", label: String(localized: "无痕标签页"))
         }
         .padding(3)
         .background(palette.controlFill.opacity(0.55), in: Capsule())
@@ -265,7 +265,7 @@ struct BrowserSidebarView: View {
                 size: 54,
                 iconSize: 24
             )
-            Text(searchQuery.isEmpty ? "没有标签页" : "没有匹配的标签页")
+            Text(searchQuery.isEmpty ? String(localized: "没有标签页") : String(localized: "没有匹配的标签页"))
                 .font(.footnote)
                 .foregroundStyle(palette.secondaryText)
         }
@@ -420,15 +420,15 @@ struct BrowserSidebarView: View {
     /// place.
     private func authenticate(onSuccess: @escaping () -> Void) {
         Task { @MainActor in
-            switch await env.requestPrivateAccess(reason: "查看无痕标签页") {
+            switch await env.requestPrivateAccess(reason: String(localized: "查看无痕标签页")) {
             case .granted:
                 onSuccess()
             case .cancelled:
                 break
             case .unavailable:
-                env.privateAccessNotice = "此设备未设置密码或面容 ID / 触控 ID，无法验证身份。"
+                env.privateAccessNotice = String(localized: "此设备未设置密码或面容 ID / 触控 ID，无法验证身份。")
             case .failed:
-                env.privateAccessNotice = "验证未通过。"
+                env.privateAccessNotice = String(localized: "验证未通过。")
             }
         }
     }

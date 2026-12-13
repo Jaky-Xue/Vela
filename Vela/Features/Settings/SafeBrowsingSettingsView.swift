@@ -50,7 +50,7 @@ struct SafeBrowsingSettingsView: View {
             // MARK: 安全连接
             Section {
                 SettingsToggleRow(
-                    title: "HTTPS 优先",
+                    title: String(localized: "HTTPS 优先"),
                     symbol: "lock.shield.fill",
                     tint: Color(uiColor: .systemGreen),
                     isOn: Binding(
@@ -60,7 +60,7 @@ struct SafeBrowsingSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: "发送「请勿跟踪」",
+                    title: String(localized: "发送「请勿跟踪」"),
                     symbol: "hand.raised.shield.fill",
                     tint: Color(uiColor: .systemIndigo),
                     isOn: Binding(
@@ -70,7 +70,7 @@ struct SafeBrowsingSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: "拒绝无效证书",
+                    title: String(localized: "拒绝无效证书"),
                     symbol: "checkmark.seal.fill",
                     tint: Color(uiColor: .systemOrange),
                     isOn: Binding(

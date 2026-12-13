@@ -55,7 +55,7 @@ struct PrivateBrowsingSettingsView: View {
             // MARK: Protection Toggles
             Section {
                 SettingsToggleRow(
-                    title: "面容或密码锁定",
+                    title: String(localized: "面容或密码锁定"),
                     symbol: "faceid",
                     tint: Color(uiColor: .systemIndigo),
                     isOn: Binding(
@@ -65,7 +65,7 @@ struct PrivateBrowsingSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: "模糊标签预览",
+                    title: String(localized: "模糊标签预览"),
                     symbol: "eye.slash.fill",
                     tint: Color(uiColor: .systemPurple),
                     isOn: Binding(
@@ -100,7 +100,7 @@ struct PrivateBrowsingSettingsView: View {
             return
         }
         Task { @MainActor in
-            switch await env.requestPrivateAccess(reason: "关闭无痕验证") {
+            switch await env.requestPrivateAccess(reason: String(localized: "关闭无痕验证")) {
             case .granted:
                 env.settings.update { $0.lockPrivateTabs = false }
                 env.lockPrivateAccess()
@@ -120,7 +120,7 @@ struct PrivateBrowsingSettingsView: View {
             return
         }
         Task { @MainActor in
-            switch await env.verifyDeviceOwner(reason: "关闭无痕预览模糊") {
+            switch await env.verifyDeviceOwner(reason: String(localized: "关闭无痕预览模糊")) {
             case .granted:
                 env.settings.update { $0.blurPrivateTabPreviews = false }
             case .cancelled:

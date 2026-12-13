@@ -1,0 +1,713 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "NSCameraUsageDescription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 需要使用相机扫描二维码，以及在你允许某个网站使用相机时把画面交给该网站。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتطلب Vela من الكاميرا مسح رمز الاستجابة السريعة ضوئيًا وتسليم اللقطات إلى موقع ويب عندما تسمح لها باستخدام الكاميرا الخاصة بك."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela benötigt eine Kamera, um einen QR-Code zu scannen und das Filmmaterial an eine Website zu übergeben, wenn Sie ihr die Verwendung Ihrer Kamera erlauben."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela requires a camera to scan a QR code and hand over the footage to a website when you allow it to use your camera."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela requiere una cámara para escanear un código QR y entregar el metraje a un sitio web cuando le permite usar su cámara."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela a besoin d'une caméra pour scanner un code QR et transmettre les images à un site Web lorsque vous l'autorisez à utiliser votre caméra."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "वेला को एक क्यूआर कोड को स्कैन करने और फुटेज को एक वेबसाइट को सौंपने के लिए एक कैमरे की आवश्यकता होती है जब आप उसे अपने कैमरे का उपयोग करने की अनुमति देते हैं।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela memerlukan kamera untuk memindai kode QR dan menyerahkan rekamannya ke situs web saat Anda mengizinkannya menggunakan kamera Anda."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela richiede che una fotocamera esegua la scansione di un codice QR e consegni il filmato a un sito Web quando gli consenti di utilizzare la fotocamera."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela では、カメラの使用を許可する場合、カメラで QR コードをスキャンし、その映像を Web サイトに渡す必要があります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela는 귀하가 카메라 사용을 허용할 때 QR 코드를 스캔하고 영상을 웹사이트에 전달하기 위해 카메라가 필요합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela requer uma câmera para escanear um código QR e entregar a filmagem a um site quando você permitir o uso de sua câmera."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela требуется камера для сканирования QR-кода и передачи отснятого материала на веб-сайт, когда вы разрешаете ей использовать вашу камеру."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela, bir QR kodunu taramak ve kameranızı kullanmasına izin verdiğinizde görüntüleri bir web sitesine aktarmak için bir kameraya ihtiyaç duyar."
+          }
+        },
+        "zh-Hant-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 需要使用相機掃描二維碼，以及在你允許某個網站使用相機時把畫面交給該網站。"
+          }
+        },
+        "zh-Hant-TW": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 需要使用相機掃描QR Code，以及在你允許某個網站使用相機時把畫面交給該網站。"
+          }
+        }
+      },
+      "comment": "System permission prompt shown by iOS."
+    },
+    "NSFaceIDUsageDescription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 使用面容 ID 解锁密码与保险箱。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تستخدم Vela Face ID لفتح كلمات المرور والخزائن."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela nutzt Face ID, um Passwörter und Safes zu entsperren."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela uses Face ID to unlock your password vault."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela usa Face ID para desbloquear contraseñas y cajas fuertes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela utilise Face ID pour déverrouiller votre coffre de mots de passe."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "वेला पासवर्ड और तिजोरियों को अनलॉक करने के लिए फेस आईडी का उपयोग करती है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela menggunakan ID Wajah untuk membuka kunci kata sandi dan brankas."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela utilizza Face ID per sbloccare password e casseforti."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela は Face ID を使用してパスワードと金庫のロックを解除します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela는 Face ID를 사용하여 비밀번호와 금고를 잠금 해제합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela usa Face ID para desbloquear senhas e cofres."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela использует Face ID для разблокировки паролей и сейфов."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela, şifrelerin ve kasaların kilidini açmak için Face ID'yi kullanıyor."
+          }
+        },
+        "zh-Hant-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 使用 Face ID 解鎖密碼保險箱。"
+          }
+        },
+        "zh-Hant-TW": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 使用 Face ID 解鎖密碼保險箱。"
+          }
+        }
+      },
+      "comment": "System permission prompt shown by iOS."
+    },
+    "NSLocalNetworkUsageDescription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 需要访问本地网络以连接你在本机或局域网中配置的代理服务器。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتطلب Vela الوصول إلى الشبكة المحلية للاتصال بالخادم الوكيل الذي قمت بتكوينه على جهازك المحلي أو الشبكة المحلية (LAN)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela benötigt Zugriff auf das lokale Netzwerk, um eine Verbindung zu dem Proxyserver herzustellen, den Sie auf Ihrem lokalen Computer oder LAN konfigurieren."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela requires access to the local network to connect to the proxy server you configure on your local machine or LAN."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela requiere acceso a la red local para conectarse al servidor proxy que configure en su máquina local o LAN."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela nécessite un accès au réseau local pour se connecter au serveur proxy que vous configurez sur votre ordinateur local ou LAN."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "वेला को आपके स्थानीय मशीन या LAN पर कॉन्फ़िगर किए गए प्रॉक्सी सर्वर से कनेक्ट करने के लिए स्थानीय नेटवर्क तक पहुंच की आवश्यकता होती है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela memerlukan akses ke jaringan lokal untuk terhubung ke server proxy yang Anda konfigurasikan di mesin lokal atau LAN Anda."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela richiede l'accesso alla rete locale per connettersi al server proxy configurato sul computer locale o sulla LAN."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela では、ローカル マシンまたは LAN 上に構成したプロキシ サーバーに接続するために、ローカル ネットワークへのアクセスが必要です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela는 로컬 컴퓨터 또는 LAN에 구성한 프록시 서버에 연결하기 위해 로컬 네트워크에 대한 액세스가 필요합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela requer acesso à rede local para se conectar ao servidor proxy configurado em sua máquina local ou LAN."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela требуется доступ к локальной сети для подключения к прокси-серверу, который вы настраиваете на своем локальном компьютере или в локальной сети."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela, yerel makinenizde veya LAN'ınızda yapılandırdığınız proxy sunucusuna bağlanmak için yerel ağa erişim gerektirir."
+          }
+        },
+        "zh-Hant-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 需要存取本機網絡以連接你在本機或區域網絡中設定的代理伺服器。"
+          }
+        },
+        "zh-Hant-TW": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 需要存取本機網路以連接你在本機或區域網路中設定的代理伺服器。"
+          }
+        }
+      },
+      "comment": "System permission prompt shown by iOS."
+    },
+    "NSLocationWhenInUseUsageDescription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 在你允许某个网站使用位置时，把当前位置交给该网站。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تقوم Vela بإعطاء موقعك الحالي لموقع ويب عندما تسمح له باستخدام موقعك."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela gibt Ihren aktuellen Standort an eine Website weiter, wenn Sie ihr erlauben, Ihren Standort zu verwenden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela gives your current location to a website when you allow it to use your location."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela proporciona su ubicación actual a un sitio web cuando le permite usar su ubicación."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela donne votre position actuelle à un site Web lorsque vous l'autorisez à utiliser votre position."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "जब आप किसी वेबसाइट को अपने स्थान का उपयोग करने की अनुमति देते हैं तो वेला आपका वर्तमान स्थान उसे दे देता है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela memberikan lokasi Anda saat ini ke situs web ketika Anda mengizinkannya menggunakan lokasi Anda."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela fornisce la tua posizione attuale a un sito web quando gli consenti di utilizzare la tua posizione."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web サイトに位置情報の使用を許可すると、Vela は現在の位置情報を Web サイトに提供します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela는 귀하가 위치 사용을 허용한 웹사이트에 귀하의 현재 위치를 제공합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela fornece sua localização atual a um site quando você permite que ele use sua localização."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela передает веб-сайту ваше текущее местоположение, если вы разрешаете ему использовать ваше местоположение."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela, bir web sitesinin konumunuzu kullanmasına izin verdiğinizde mevcut konumunuzu ona verir."
+          }
+        },
+        "zh-Hant-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 在你允許某個網站使用位置時，把目前位置交給該網站。"
+          }
+        },
+        "zh-Hant-TW": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 在你允許某個網站使用位置時，把目前位置交給該網站。"
+          }
+        }
+      },
+      "comment": "System permission prompt shown by iOS."
+    },
+    "NSMicrophoneUsageDescription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 在你允许某个网站使用麦克风时，把录音交给该网站。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تقوم Vela بإعطاء التسجيل إلى موقع ويب عندما تسمح له باستخدام الميكروفون الخاص بك."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela gibt die Aufnahme an eine Website weiter, wenn Sie ihr erlauben, Ihr Mikrofon zu verwenden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela gives the recording to a website when you allow it to use your microphone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela entrega la grabación a un sitio web cuando le permites usar tu micrófono."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela donne l'enregistrement à un site Web lorsque vous l'autorisez à utiliser votre microphone."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "जब आप वेबसाइट को अपने माइक्रोफ़ोन का उपयोग करने की अनुमति देते हैं तो वेला किसी वेबसाइट को रिकॉर्डिंग देता है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela memberikan rekamannya ke situs web saat Anda mengizinkannya menggunakan mikrofon Anda."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela fornisce la registrazione a un sito Web quando gli consenti di utilizzare il tuo microfono."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マイクの使用を許可すると、Vela は録音を Web サイトに提供します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela는 마이크 사용을 허용하면 웹사이트에 녹음 내용을 제공합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela entrega a gravação a um site quando você permite que ele use seu microfone."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela передает запись на веб-сайт, когда вы разрешаете ему использовать микрофон."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela, mikrofonunuzu kullanmasına izin verdiğinizde kaydı bir web sitesine verir."
+          }
+        },
+        "zh-Hant-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 當你允許某個網站使用麥克風時，把錄音交給該網站。"
+          }
+        },
+        "zh-Hant-TW": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 當你允許某個網站使用麥克風時，把錄音交給該網站。"
+          }
+        }
+      },
+      "comment": "System permission prompt shown by iOS."
+    },
+    "NSMotionUsageDescription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 在你允许某个网站使用运动与方向数据时，把传感器数据交给该网站。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تقوم Vela بتسليم بيانات المستشعر إلى موقع ويب عندما تسمح لها باستخدام بيانات الحركة والتوجيه."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela übergibt Sensordaten an eine Website, wenn Sie ihr erlauben, Bewegungs- und Orientierungsdaten zu verwenden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela hands over sensor data to a website when you allow it to use motion and orientation data."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela entrega datos de sensores a un sitio web cuando le permite utilizar datos de movimiento y orientación."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela transmet les données du capteur à un site Web lorsque vous l'autorisez à utiliser les données de mouvement et d'orientation."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "जब आप इसे गति और अभिविन्यास डेटा का उपयोग करने की अनुमति देते हैं तो वेला सेंसर डेटा को एक वेबसाइट को सौंप देता है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela menyerahkan data sensor ke situs web ketika Anda mengizinkannya menggunakan data gerakan dan orientasi."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela trasferisce i dati dei sensori a un sito Web quando gli consenti di utilizzare i dati di movimento e orientamento."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela は、モーション データと方向データの使用を許可すると、センサー データを Web サイトに引き渡します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela는 모션 및 방향 데이터 사용을 허용할 때 센서 데이터를 웹사이트에 전달합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Vela transfere os dados do sensor para um site quando você permite que ele use dados de movimento e orientação."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela передает данные датчиков на веб-сайт, когда вы разрешаете ему использовать данные о движении и ориентации."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela, hareket ve yön verilerini kullanmasına izin verdiğinizde sensör verilerini bir web sitesine aktarır."
+          }
+        },
+        "zh-Hant-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 在你允許某個網站使用運動與方向資料時，把感測器資料交給該網站。"
+          }
+        },
+        "zh-Hant-TW": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 在你允許某個網站使用運動與方向資料時，把感測器資料交給該網站。"
+          }
+        }
+      },
+      "comment": "System permission prompt shown by iOS."
+    },
+    "NSPhotoLibraryAddUsageDescription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 在你选择「存储图像」时，把网页截图或网页中的图片保存到照片图库。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تقوم Vela بحفظ لقطات شاشة لصفحات الويب أو الصور من صفحات الويب إلى معرض الصور عند تحديد \"حفظ الصورة\"."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela speichert Screenshots von Webseiten oder Bilder von Webseiten in der Fotogalerie, wenn Sie „Bild speichern“ auswählen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela saves screenshots of web pages or images from web pages to the photo gallery when you select \"Save Image\"."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela guarda capturas de pantalla de páginas web o imágenes de páginas web en la galería de fotos cuando selecciona \"Guardar imagen\"."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela enregistre des captures d'écran de pages Web ou d'images de pages Web dans la galerie de photos lorsque vous sélectionnez « Enregistrer l'image »."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "जब आप \"इमेज सेव करें\" चुनते हैं तो वेला वेब पेजों के स्क्रीनशॉट या वेब पेजों से छवियों को फोटो गैलरी में सहेजता है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela menyimpan tangkapan layar halaman web atau gambar dari halaman web ke galeri foto saat Anda memilih \"Simpan Gambar\"."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela salva screenshot di pagine web o immagini da pagine web nella galleria fotografica quando selezioni \"Salva immagine\"."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「画像を保存」を選択すると、Vela は Web ページのスクリーンショットまたは Web ページの画像をフォト ギャラリーに保存します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela는 \"이미지 저장\"을 선택하면 웹 페이지의 스크린샷이나 웹 페이지의 이미지를 사진 갤러리에 저장합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela salva capturas de tela de páginas da web ou imagens de páginas da web na galeria de fotos quando você seleciona \"Salvar imagem\"."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela сохраняет снимки экрана веб-страниц или изображения с веб-страниц в фотогалерею, когда вы выбираете «Сохранить изображение»."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela, \"Resmi Kaydet\" seçeneğini seçtiğinizde web sayfalarının ekran görüntülerini veya web sayfalarındaki görselleri fotoğraf galerisine kaydeder."
+          }
+        },
+        "zh-Hant-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 當你選擇「儲存影像」時，把網頁截圖或網頁中的圖片儲存到照片圖庫。"
+          }
+        },
+        "zh-Hant-TW": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vela 當你選擇「儲存影像」時，把網頁截圖或網頁中的圖片儲存到照片圖庫。"
+          }
+        }
+      },
+      "comment": "System permission prompt shown by iOS."
+    }
+  },
+  "version": "1.0"
+}

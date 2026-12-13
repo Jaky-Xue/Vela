@@ -58,40 +58,40 @@ enum VelaMenuAction: String, CaseIterable, Identifiable, Sendable, Equatable {
 
     var title: String {
         switch self {
-        case .addBookmark: return "添加书签"
-        case .share: return "分享"
-        case .pageTools: return "网页工具"
-        case .findInPage: return "查找网页"
-        case .novel: return "小说模式"
-        case .bookshelf: return "书架"
-        case .passwords: return "密码管理"
-        case .hideElements: return "隐藏元素"
-        case .desktopSite: return "桌面网站"
-        case .home: return "主页"
-        case .bookmarks: return "书签"
-        case .history: return "历史记录"
-        case .downloads: return "下载管理"
-        case .saveOfflinePage: return "保存离线"
-        case .offlinePages: return "离线页面"
-        case .scanQRCode: return "扫一扫"
-        case .privateTab: return "无痕模式"
-        case .reload: return "重新载入"
-        case .darkMode: return "深色模式"
-        case .adBlock: return "广告拦截"
-        case .secureDns: return "安全解析"
-        case .appProxy: return "应用代理"
-        case .userScripts: return "用户脚本"
-        case .pinchZoom: return "双指缩放"
-        case .webrtcGuard: return "防泄露"
-        case .httpsFirst: return "加密连接"
-        case .searchEngine: return "搜索引擎"
-        case .userAgent: return "网页标识"
-        case .appearance: return "主题外观"
-        case .clearData: return "清除数据"
-        case .sitePermissions: return "网站权限"
-        case .cloudSync: return "云端同步"
-        case .settings: return "设置"
-        case .leavePrivate: return "退出无痕"
+        case .addBookmark: return String(localized: "添加书签")
+        case .share: return String(localized: "分享")
+        case .pageTools: return String(localized: "网页工具")
+        case .findInPage: return String(localized: "查找网页")
+        case .novel: return String(localized: "小说模式")
+        case .bookshelf: return String(localized: "书架")
+        case .passwords: return String(localized: "密码管理")
+        case .hideElements: return String(localized: "隐藏元素")
+        case .desktopSite: return String(localized: "桌面网站")
+        case .home: return String(localized: "主页")
+        case .bookmarks: return String(localized: "书签")
+        case .history: return String(localized: "历史记录")
+        case .downloads: return String(localized: "下载管理")
+        case .saveOfflinePage: return String(localized: "保存离线")
+        case .offlinePages: return String(localized: "离线页面")
+        case .scanQRCode: return String(localized: "扫一扫")
+        case .privateTab: return String(localized: "无痕模式")
+        case .reload: return String(localized: "重新载入")
+        case .darkMode: return String(localized: "深色模式")
+        case .adBlock: return String(localized: "广告拦截")
+        case .secureDns: return String(localized: "安全解析")
+        case .appProxy: return String(localized: "应用代理")
+        case .userScripts: return String(localized: "用户脚本")
+        case .pinchZoom: return String(localized: "双指缩放")
+        case .webrtcGuard: return String(localized: "防泄露")
+        case .httpsFirst: return String(localized: "加密连接")
+        case .searchEngine: return String(localized: "搜索引擎")
+        case .userAgent: return String(localized: "网页标识")
+        case .appearance: return String(localized: "主题外观")
+        case .clearData: return String(localized: "清除数据")
+        case .sitePermissions: return String(localized: "网站权限")
+        case .cloudSync: return String(localized: "云端同步")
+        case .settings: return String(localized: "设置")
+        case .leavePrivate: return String(localized: "退出无痕")
         }
     }
 
@@ -241,8 +241,6 @@ enum MenuTile: Identifiable, Equatable {
         case let .shortcut(shortcut): return shortcut.symbolName
         }
     }
-
-    var menuTitle: String { String(title.prefix(4)) }
 
     var requiresPage: Bool {
         switch self {

@@ -15,9 +15,9 @@ import WebKit
 final class PageToolsTests: XCTestCase {
     // MARK: Menu and presentation
 
-    func testThePageToolsTileNeedsAPageAndFitsTheMenu() {
+    func testThePageToolsTileNeedsAPageAndAppearsByDefault() {
         XCTAssertTrue(VelaMenuAction.pageTools.requiresPage)
-        XCTAssertLessThanOrEqual(VelaMenuAction.pageTools.title.count, 4)
+        XCTAssertFalse(VelaMenuAction.pageTools.title.isEmpty)
         XCTAssertTrue(MenuLayout.defaultOrder.contains(VelaMenuAction.pageTools.rawValue))
     }
 

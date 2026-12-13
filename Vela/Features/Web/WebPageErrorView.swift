@@ -105,7 +105,7 @@ struct WebPageErrorView: View {
 
                     if !failure.url.isEmpty {
                         Button(action: copyAddress) {
-                            Label(didCopy ? "已复制" : "复制网址",
+                            Label(didCopy ? String(localized: "已复制") : String(localized: "复制网址"),
                                   systemImage: didCopy ? "checkmark" : "doc.on.doc")
                                 .frame(maxWidth: .infinity)
                         }

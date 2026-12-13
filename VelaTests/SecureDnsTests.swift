@@ -293,14 +293,14 @@ final class SecureDnsTests: XCTestCase {
     // MARK: - Expanded menu & deep-link presentation
 
     @MainActor
-    func testExpandedMenuActionsFitFourCharsAndRouteSettingsDestinations() {
+    func testExpandedMenuActionsHaveTitlesAndRouteSettingsDestinations() {
         let newActions: [VelaMenuAction] = [
             .darkMode, .adBlock, .secureDns, .appProxy, .userScripts,
             .pinchZoom, .webrtcGuard, .httpsFirst, .searchEngine,
             .userAgent, .appearance, .clearData, .sitePermissions, .cloudSync
         ]
         for action in newActions {
-            XCTAssertLessThanOrEqual(action.title.count, 4, "title too long: \(action.title)")
+            XCTAssertFalse(action.title.isEmpty, action.rawValue)
             XCTAssertTrue(MenuLayout.defaultOrder.contains(action.rawValue))
         }
 

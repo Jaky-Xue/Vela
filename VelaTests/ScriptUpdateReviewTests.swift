@@ -88,11 +88,10 @@ final class ScriptUpdateReviewTests: XCTestCase {
         XCTAssertTrue(service.lastError?.contains("校验") ?? false)
     }
 
-    func testMenuLabelsStayWithinFourCharactersWithoutChangingShortcutData() {
-        for action in VelaMenuAction.allCases { XCTAssertLessThanOrEqual(action.title.count, 4) }
+    func testMenuTileExposesFullShortcutTitle() {
         let shortcut = MenuShortcut(title: "这是一个很长的快捷方式名称", url: "https://example.test", symbolName: "star")
         let tile = MenuTile.shortcut(shortcut)
-        XCTAssertEqual(tile.menuTitle.count, 4)
+        XCTAssertEqual(tile.title, shortcut.title)
         XCTAssertEqual(tile.shortcut?.title, shortcut.title)
     }
 }

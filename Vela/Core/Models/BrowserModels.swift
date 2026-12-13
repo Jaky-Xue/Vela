@@ -128,12 +128,12 @@ public enum SitePermissionKind: String, Codable, Sendable, CaseIterable, Identif
 
     public var displayName: String {
         switch self {
-        case .camera: return "相机"
-        case .microphone: return "麦克风"
-        case .location: return "位置"
-        case .sensor: return "运动与方向"
-        case .clipboard: return "剪贴板"
-        case .notification: return "通知"
+        case .camera: return String(localized: "相机")
+        case .microphone: return String(localized: "麦克风")
+        case .location: return String(localized: "位置")
+        case .sensor: return String(localized: "运动与方向")
+        case .clipboard: return String(localized: "剪贴板")
+        case .notification: return String(localized: "通知")
         }
     }
 
@@ -168,9 +168,9 @@ public enum SitePermissionRule: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .ask: return "询问"
-        case .allow: return "允许"
-        case .block: return "拒绝"
+        case .ask: return String(localized: "询问")
+        case .allow: return String(localized: "允许")
+        case .block: return String(localized: "拒绝")
         }
     }
 }
@@ -268,9 +268,9 @@ public enum ExternalNavigationAppOpenPolicy: String, Codable, Sendable, CaseIter
 
     public var displayName: String {
         switch self {
-        case .block: return "阻止"
-        case .ask: return "询问"
-        case .allow: return "允许"
+        case .block: return String(localized: "阻止")
+        case .ask: return String(localized: "询问")
+        case .allow: return String(localized: "允许")
         }
     }
 }
@@ -310,20 +310,20 @@ public enum TrackingProtectionLevel: String, Codable, Sendable, CaseIterable, Id
 
     public var displayName: String {
         switch self {
-        case .off: return "关闭"
-        case .standard: return "标准"
-        case .strict: return "严格"
+        case .off: return String(localized: "关闭")
+        case .standard: return String(localized: "标准")
+        case .strict: return String(localized: "严格")
         }
     }
 
     public var detail: String {
         switch self {
         case .off:
-            return "不额外拦截。WebKit 自带的智能防跟踪（限制第三方 Cookie）仍然有效。"
+            return String(localized: "不额外拦截。WebKit 自带的智能防跟踪（限制第三方 Cookie）仍然有效。")
         case .standard:
-            return "拦截第三方的访问统计、会话录制和设备指纹采集服务，不影响网页内容。"
+            return String(localized: "拦截第三方的访问统计、会话录制和设备指纹采集服务，不影响网页内容。")
         case .strict:
-            return "在标准的基础上，再拦截社交网络像素、广告效果追踪和分享插件。少数网站的分享按钮或嵌入内容可能无法显示。"
+            return String(localized: "在标准的基础上，再拦截社交网络像素、广告效果追踪和分享插件。少数网站的分享按钮或嵌入内容可能无法显示。")
         }
     }
 }
@@ -363,20 +363,20 @@ public enum SecureDnsMode: String, Codable, Sendable, CaseIterable, Identifiable
 
     public var displayName: String {
         switch self {
-        case .automatic: return "自动"
-        case .secure: return "严格 DoH"
-        case .off: return "关闭"
+        case .automatic: return String(localized: "自动")
+        case .secure: return String(localized: "严格 DoH")
+        case .off: return String(localized: "关闭")
         }
     }
 
     public var detail: String {
         switch self {
         case .off:
-            return "使用设备或网络默认 DNS 解析，不启用应用级加密 DNS。"
+            return String(localized: "使用设备或网络默认 DNS 解析，不启用应用级加密 DNS。")
         case .automatic:
-            return "优先通过选定的 DoH 服务器加密解析域名；当 DoH 服务不可达时自动回退系统 DNS，兼顾隐私与连通性。"
+            return String(localized: "优先通过选定的 DoH 服务器加密解析域名；当 DoH 服务不可达时自动回退系统 DNS，兼顾隐私与连通性。")
         case .secure:
-            return "所有网页与网络请求严格通过选定的 DoH 服务器解析，不回退明文 DNS，最大程度防止 DNS 劫持与嗅探。"
+            return String(localized: "所有网页与网络请求严格通过选定的 DoH 服务器解析，不回退明文 DNS，最大程度防止 DNS 劫持与嗅探。")
         }
     }
 

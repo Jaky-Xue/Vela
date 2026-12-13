@@ -41,8 +41,8 @@ struct NovelTOCSheet: View {
                     } else {
                         EmptyState(
                             systemImage: "list.bullet.rectangle",
-                            title: "没有找到目录",
-                            message: "这个网站没有可解析的目录。"
+                            title: String(localized: "没有找到目录"),
+                            message: String(localized: "这个网站没有可解析的目录。")
                         )
                     }
                 } else {

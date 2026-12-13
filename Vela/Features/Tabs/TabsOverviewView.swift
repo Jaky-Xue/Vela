@@ -430,14 +430,14 @@ struct TabsOverviewView: View {
     private var modePill: some View {
         HStack(spacing: 4) {
             modeSegment(
-                title: "普通",
+                title: String(localized: "普通"),
                 count: overviewTabCount(.regular),
                 isActive: !displaysPrivateTabs
             ) {
                 switchMode(to: false)
             }
             modeSegment(
-                title: "无痕",
+                title: String(localized: "无痕"),
                 count: overviewTabCount(.private),
                 isActive: displaysPrivateTabs
             ) {
@@ -558,7 +558,7 @@ struct TabsOverviewView: View {
                                     allowsThirdPartyLookup: tab.privacyMode != .private
                                 )
                             }
-                            Text(tab.privacyMode == .private ? "无痕标签" : (tab.displayHost.isEmpty ? tab.displayTitle : tab.displayHost))
+                            Text(tab.privacyMode == .private ? String(localized: "无痕标签") : (tab.displayHost.isEmpty ? tab.displayTitle : tab.displayHost))
                                 .font(.footnote.weight(.medium))
                                 .lineLimit(1)
                             Image(systemName: "pin.fill")
@@ -1082,7 +1082,7 @@ private struct TabCardFaceStack: View {
                             .foregroundStyle(palette.accent)
                     }
 
-                    Text(tab.privacyMode == .private && blurPreview ? "无痕标签页" : tab.displayTitle)
+                    Text(tab.privacyMode == .private && blurPreview ? String(localized: "无痕标签页") : tab.displayTitle)
                         .font(.caption.weight(isActive ? .semibold : .medium))
                         .foregroundStyle(palette.primaryText)
                         .lineLimit(1)
@@ -1301,10 +1301,10 @@ private struct TabActionMenu: View {
             )
             if let onCopyLink {
                 hairline
-                row("复制链接", "doc.on.doc", action: onCopyLink)
+                row(String(localized: "复制链接"), "doc.on.doc", action: onCopyLink)
             }
             hairline
-            row("关闭标签页", "trash", tint: .red, action: onCloseTab)
+            row(String(localized: "关闭标签页"), "trash", tint: .red, action: onCloseTab)
         }
         .frame(width: 186)
         .browserCard(radius: 14, elevation: .floating)
@@ -1386,7 +1386,7 @@ private struct PrivateUnlockSheet: View {
                     .font(BrowserTypography.title)
                     .foregroundStyle(palette.primaryText)
                     .accessibilityAddTraits(.isHeader)
-                Text(errorMessage ?? "验证后可查看无痕标签页。")
+                Text(errorMessage ?? String(localized: "验证后可查看无痕标签页。"))
                     .font(BrowserTypography.subheadline)
                     .foregroundStyle(palette.secondaryText)
                     .multilineTextAlignment(.center)
@@ -1399,7 +1399,7 @@ private struct PrivateUnlockSheet: View {
                             ProgressView().tint(palette.onAccent)
                                 .accessibilityHidden(true)
                         }
-                        Text(isVerifying ? "验证中…" : "解锁")
+                        Text(isVerifying ? String(localized: "验证中…") : String(localized: "解锁"))
                     }
                     .frame(maxWidth: .infinity, minHeight: BrowserControlSize.touchTarget)
                 }
@@ -1427,16 +1427,16 @@ private struct PrivateUnlockSheet: View {
         isVerifying = true
         defer { isVerifying = false }
 
-        switch await env.requestPrivateAccess(reason: "查看无痕标签页") {
+        switch await env.requestPrivateAccess(reason: String(localized: "查看无痕标签页")) {
         case .granted:
             errorMessage = nil
             onUnlock()
         case .unavailable:
-            errorMessage = "此设备未设置密码或生物识别，无法验证身份。"
+            errorMessage = String(localized: "此设备未设置密码或生物识别，无法验证身份。")
         case .cancelled:
-            errorMessage = "验证已取消。可以重试，或退出无痕标签页。"
+            errorMessage = String(localized: "验证已取消。可以重试，或退出无痕标签页。")
         case .failed:
-            errorMessage = "验证未通过。"
+            errorMessage = String(localized: "验证未通过。")
         }
     }
 }
@@ -1497,7 +1497,7 @@ private struct HomeTabPlaceholder: View {
                         (isPrivate ? BrowserFeedbackStyle.privateBadge : palette.accent).opacity(0.14),
                         in: Circle()
                     )
-                Text(isPrivate ? "无痕主页" : "主页")
+                Text(isPrivate ? String(localized: "无痕主页") : String(localized: "主页"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(palette.secondaryText)
             }

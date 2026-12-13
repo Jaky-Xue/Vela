@@ -42,25 +42,25 @@ enum EdgeSwipeBackTarget: Equatable {
     var hintTitle: String {
         switch self {
         case .closeNovelReader:
-            return "退出阅读"
+            return String(localized: "退出阅读")
         case .dismissQRScanner:
-            return "退出扫码"
+            return String(localized: "退出扫码")
         case .dismissTabsOverview:
-            return "返回页面"
+            return String(localized: "返回页面")
         case .dismissSearch:
-            return "取消搜索"
+            return String(localized: "取消搜索")
         case .dismissFindBar:
-            return "关闭查找"
+            return String(localized: "关闭查找")
         case .dismissPadSidebar:
-            return "收起侧栏"
+            return String(localized: "收起侧栏")
         case .webHistoryBack:
-            return "上一页"
+            return String(localized: "上一页")
         case .returnToOpener:
-            return "原标签页"
+            return String(localized: "原标签页")
         case .returnToPage:
-            return "回到页面"
+            return String(localized: "回到页面")
         case .returnToHome:
-            return "返回主页"
+            return String(localized: "返回主页")
         }
     }
 

@@ -236,7 +236,7 @@ struct OmniboxSuggestionListView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(group.title)，\(group.count) 项")
-        .accessibilityHint(collapsed ? "展开" : "折叠")
+        .accessibilityHint(collapsed ? String(localized: "展开") : String(localized: "折叠"))
     }
 
     // MARK: - Paste

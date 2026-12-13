@@ -107,7 +107,7 @@ struct MenuSettingsView: View {
                 Button {
                     env.settings.menuLayout = layout.reset()
                 } label: {
-                    SettingsActionLabel(title: "恢复默认菜单", systemImage: "arrow.counterclockwise")
+                    SettingsActionLabel(title: String(localized: "恢复默认菜单"), systemImage: "arrow.counterclockwise")
                 }
             }
         }
@@ -216,8 +216,8 @@ struct MenuShortcutEditorView: View {
         NavigationStack {
             Form {
                 Section {
-                    SettingsInputRow(title: "名称", prompt: "工作台", text: $title)
-                    SettingsInputRow(title: "网址", prompt: "https://example.com", text: $url, keyboard: .URL)
+                    SettingsInputRow(title: String(localized: "名称"), prompt: String(localized: "工作台"), text: $title)
+                    SettingsInputRow(title: String(localized: "网址"), prompt: "https://example.com", text: $url, keyboard: .URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
@@ -290,12 +290,12 @@ struct MenuShortcutEditorView: View {
 
     private func save() {
         guard let normalizedURL else {
-            errorMessage = "请填写一个 http 或 https 网址。"
+            errorMessage = String(localized: "请填写一个 http 或 https 网址。")
             return
         }
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTitle.isEmpty else {
-            errorMessage = "请填写名称。"
+            errorMessage = String(localized: "请填写名称。")
             return
         }
         onFinish(

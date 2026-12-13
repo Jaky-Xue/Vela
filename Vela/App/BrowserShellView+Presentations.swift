@@ -171,7 +171,7 @@ extension BrowserShellView {
     private func dialogPresentations<Content: View>(_ content: Content) -> some View {
         content
         .alert(
-            "离线页面",
+            String(localized: "离线页面"),
             isPresented: Binding(
                 get: { offlineNotice != nil },
                 set: { if !$0 { offlineNotice = nil } }
@@ -183,7 +183,7 @@ extension BrowserShellView {
             Text(message)
         }
         .alert(
-            "无法打开该地址",
+            String(localized: "无法打开该地址"),
             isPresented: Binding(
                 get: { addressNotice != nil },
                 set: { if !$0 { addressNotice = nil } }
@@ -255,7 +255,7 @@ extension BrowserShellView {
             Text("来自 \(source) · \(kind)\n\(request.url.absoluteString)")
         }
         .alert(
-            "外部应用跳转",
+            String(localized: "外部应用跳转"),
             isPresented: Binding(
                 get: { env.overlays.externalNavigationNotice != nil },
                 set: { if !$0 { env.overlays.externalNavigationNotice = nil } }

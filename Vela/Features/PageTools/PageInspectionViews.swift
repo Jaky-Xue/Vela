@@ -226,7 +226,7 @@ struct PageSecurityView: View {
                                             didCopyFingerprint = false
                                         }
                                     } label: {
-                                        Label(didCopyFingerprint ? "已复制" : "复制", systemImage: didCopyFingerprint ? "checkmark" : "doc.on.doc")
+                                        Label(didCopyFingerprint ? String(localized: "已复制") : String(localized: "复制"), systemImage: didCopyFingerprint ? "checkmark" : "doc.on.doc")
                                             .font(.caption2.weight(.semibold))
                                     }
                                     .buttonStyle(.borderless)

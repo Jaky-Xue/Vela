@@ -85,7 +85,7 @@ struct HomeFavoriteEditSheet: View {
                     Text("「外观 ▸ 主页图标」里的开关是所有图标的默认值；在这里设置后，只影响这一个图标。")
                 }
             }
-            .navigationTitle(isNew ? "新建图标" : "编辑图标")
+            .navigationTitle(isNew ? String(localized: "新建图标") : String(localized: "编辑图标"))
             .navigationBarTitleDisplayMode(.inline)
             .browserListSurface()
             .scrollDismissesKeyboard(.interactively)

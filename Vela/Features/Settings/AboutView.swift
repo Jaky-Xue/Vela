@@ -97,8 +97,8 @@ struct AboutView: View {
             Section {
                 LazyVGrid(columns: twoColumns, spacing: 10) {
                     SettingsActionTile(
-                        title: "使用指南",
-                        subtitle: "重温功能引导",
+                        title: String(localized: "使用指南"),
+                        subtitle: String(localized: "重温功能引导"),
                         symbol: "book.pages.fill",
                         tint: Color(uiColor: .systemIndigo)
                     ) {
@@ -106,8 +106,8 @@ struct AboutView: View {
                     }
 
                     SettingsActionTile(
-                        title: "GitHub 主页",
-                        subtitle: "源码与发布页",
+                        title: String(localized: "GitHub 主页"),
+                        subtitle: String(localized: "源码与发布页"),
                         symbol: "chevron.left.forwardslash.chevron.right",
                         tint: palette.primaryText
                     ) {
@@ -115,7 +115,7 @@ struct AboutView: View {
                     }
 
                     SettingsActionTile(
-                        title: "开源协议",
+                        title: String(localized: "开源协议"),
                         subtitle: "GPL-3.0",
                         symbol: "doc.text.fill",
                         tint: Color(uiColor: .systemBlue)
@@ -124,8 +124,8 @@ struct AboutView: View {
                     }
 
                     SettingsActionTile(
-                        title: "发布记录",
-                        subtitle: "历史版本",
+                        title: String(localized: "发布记录"),
+                        subtitle: String(localized: "历史版本"),
                         symbol: "tag.fill",
                         tint: Color(uiColor: .systemGreen)
                     ) {
@@ -204,7 +204,7 @@ struct AboutView: View {
             switch updater.state {
             case .idle:
                 SettingsSolidButton(
-                    title: "检查新版本",
+                    title: String(localized: "检查新版本"),
                     symbol: "arrow.triangle.2.circlepath",
                     tone: .accent
                 ) {
@@ -213,7 +213,7 @@ struct AboutView: View {
 
             case .checking:
                 SettingsSolidButton(
-                    title: "正在检查更新…",
+                    title: String(localized: "正在检查更新…"),
                     tone: .accent,
                     isLoading: true
                 ) {}
@@ -240,7 +240,7 @@ struct AboutView: View {
 
                     HStack(spacing: 10) {
                         SettingsSolidButton(
-                            title: "重新检测",
+                            title: String(localized: "重新检测"),
                             symbol: "arrow.clockwise",
                             tone: .secondary,
                             compact: true
@@ -250,7 +250,7 @@ struct AboutView: View {
 
                         if let latest {
                             SettingsSolidButton(
-                                title: "版本详情",
+                                title: String(localized: "版本详情"),
                                 symbol: "sparkles",
                                 tone: .tinted,
                                 compact: true
@@ -341,7 +341,7 @@ struct AboutView: View {
 
                     HStack(spacing: 10) {
                         SettingsSolidButton(
-                            title: release.ipaDownloadURL != nil ? "下载新版 IPA" : "前往更新",
+                            title: release.ipaDownloadURL != nil ? String(localized: "下载新版 IPA") : String(localized: "前往更新"),
                             symbol: "arrow.down.circle.fill",
                             tone: .accent,
                             compact: true
@@ -350,7 +350,7 @@ struct AboutView: View {
                         }
 
                         SettingsSolidButton(
-                            title: "更新详情",
+                            title: String(localized: "更新详情"),
                             symbol: "sparkles",
                             tone: .tinted,
                             compact: true
@@ -395,7 +395,7 @@ struct AboutView: View {
                     )
 
                     SettingsSolidButton(
-                        title: "重试检查更新",
+                        title: String(localized: "重试检查更新"),
                         symbol: "arrow.clockwise",
                         tone: .tinted,
                         compact: true

@@ -97,7 +97,7 @@ struct OmniboxSearchPageView: View {
                     set: { viewModel.setText($0) }
                 ),
                 isEditing: viewModel.isEditing,
-                placeholder: "搜索或输入网址",
+                placeholder: String(localized: "搜索或输入网址"),
                 onSubmit: { viewModel.submit() },
                 onMoveHighlight: { viewModel.moveHighlight(by: $0) },
                 onEscape: { viewModel.cancel() },

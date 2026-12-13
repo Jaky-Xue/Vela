@@ -34,36 +34,40 @@ struct BrowserWelcomeView: View {
     }
 
     private let titles = [
-        "从一次搜索开始",
-        "丝滑大卡片标签总览",
-        "收藏与书签随手整理",
-        "无痕浏览与隐私保护",
-        "把 Vela 调成你的样子",
-        "手势收起与唤回工具栏",
-        "轻拖工具栏直达主页",
-        "全局边缘侧滑返回"
+        String(localized: "从一次搜索开始"),
+        String(localized: "丝滑大卡片标签总览"),
+        String(localized: "收藏与书签随手整理"),
+        String(localized: "无痕浏览与隐私保护"),
+        String(localized: "把 Vela 调成你的样子"),
+        String(localized: "手势收起与唤回工具栏"),
+        String(localized: "轻拖工具栏直达主页"),
+        String(localized: "全局边缘侧滑返回")
     ]
 
     private var descriptions: [String] { [
-        "轻点地址栏即可输入关键词或网址；轻点左侧搜索引擎图标，随时切换本次使用的搜索引擎。",
-        "左右流畅滑动浏览大卡片标签页；像清理后台一样直接上滑即可丝滑关闭，长按卡片可拖动排序。",
-        "在菜单里将常看网页存入书签或固定到主页；长按收藏项弹出编辑菜单，直接拖动即可换位排序。",
-        "随时在菜单开启无痕模式，浏览记录与站点数据完全隔离；在设置中还可精细管理广告拦截与安全 DNS。",
-        "进入设置自由搭配主题配色、流光背景与工具栏布局，让每一处液态玻璃与细节都契合你的习惯。",
-        "在\(usesTopToolbar ? "顶部工具栏向上轻拖" : "底部工具栏向下轻拖")即可收起工具栏，还你完整阅读视野；向上滚动页面即可自然唤回。",
-        "在\(usesTopToolbar ? "顶部工具栏向下轻拖" : "底部工具栏向上轻拖")，看到「释放后返回主页」提示后松手，立刻打开主页标签页。",
-        "在浏览器任意界面从屏幕左边缘向右轻滑，伴随弹性液态玻璃动效返回上一页、主页或优雅关闭当前层。"
+        String(localized: "轻点地址栏即可输入关键词或网址；轻点左侧搜索引擎图标，随时切换本次使用的搜索引擎。"),
+        String(localized: "左右流畅滑动浏览大卡片标签页；像清理后台一样直接上滑即可丝滑关闭，长按卡片可拖动排序。"),
+        String(localized: "在菜单里将常看网页存入书签或固定到主页；长按收藏项弹出编辑菜单，直接拖动即可换位排序。"),
+        String(localized: "随时在菜单开启无痕模式，浏览记录与站点数据完全隔离；在设置中还可精细管理广告拦截与安全 DNS。"),
+        String(localized: "进入设置自由搭配主题配色、流光背景与工具栏布局，让每一处液态玻璃与细节都契合你的习惯。"),
+        usesTopToolbar
+            ? String(localized: "向上拖动顶部工具栏即可收起，向上滚动页面即可唤回。")
+            : String(localized: "向下拖动底部工具栏即可收起，向上滚动页面即可唤回。"),
+        usesTopToolbar
+            ? String(localized: "向下拖动顶部工具栏，看到返回主页提示时松手。")
+            : String(localized: "向上拖动底部工具栏，看到返回主页提示时松手。"),
+        String(localized: "在浏览器任意界面从屏幕左边缘向右轻滑，伴随弹性液态玻璃动效返回上一页、主页或优雅关闭当前层。")
     ] }
 
     private var actionBadges: [(symbol: String, label: String)] { [
-        ("magnifyingglass", "轻点地址栏 · 切换引擎"),
-        ("rectangle.stack", "左右切换 · 上滑关闭"),
-        ("bookmark.fill", "长按编辑 · 拖动排序"),
-        ("eyeglasses", "隐私隔离 · 无痕浏览"),
-        ("paintpalette.fill", "多套主题 · 自由定制"),
-        (usesTopToolbar ? "arrow.up.circle.fill" : "arrow.down.circle.fill", usesTopToolbar ? "向上轻拖收起" : "向下轻拖收起"),
-        (usesTopToolbar ? "arrow.down.circle.fill" : "arrow.up.circle.fill", usesTopToolbar ? "向下轻拖回主页" : "向上轻拖回主页"),
-        ("chevron.backward.circle.fill", "全局左边缘侧滑")
+        ("magnifyingglass", String(localized: "轻点地址栏 · 切换引擎")),
+        ("rectangle.stack", String(localized: "左右切换 · 上滑关闭")),
+        ("bookmark.fill", String(localized: "长按编辑 · 拖动排序")),
+        ("eyeglasses", String(localized: "隐私隔离 · 无痕浏览")),
+        ("paintpalette.fill", String(localized: "多套主题 · 自由定制")),
+        (usesTopToolbar ? "arrow.up.circle.fill" : "arrow.down.circle.fill", usesTopToolbar ? String(localized: "向上轻拖收起") : String(localized: "向下轻拖收起")),
+        (usesTopToolbar ? "arrow.down.circle.fill" : "arrow.up.circle.fill", usesTopToolbar ? String(localized: "向下轻拖回主页") : String(localized: "向上轻拖回主页")),
+        ("chevron.backward.circle.fill", String(localized: "全局左边缘侧滑"))
     ] }
 
     private var usesTopToolbar: Bool {
@@ -133,7 +137,13 @@ struct BrowserWelcomeView: View {
 
                 VStack(spacing: 10) {
                     Spacer(minLength: 0)
-                    copy(compact: true)
+                    ViewThatFits(in: .vertical) {
+                        copy(compact: true)
+                            .fixedSize(horizontal: false, vertical: true)
+                        ScrollView {
+                            copy(compact: true)
+                        }
+                    }
                     Spacer(minLength: 6)
                     pager
                     primaryButton(minHeight: 44)
@@ -246,7 +256,7 @@ struct BrowserWelcomeView: View {
             else { changeStep(by: 1) }
         } label: {
             HStack(spacing: 7) {
-                Text(isLast ? "开始浏览" : "下一步")
+                Text(isLast ? String(localized: "开始浏览") : String(localized: "下一步"))
                     .font(.headline)
                 Image(systemName: isLast ? "sparkles" : "arrow.right")
                     .font(.subheadline.weight(.bold))
@@ -799,7 +809,7 @@ private struct WelcomeStageView: View {
 
             // Next card gliding smoothly into center as the dismissed card clears
             miniTabDeckCard(
-                title: "少数派 · 效率指南",
+                title: String(localized: "少数派 · 效率指南"),
                 host: "read.vela.app",
                 accent: Color(red: 0.92, green: 0.36, blue: 0.44),
                 width: cardW,
@@ -812,7 +822,7 @@ private struct WelcomeStageView: View {
             // Active large card lifting smoothly upward (zero harsh red badge!)
             if liftProgress > 0.01 {
                 miniTabDeckCard(
-                    title: "GitHub · 开源精选",
+                    title: String(localized: "GitHub · 开源精选"),
                     host: "code.vela.app",
                     accent: palette.accent,
                     width: cardW,
@@ -959,11 +969,11 @@ private struct WelcomeStageView: View {
             // Floating Liquid Glass quick-edit popover (auto-dismisses once drag starts)
             if menuReveal > 0.02 {
                 VStack(alignment: .leading, spacing: 0) {
-                    popoverRow("编辑收藏", "pencil", tint: palette.primaryText)
+                    popoverRow(String(localized: "编辑收藏"), "pencil", tint: palette.primaryText)
                     Divider().opacity(0.3)
-                    popoverRow("置顶排序", "arrow.up.to.line", tint: palette.primaryText)
+                    popoverRow(String(localized: "置顶排序"), "arrow.up.to.line", tint: palette.primaryText)
                     Divider().opacity(0.3)
-                    popoverRow("移除", "trash", tint: .red)
+                    popoverRow(String(localized: "移除"), "trash", tint: .red)
                 }
                 .frame(width: 108)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
@@ -1030,11 +1040,11 @@ private struct WelcomeStageView: View {
     private func appearanceSwatchesOverlay(t: Double, size: CGSize) -> some View {
         let reveal = CGFloat(smoothWindow(t, fadeInStart: 0.72, fadeInEnd: 1.05, fadeOutStart: 2.68, fadeOutEnd: 2.98))
         let swatches: [(String, Color)] = [
-            ("蔚蓝", palette.accent),
-            ("翡翠", Color(red: 0.16, green: 0.65, blue: 0.50)),
-            ("琥珀", Color(red: 0.88, green: 0.54, blue: 0.16)),
-            ("鸢尾", Color(red: 0.50, green: 0.38, blue: 0.88)),
-            ("绯红", Color(red: 0.86, green: 0.28, blue: 0.38))
+            (String(localized: "蔚蓝"), palette.accent),
+            (String(localized: "翡翠"), Color(red: 0.16, green: 0.65, blue: 0.50)),
+            (String(localized: "琥珀"), Color(red: 0.88, green: 0.54, blue: 0.16)),
+            (String(localized: "鸢尾"), Color(red: 0.50, green: 0.38, blue: 0.88)),
+            (String(localized: "绯红"), Color(red: 0.86, green: 0.28, blue: 0.38))
         ]
         let activeIdx = t > 0.90 ? (Int((t - 0.90) / 0.44) % swatches.count) : 0
         let activeColor = swatches[activeIdx].1
@@ -1146,7 +1156,7 @@ private struct WelcomeStageView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "house.fill")
                         .font(.system(size: 11.5, weight: .bold))
-                    Text(armed ? "释放后返回主页" : "继续拖动返回主页")
+                    Text(armed ? String(localized: "释放后返回主页") : String(localized: "继续拖动返回主页"))
                         .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                 }
                 .foregroundStyle(armed ? palette.onAccent : palette.primaryText)

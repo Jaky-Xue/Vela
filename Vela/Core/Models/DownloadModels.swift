@@ -167,12 +167,12 @@ public enum DownloadStatus: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .pending: return "等待中"
-        case .running: return "下载中"
-        case .paused: return "已暂停"
-        case .completed: return "已完成"
-        case .failed: return "失败"
-        case .cancelled: return "已取消"
+        case .pending: return String(localized: "等待中")
+        case .running: return String(localized: "下载中")
+        case .paused: return String(localized: "已暂停")
+        case .completed: return String(localized: "已完成")
+        case .failed: return String(localized: "失败")
+        case .cancelled: return String(localized: "已取消")
         }
     }
 }
@@ -282,7 +282,7 @@ public struct DownloadTask: Codable, Equatable, Sendable, Identifiable {
     public var displayName: String {
         if !resolvedFileName.isEmpty { return resolvedFileName }
         if !suggestedFileName.isEmpty { return suggestedFileName }
-        return "未命名文件"
+        return String(localized: "未命名文件")
     }
 
     public var displaySize: String {
@@ -341,17 +341,17 @@ public enum DownloadDirectoryPreference: String, Codable, Sendable, CaseIterable
 
     public var displayName: String {
         switch self {
-        case .appDownloads: return "Vela 下载文件夹"
-        case .userSelected: return "自选文件夹"
+        case .appDownloads: return String(localized: "Vela 下载文件夹")
+        case .userSelected: return String(localized: "自选文件夹")
         }
     }
 
     public var detail: String {
         switch self {
         case .appDownloads:
-            return "保存在 Vela 的下载文件夹中，可在「文件」App 的「我的 iPhone ▸ Vela」里看到。"
+            return String(localized: "保存在 Vela 的下载文件夹中，可在「文件」App 的「我的 iPhone ▸ Vela」里看到。")
         case .userSelected:
-            return "每次下载时由你在「文件」App 中选择保存位置。"
+            return String(localized: "每次下载时由你在「文件」App 中选择保存位置。")
         }
     }
 }

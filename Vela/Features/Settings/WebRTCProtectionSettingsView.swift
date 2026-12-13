@@ -24,7 +24,7 @@ struct WebRTCProtectionSettingsView: View {
         List {
             Section {
                 SettingsToggleRow(
-                    title: "WebRTC 泄露防护",
+                    title: String(localized: "WebRTC 泄露防护"),
                     symbol: "network.badge.shield.half.filled",
                     tint: Color(uiColor: .systemTeal),
                     isOn: Binding(

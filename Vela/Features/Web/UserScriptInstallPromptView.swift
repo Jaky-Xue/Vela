@@ -46,7 +46,7 @@ struct UserScriptInstallPromptView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(phase.isInstalling ? "关闭" : "取消") { finish() }
+                        Button(phase.isInstalling ? String(localized: "关闭") : String(localized: "取消")) { finish() }
                     }
                 }
         }
@@ -114,7 +114,7 @@ struct UserScriptInstallPromptView: View {
                     }.font(.footnote).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
                 }
             } else {
-                LoadingState(label: "正在下载并解析预览…")
+                LoadingState(label: String(localized: "正在下载并解析预览…"))
             }
             Button {
                 Task { await install() }

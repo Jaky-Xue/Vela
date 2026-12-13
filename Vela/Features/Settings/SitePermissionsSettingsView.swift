@@ -21,9 +21,9 @@ private enum PermissionChartDimension: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .byKind: return "按权限"
-        case .byHost: return "按网站"
-        case .byDay: return "近 7 日"
+        case .byKind: return String(localized: "按权限")
+        case .byHost: return String(localized: "按网站")
+        case .byDay: return String(localized: "近 7 日")
         }
     }
 }
@@ -147,7 +147,7 @@ struct SitePermissionsSettingsView: View {
                 env.systemPermissions.openSystemSettings()
             } label: {
                 HStack(spacing: 12) {
-                    SettingsActionLabel(title: "在 iOS 系统设置中管理全部权限", systemImage: "gear")
+                    SettingsActionLabel(title: String(localized: "在 iOS 系统设置中管理全部权限"), systemImage: "gear")
                     Spacer()
                     Image(systemName: "arrow.up.forward")
                         .font(.caption.weight(.semibold))
@@ -171,10 +171,10 @@ struct SitePermissionsSettingsView: View {
 
         return Section {
             SettingsMetricStrip(items: [
-                SettingsMetricItem(title: "总调用", value: "\(records.count)", accent: palette.accent),
-                SettingsMetricItem(title: "已允许", value: "\(allowedCount)", accent: Color(uiColor: .systemGreen)),
-                SettingsMetricItem(title: "已拒绝", value: "\(deniedCount)", accent: Color(uiColor: .systemRed)),
-                SettingsMetricItem(title: "网站数", value: "\(uniqueHosts)")
+                SettingsMetricItem(title: String(localized: "总调用"), value: "\(records.count)", accent: palette.accent),
+                SettingsMetricItem(title: String(localized: "已允许"), value: "\(allowedCount)", accent: Color(uiColor: .systemGreen)),
+                SettingsMetricItem(title: String(localized: "已拒绝"), value: "\(deniedCount)", accent: Color(uiColor: .systemRed)),
+                SettingsMetricItem(title: String(localized: "网站数"), value: "\(uniqueHosts)")
             ])
             .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
             .listRowBackground(Color.clear)
@@ -323,12 +323,12 @@ struct SitePermissionsSettingsView: View {
             if env.permissionAudit.records.isEmpty {
                 SettingsEmptyStateView(
                     symbol: "list.bullet.rectangle",
-                    title: "暂无使用记录"
+                    title: String(localized: "暂无使用记录")
                 )
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        filterChip(title: "全部", kind: nil)
+                        filterChip(title: String(localized: "全部"), kind: nil)
                         ForEach(SitePermissionKind.allCases) { kind in
                             filterChip(title: kind.displayName, kind: kind)
                         }
@@ -353,7 +353,7 @@ struct SitePermissionsSettingsView: View {
                 Button(role: .destructive) {
                     confirmClearingAudit = true
                 } label: {
-                    SettingsActionLabel(title: "清除权限记录", systemImage: "trash", isDestructive: true)
+                    SettingsActionLabel(title: String(localized: "清除权限记录"), systemImage: "trash", isDestructive: true)
                 }
             }
         } header: {
@@ -455,7 +455,7 @@ struct SitePermissionsSettingsView: View {
             if siteRules.isEmpty {
                 SettingsEmptyStateView(
                     symbol: "lock.shield",
-                    title: "暂无站点规则"
+                    title: String(localized: "暂无站点规则")
                 )
             } else {
                 ForEach(siteRules) { rule in

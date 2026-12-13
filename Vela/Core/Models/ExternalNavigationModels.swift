@@ -16,10 +16,10 @@ public enum ExternalNavigationOutcome: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .opened: return "已跳转"
-        case .blocked: return "已阻止"
-        case .stayedInBrowser: return "留在浏览器"
-        case .failedNotInstalled: return "未安装应用"
+        case .opened: return String(localized: "已跳转")
+        case .blocked: return String(localized: "已阻止")
+        case .stayedInBrowser: return String(localized: "留在浏览器")
+        case .failedNotInstalled: return String(localized: "未安装应用")
         }
     }
 }

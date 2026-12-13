@@ -291,8 +291,8 @@ extension BrowserShellView {
         } else {
             EmptyState(
                 systemImage: "square.on.square",
-                title: "没有标签页",
-                actionTitle: "新建标签页",
+                title: String(localized: "没有标签页"),
+                actionTitle: String(localized: "新建标签页"),
                 action: { tabManager.createTab(openSource: .user) }
             )
             .safeAreaInset(edge: .top) { padTopClearance }

@@ -150,9 +150,9 @@ struct NovelReaderView: View {
                 } else {
                     EmptyState(
                         systemImage: "book.closed",
-                        title: "无法打开这一章",
-                        message: statusMessage ?? "这一页没有正文。",
-                        actionTitle: "在浏览器中打开",
+                        title: String(localized: "无法打开这一章"),
+                        message: statusMessage ?? String(localized: "这一页没有正文。"),
+                        actionTitle: String(localized: "在浏览器中打开"),
                         action: openCurrentInBrowser
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -256,11 +256,11 @@ struct NovelReaderView: View {
             .accessibilityLabel("关闭小说模式")
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(currentBook.title.isEmpty ? "小说" : currentBook.title)
+                Text(currentBook.title.isEmpty ? String(localized: "小说") : currentBook.title)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(palette.primaryText)
                     .lineLimit(1)
-                Text(chapter?.title ?? "正在载入…")
+                Text(chapter?.title ?? String(localized: "正在载入…"))
                     .font(.caption2)
                     .foregroundStyle(palette.secondaryText)
                     .lineLimit(1)
@@ -926,9 +926,9 @@ private enum NovelReadingAppearance: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .system: return "跟随系统"
-        case .light: return "浅色"
-        case .dark: return "深色"
+        case .system: return String(localized: "跟随系统")
+        case .light: return String(localized: "浅色")
+        case .dark: return String(localized: "深色")
         }
     }
 

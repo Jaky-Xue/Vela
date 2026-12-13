@@ -74,7 +74,7 @@ extension BrowserShellView {
         guard NovelModeService.isLikelyNovel(activeTab?.url ?? ""),
               let tab = activeTab, !tab.isHome,
               let webView = tabManager.webView(for: tab.id) else {
-            novelNotice = "这个页面看起来不是小说章节。打开一本小说的正文页后再试。"
+            novelNotice = String(localized: "这个页面看起来不是小说章节。打开一本小说的正文页后再试。")
             return
         }
 
@@ -87,7 +87,7 @@ extension BrowserShellView {
 
         Task { @MainActor in
             guard let library = await env.novelLibrary(privateMode: isPrivate) else {
-                novelNotice = "私密模式下无法创建独立的小说存储。"
+                novelNotice = String(localized: "私密模式下无法创建独立的小说存储。")
                 return
             }
             let chapterURL = tab.url
@@ -102,7 +102,7 @@ extension BrowserShellView {
             guard !Task.isCancelled, identity.matches(activeTab),
                   !isPrivate || generation == env.privateNovelSessionGeneration else { return }
             guard var extraction else {
-                novelNotice = "没能从这一页提取出正文。它可能不是章节页，或正文由脚本动态加载。"
+                novelNotice = String(localized: "没能从这一页提取出正文。它可能不是章节页，或正文由脚本动态加载。")
                 return
             }
             if !extraction.nextPageUrl.isEmpty {
@@ -116,7 +116,7 @@ extension BrowserShellView {
                       !isPrivate || generation == env.privateNovelSessionGeneration else { return }
             }
             guard let opened = library.open(extraction) else {
-                novelNotice = "这一章无法加入书架，请稍后再试。"
+                novelNotice = String(localized: "这一章无法加入书架，请稍后再试。")
                 return
             }
             openNovel(
@@ -162,7 +162,7 @@ extension BrowserShellView {
         let sourceTabId = activeTab?.id ?? ""
         Task { @MainActor in
             guard let library = await env.novelLibrary(privateMode: isPrivate) else {
-                novelNotice = "私密模式下无法创建独立的小说存储。"
+                novelNotice = String(localized: "私密模式下无法创建独立的小说存储。")
                 return
             }
             guard !isPrivate || generation == env.privateNovelSessionGeneration else { return }

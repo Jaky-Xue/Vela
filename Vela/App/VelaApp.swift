@@ -269,13 +269,13 @@ private struct BrowserWindowRoot: View {
                 // content, so it passes the same check the in-app switch does.
                 let env = environment
                 Task { @MainActor in
-                    switch await env.requestPrivateAccess(reason: "打开无痕标签页") {
+                    switch await env.requestPrivateAccess(reason: String(localized: "打开无痕标签页")) {
                     case .granted:
                         env.tabManager.createTab(privacyMode: .private, openSource: .user)
                     case .unavailable:
-                        env.privateAccessNotice = "此设备未设置密码或面容 ID / 触控 ID，无法验证身份并打开无痕标签页。"
+                        env.privateAccessNotice = String(localized: "此设备未设置密码或面容 ID / 触控 ID，无法验证身份并打开无痕标签页。")
                     case .failed:
-                        env.privateAccessNotice = "验证未通过，没有打开无痕标签页。"
+                        env.privateAccessNotice = String(localized: "验证未通过，没有打开无痕标签页。")
                     case .cancelled:
                         break
                     }

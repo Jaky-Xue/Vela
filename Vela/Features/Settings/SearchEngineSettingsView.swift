@@ -136,7 +136,7 @@ struct SearchEngineSettingsView: View {
                 }
 
                 SettingsSolidButton(
-                    title: "添加自定义引擎",
+                    title: String(localized: "添加自定义引擎"),
                     symbol: "plus",
                     tone: .tinted,
                     compact: true
@@ -152,7 +152,7 @@ struct SearchEngineSettingsView: View {
             Section {
                 let suggestions = env.settings.preferences.searchEngine.searchSuggestions
                 SettingsToggleRow(
-                    title: "搜索建议",
+                    title: String(localized: "搜索建议"),
                     symbol: "magnifyingglass",
                     isOn: Binding(
                         get: { suggestions.regularEnabled },
@@ -161,7 +161,7 @@ struct SearchEngineSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: "历史与书签",
+                    title: String(localized: "历史与书签"),
                     symbol: "bookmark.fill",
                     tint: Color(uiColor: .systemOrange),
                     isOn: Binding(
@@ -178,7 +178,7 @@ struct SearchEngineSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: "已打开标签",
+                    title: String(localized: "已打开标签"),
                     symbol: "square.on.square.fill",
                     tint: Color(uiColor: .systemIndigo),
                     isOn: Binding(
@@ -193,7 +193,7 @@ struct SearchEngineSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: "联网推荐",
+                    title: String(localized: "联网推荐"),
                     symbol: "globe",
                     tint: Color(uiColor: .systemGreen),
                     isOn: Binding(
@@ -265,7 +265,7 @@ private struct CustomSearchEngineForm: View {
                         .keyboardType(.URL)
                 }
             }
-            .navigationTitle(engine == nil ? "添加搜索引擎" : "编辑搜索引擎")
+            .navigationTitle(engine == nil ? String(localized: "添加搜索引擎") : String(localized: "编辑搜索引擎"))
             .navigationBarTitleDisplayMode(.inline)
             .settingsList()
             .browserKeyboardDismissToolbar()

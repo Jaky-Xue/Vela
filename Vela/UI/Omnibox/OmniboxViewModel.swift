@@ -87,7 +87,7 @@ struct OmniboxSuggestionEngine {
                     id: "url:\(url.absoluteString)",
                     kind: .url,
                     title: url.absoluteString,
-                    subtitle: Self.isLanHost(host) ? "打开局域网地址" : "打开网址",
+                    subtitle: Self.isLanHost(host) ? String(localized: "打开局域网地址") : String(localized: "打开网址"),
                     host: host,
                     completion: url.absoluteString
                 )

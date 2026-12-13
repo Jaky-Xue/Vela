@@ -36,13 +36,13 @@ public enum OmniboxSection: String, CaseIterable, Codable, Sendable, Identifiabl
 
     public var title: String {
         switch self {
-        case .directAccess: return "直接访问"
-        case .openTabs: return "已打开标签"
-        case .bookmarks: return "书签"
-        case .searchHistory: return "搜索记录"
-        case .browsingHistory: return "历史记录"
-        case .search: return "搜索"
-        case .remote: return "联网建议"
+        case .directAccess: return String(localized: "直接访问")
+        case .openTabs: return String(localized: "已打开标签")
+        case .bookmarks: return String(localized: "书签")
+        case .searchHistory: return String(localized: "搜索记录")
+        case .browsingHistory: return String(localized: "历史记录")
+        case .search: return String(localized: "搜索")
+        case .remote: return String(localized: "联网建议")
         }
     }
 
@@ -301,8 +301,8 @@ public enum OmniboxClipboardHint: Equatable, Sendable {
 
     public var text: String {
         switch self {
-        case .pasteAndGo: return "粘贴并前往"
-        case .pasteAndSearch: return "粘贴并搜索"
+        case .pasteAndGo: return String(localized: "粘贴并前往")
+        case .pasteAndSearch: return String(localized: "粘贴并搜索")
         }
     }
 

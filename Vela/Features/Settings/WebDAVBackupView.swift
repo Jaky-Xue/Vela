@@ -66,20 +66,20 @@ struct WebDAVBackupView: View {
     var body: some View {
         List {
             Section {
-                serverField("服务器地址") {
+                serverField(String(localized: "服务器地址")) {
                     TextField("服务器地址", text: $serverURL, prompt: Text("https://dav.example.com/dav/"))
                         .keyboardType(.URL)
                         .textContentType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
-                serverField("用户名") {
+                serverField(String(localized: "用户名")) {
                     TextField("用户名", text: $username, prompt: Text(" "))
                         .textContentType(.username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
-                serverField("密码或应用密码") {
+                serverField(String(localized: "密码或应用密码")) {
                     SecureField("密码或应用密码", text: $password, prompt: Text(" "))
                         .textContentType(.password)
                 }
@@ -97,7 +97,7 @@ struct WebDAVBackupView: View {
 
             Section {
                 SettingsToggleRow(
-                    title: "自动双向同步",
+                    title: String(localized: "自动双向同步"),
                     symbol: "arrow.triangle.2.circlepath",
                     tint: Color(uiColor: .systemGreen),
                     isOn: Binding(
@@ -150,7 +150,7 @@ struct WebDAVBackupView: View {
                 .padding(.vertical, 4)
 
                 SettingsSolidButton(
-                    title: env.webdavSync.isSyncing ? "正在双向同步…" : "立即双向同步",
+                    title: env.webdavSync.isSyncing ? String(localized: "正在双向同步…") : String(localized: "立即双向同步"),
                     symbol: "arrow.triangle.2.circlepath.circle",
                     tone: .accent,
                     isLoading: env.webdavSync.isSyncing,
@@ -178,14 +178,14 @@ struct WebDAVBackupView: View {
                 Button {
                     run("正在连接…") { try await testConnection() }
                 } label: {
-                    SettingsActionLabel(title: "测试连接", systemImage: "network")
+                    SettingsActionLabel(title: String(localized: "测试连接"), systemImage: "network")
                 }
                 .disabled(!canConnect)
 
                 Button {
                     run("正在备份…") { try await backUp() }
                 } label: {
-                    SettingsActionLabel(title: "立即备份", systemImage: "icloud.and.arrow.up")
+                    SettingsActionLabel(title: String(localized: "立即备份"), systemImage: "icloud.and.arrow.up")
                 }
                 .disabled(!canConnect)
 
@@ -194,7 +194,7 @@ struct WebDAVBackupView: View {
                 Button {
                     confirmsRestore = true
                 } label: {
-                    SettingsActionLabel(title: "从备份恢复", systemImage: "icloud.and.arrow.down")
+                    SettingsActionLabel(title: String(localized: "从备份恢复"), systemImage: "icloud.and.arrow.down")
                 }
                 .disabled(!canConnect)
             } header: {
@@ -222,7 +222,7 @@ struct WebDAVBackupView: View {
                 Button(role: .destructive) {
                     forget()
                 } label: {
-                    SettingsActionLabel(title: "清除本机账号信息", systemImage: "trash", isDestructive: true)
+                    SettingsActionLabel(title: String(localized: "清除本机账号信息"), systemImage: "trash", isDestructive: true)
                 }
                 .disabled(serverURL.isEmpty && username.isEmpty && password.isEmpty)
             }

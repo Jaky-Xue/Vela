@@ -15,8 +15,8 @@ public enum SitePermissionDecision: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .allowed: return "允许"
-        case .denied: return "拒绝"
+        case .allowed: return String(localized: "允许")
+        case .denied: return String(localized: "拒绝")
         }
     }
 }
@@ -38,10 +38,10 @@ public enum SitePermissionScope: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .once: return "一次"
-        case .session: return "本次会话"
-        case .site: return "此网站"
-        case .default: return "默认规则"
+        case .once: return String(localized: "一次")
+        case .session: return String(localized: "本次会话")
+        case .site: return String(localized: "此网站")
+        case .default: return String(localized: "默认规则")
         }
     }
 }
@@ -54,9 +54,9 @@ public enum SitePermissionEventType: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .request: return "请求授权"
-        case .usage: return "实际调用"
-        case .systemDenied: return "系统未授权"
+        case .request: return String(localized: "请求授权")
+        case .usage: return String(localized: "实际调用")
+        case .systemDenied: return String(localized: "系统未授权")
         }
     }
 }

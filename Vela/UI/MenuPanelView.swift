@@ -32,6 +32,7 @@ struct MenuPanelView: View {
     var settings: SettingsService
     @Environment(\.browserPalette) private var palette
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.layoutDirection) private var layoutDirection
 
     /// Whether the panel's target is a loaded page — `false` greys out every
     /// action that needs one.
@@ -90,7 +91,11 @@ struct MenuPanelView: View {
 
     private var columnSpacing: CGFloat { BrowserSpacing.compact }
     private var rowSpacing: CGFloat { BrowserSpacing.regular + 2 }
-    private var minimumCellWidth: CGFloat { dynamicTypeSize.isAccessibilitySize ? 120 : 58 }
+    private var minimumCellWidth: CGFloat {
+        if dynamicTypeSize.isAccessibilitySize { return 120 }
+        let language = Bundle.main.preferredLocalizations.first?.split(separator: "-").first
+        return language == "zh" || language == "ja" || language == "ko" ? 58 : 76
+    }
 
     /// The grid's cell geometry, derived from the width it was laid out at.
     private struct GridMetrics {
@@ -121,7 +126,8 @@ struct MenuPanelView: View {
     private func slotCenter(at index: Int) -> CGPoint? {
         guard let metrics = gridMetrics else { return nil }
         let row = index / metrics.columns
-        let column = index % metrics.columns
+        let logicalColumn = index % metrics.columns
+        let column = layoutDirection == .rightToLeft ? metrics.columns - 1 - logicalColumn : logicalColumn
         return CGPoint(
             x: metrics.origin.x + CGFloat(column) * (metrics.cellWidth + columnSpacing) + metrics.cellWidth / 2,
             y: metrics.origin.y + CGFloat(row) * (metrics.cellHeight + rowSpacing) + metrics.cellHeight / 2
@@ -132,10 +138,11 @@ struct MenuPanelView: View {
     /// slot, so carrying a tile below the grid sends it to the end.
     private func slotIndex(at point: CGPoint, count: Int) -> Int? {
         guard let metrics = gridMetrics, count > 0 else { return nil }
-        let column = min(
+        let physicalColumn = min(
             max(Int((point.x - metrics.origin.x) / (metrics.cellWidth + columnSpacing)), 0),
             metrics.columns - 1
         )
+        let column = layoutDirection == .rightToLeft ? metrics.columns - 1 - physicalColumn : physicalColumn
         let row = max(Int((point.y - metrics.origin.y) / (metrics.cellHeight + rowSpacing)), 0)
         return min(row * metrics.columns + column, count - 1)
     }
@@ -283,7 +290,7 @@ struct MenuPanelView: View {
                     Image(systemName: canActOnPage ? "globe" : "square.grid.2x2")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(palette.accent)
-                    Text(pageTitle.isEmpty ? "菜单" : pageTitle)
+                    Text(pageTitle.isEmpty ? String(localized: "菜单") : pageTitle)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(palette.primaryText)
                         .lineLimit(1)
@@ -403,7 +410,7 @@ struct MenuPanelView: View {
                 Button("跟随系统外观", systemImage: "circle.lefthalf.filled") {
                     BrowserHaptics.selection()
                     settings.setAppearanceMode(.system)
-                    showToggleNotice("外观已跟随系统")
+                    showToggleNotice(String(localized: "外观已跟随系统"))
                 }
             }
             if let action = tile.action,
@@ -416,11 +423,11 @@ struct MenuPanelView: View {
         }
         .accessibilityLabel(tile.title)
         .accessibilityValue(
-            !enabled ? "不可用" : (tile.action?.isSwitch == true)
-                ? (modeIsOn(tile) ? "已开启" : "已关闭")
+            !enabled ? String(localized: "不可用") : (tile.action?.isSwitch == true)
+                ? (modeIsOn(tile) ? String(localized: "已开启") : String(localized: "已关闭"))
                 : ""
         )
-        .accessibilityHint(draggingTileID == nil ? "长按并拖动可排序" : "")
+        .accessibilityHint(draggingTileID == nil ? String(localized: "长按并拖动可排序") : "")
     }
 
     /// The tile itself, without the button or the gesture: the grid draws it
@@ -503,9 +510,10 @@ struct MenuPanelView: View {
                 }
                 .animation(BrowserMotion.press(reduceMotion), value: isModeOn)
 
-            Text(tile.menuTitle)
+            Text(tile.title)
                 .font(BrowserTypography.caption.weight(.medium))
-                .lineLimit(1)
+                .lineLimit(2, reservesSpace: true)
+                .minimumScaleFactor(0.8)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(palette.primaryText)
         }
@@ -553,9 +561,9 @@ struct MenuPanelView: View {
         let message: String
         switch action {
         case .darkMode:
-            message = turnedOn ? "已切换 · 深色模式" : "已切换 · 浅色模式"
+            message = turnedOn ? String(localized: "已切换 · 深色模式") : String(localized: "已切换 · 浅色模式")
         case .secureDns:
-            message = turnedOn ? "已开启 · 安全 DNS" : "已关闭 · 安全 DNS"
+            message = turnedOn ? String(localized: "已开启 · 安全 DNS") : String(localized: "已关闭 · 安全 DNS")
         default:
             message = "\(turnedOn ? "已开启" : "已关闭") · \(action.title)"
         }

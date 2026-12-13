@@ -15,14 +15,15 @@ import UIKit
 struct GeneralSettingsView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
+    @Environment(\.openURL) private var openURL
 
     private static let retentionChoices: [(String, Int)] = [
-        ("不清理", 0),
-        ("7 天", 7),
-        ("30 天", 30),
-        ("90 天", 90),
-        ("180 天", 180),
-        ("1 年", 365)
+        (String(localized: "不清理"), 0),
+        (String(localized: "7 天"), 7),
+        (String(localized: "30 天"), 30),
+        (String(localized: "90 天"), 90),
+        (String(localized: "180 天"), 180),
+        (String(localized: "1 年"), 365)
     ]
 
     private let threeColumns = [
@@ -41,6 +42,18 @@ struct GeneralSettingsView: View {
 
     var body: some View {
         List {
+            Section {
+                Button {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        openURL(url)
+                    }
+                } label: {
+                    Label("应用语言", systemImage: "globe")
+                }
+            } footer: {
+                Text("在 iOS 设置中选择 Vela 的首选语言。")
+            }
+
             // MARK: 界面布局
             Section {
                 HStack(spacing: 10) {
@@ -65,7 +78,7 @@ struct GeneralSettingsView: View {
             // MARK: 标签与记录
             Section {
                 SettingsToggleRow(
-                    title: "不保留标签页",
+                    title: String(localized: "不保留标签页"),
                     symbol: "1.square.fill",
                     tint: Color(uiColor: .systemOrange),
                     isOn: Binding(
@@ -75,7 +88,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: "切后台清空",
+                    title: String(localized: "切后台清空"),
                     symbol: "flame.fill",
                     tint: Color(uiColor: .systemRed),
                     isOn: Binding(
@@ -85,7 +98,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: "启动恢复标签",
+                    title: String(localized: "启动恢复标签"),
                     symbol: "arrow.counterclockwise",
                     isOn: Binding(
                         get: { env.settings.preferences.restoreTabsOnLaunch },
@@ -95,7 +108,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: "后台开新标签",
+                    title: String(localized: "后台开新标签"),
                     symbol: "rectangle.stack.badge.plus",
                     isOn: Binding(
                         get: { env.settings.preferences.openNewTabsInBackground },
@@ -105,7 +118,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: "记录最近关闭",
+                    title: String(localized: "记录最近关闭"),
                     symbol: "clock.arrow.circlepath",
                     isOn: Binding(
                         get: { env.settings.preferences.recentlyClosedKept },
@@ -115,7 +128,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: "不保留历史",
+                    title: String(localized: "不保留历史"),
                     symbol: "eye.slash.fill",
                     tint: Color(uiColor: .systemIndigo),
                     isOn: Binding(
@@ -150,7 +163,7 @@ struct GeneralSettingsView: View {
             // MARK: 网页与手势
             Section {
                 SettingsToggleRow(
-                    title: "双指缩放",
+                    title: String(localized: "双指缩放"),
                     symbol: "arrow.up.left.and.arrow.down.right",
                     isOn: Binding(
                         get: { env.settings.preferences.allowsPinchZoom },
@@ -162,7 +175,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: "避开状态栏",
+                    title: String(localized: "避开状态栏"),
                     symbol: "rectangle.topthird.inset.filled",
                     isOn: Binding(
                         get: { env.settings.preferences.topProtectionEnabled },
@@ -171,7 +184,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: "下拉刷新",
+                    title: String(localized: "下拉刷新"),
                     symbol: "arrow.clockwise",
                     isOn: Binding(
                         get: { env.settings.preferences.pullsToRefresh },

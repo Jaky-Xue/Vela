@@ -160,7 +160,8 @@ struct SettingsChoiceCard<Graphic: View>: View {
                     Text(title)
                         .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
                         .foregroundStyle(isSelected ? resolvedAccent : palette.primaryText)
-                        .lineLimit(1)
+                        .lineLimit(2, reservesSpace: true)
+                        .multilineTextAlignment(.center)
                         .minimumScaleFactor(0.8)
 
                     if let badge, !badge.isEmpty {
@@ -367,7 +368,7 @@ struct SettingsQuickToggleCard: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
 
-                    Text(isOn ? "已开启" : "已关闭")
+                    Text(isOn ? String(localized: "已开启") : String(localized: "已关闭"))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(isOn ? palette.onAccent.opacity(0.82) : palette.secondaryText)
                 }
@@ -649,7 +650,7 @@ struct SettingsQuickSwitchPill: View {
         }
         .buttonStyle(SettingsPressButtonStyle())
         .accessibilityAddTraits(isOn ? .isSelected : [])
-        .accessibilityValue(isOn ? "已开启" : "已关闭")
+        .accessibilityValue(isOn ? String(localized: "已开启") : String(localized: "已关闭"))
     }
 }
 

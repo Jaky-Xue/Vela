@@ -132,7 +132,7 @@ struct AppearanceSettingsView: View {
                     HStack(spacing: 11) {
                         if let customImage = BackgroundImageStore.load(stamp: backgroundImageStamp) {
                             WallpaperThumbButton(
-                                title: "自定义",
+                                title: String(localized: "自定义"),
                                 isSelected: true,
                                 accent: palette.accent
                             ) {
@@ -177,7 +177,7 @@ struct AppearanceSettingsView: View {
                             .font(.system(size: 16, weight: .medium))
                             .foregroundStyle(palette.accent)
                             .frame(width: 24)
-                        Text(backgroundImageStamp == nil ? "从相册选择壁纸" : "更换自定义壁纸")
+                        Text(backgroundImageStamp == nil ? String(localized: "从相册选择壁纸") : String(localized: "更换自定义壁纸"))
                             .foregroundStyle(palette.primaryText)
                         Spacer()
                         Image(systemName: "chevron.right")

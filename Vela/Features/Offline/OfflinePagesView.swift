@@ -32,8 +32,8 @@ struct OfflinePagesView: View {
             if pages.isEmpty {
                 EmptyState(
                     systemImage: "arrow.down.doc",
-                    title: "没有离线页面",
-                    message: "在网页上打开菜单，选择「保存离线页面」后，页面会出现在这里，没有网络时也能继续阅读。"
+                    title: String(localized: "没有离线页面"),
+                    message: String(localized: "在网页上打开菜单，选择「保存离线页面」后，页面会出现在这里，没有网络时也能继续阅读。")
                 )
                 .listRowBackground(Color.clear)
             } else {

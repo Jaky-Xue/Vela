@@ -97,6 +97,7 @@ jobs:
           fi
 
           python3 Scripts/validate_release_version.py "$APP_PATH/Info.plist"
+          python3 Scripts/validate_localizations.py "$APP_PATH"
 
           PACKAGE_DIR=$(mktemp -d)
           trap 'rm -rf "$PACKAGE_DIR"' EXIT

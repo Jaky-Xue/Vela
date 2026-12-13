@@ -34,8 +34,8 @@ struct DataTransferSettingsView: View {
             Section {
                 LazyVGrid(columns: twoColumns, spacing: 10) {
                     SettingsActionTile(
-                        title: "导出书签",
-                        subtitle: "HTML 文件",
+                        title: String(localized: "导出书签"),
+                        subtitle: String(localized: "HTML 文件"),
                         symbol: "square.and.arrow.up",
                         tint: Color(uiColor: .systemBlue)
                     ) {
@@ -43,8 +43,8 @@ struct DataTransferSettingsView: View {
                     }
 
                     SettingsActionTile(
-                        title: "导入书签",
-                        subtitle: "HTML 文件",
+                        title: String(localized: "导入书签"),
+                        subtitle: String(localized: "HTML 文件"),
                         symbol: "square.and.arrow.down",
                         tint: Color(uiColor: .systemTeal)
                     ) {
@@ -52,8 +52,8 @@ struct DataTransferSettingsView: View {
                     }
 
                     SettingsActionTile(
-                        title: "导出历史",
-                        subtitle: "JSON 文件",
+                        title: String(localized: "导出历史"),
+                        subtitle: String(localized: "JSON 文件"),
                         symbol: "clock.arrow.circlepath",
                         tint: Color(uiColor: .systemGreen)
                     ) {
@@ -61,8 +61,8 @@ struct DataTransferSettingsView: View {
                     }
 
                     SettingsActionTile(
-                        title: "导入历史",
-                        subtitle: "JSON 文件",
+                        title: String(localized: "导入历史"),
+                        subtitle: String(localized: "JSON 文件"),
                         symbol: "tray.and.arrow.down",
                         tint: Color(uiColor: .systemOrange)
                     ) {

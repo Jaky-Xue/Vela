@@ -303,7 +303,7 @@ struct OmniboxView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isLoading ? "停止" : "重新载入")
+            .accessibilityLabel(isLoading ? String(localized: "停止") : String(localized: "重新载入"))
         }
     }
 

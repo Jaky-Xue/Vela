@@ -50,8 +50,8 @@ struct HistoryView: View {
                 if searchResults.isEmpty {
                     EmptyState(
                         systemImage: "clock.arrow.circlepath",
-                        title: "没有匹配的记录",
-                        message: "换个关键词试试。"
+                        title: String(localized: "没有匹配的记录"),
+                        message: String(localized: "换个关键词试试。")
                     )
                     .listRowBackground(Color.clear)
                 } else {
@@ -64,8 +64,8 @@ struct HistoryView: View {
             } else if history.dayGroups.isEmpty {
                 EmptyState(
                     systemImage: "clock",
-                    title: "还没有浏览记录",
-                    message: "访问过的网页会显示在这里。"
+                    title: String(localized: "还没有浏览记录"),
+                    message: String(localized: "访问过的网页会显示在这里。")
                 )
                 .listRowBackground(Color.clear)
             } else {
@@ -162,7 +162,7 @@ struct HistoryView: View {
         .buttonStyle(.plain)
         // The inset-grouped style would otherwise uppercase the day name.
         .textCase(nil)
-        .accessibilityHint(folded ? "展开" : "折叠")
+        .accessibilityHint(folded ? String(localized: "展开") : String(localized: "折叠"))
     }
 
     /// Whether a day is folded.
