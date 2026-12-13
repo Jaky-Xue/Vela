@@ -412,8 +412,8 @@ struct BrowserWelcomeView: View {
                 name: "guide-\(device)-browser",
                 top: usesTopToolbar ? 0.04 : 0.06,
                 height: usesTopToolbar ? 0.72 : 0.78,
-                start: CGPoint(x: 0.03, y: 0.46),
-                end: CGPoint(x: usesTopToolbar ? 0.42 : 0.52, y: 0.46),
+                start: CGPoint(x: 0.03, y: usesTopToolbar ? 0.46 : 0.58),
+                end: CGPoint(x: usesTopToolbar ? 0.42 : 0.58, y: usesTopToolbar ? 0.46 : 0.58),
                 result: .init(name: "guide-\(device)-home", top: 0.0, height: usesTopToolbar ? 0.72 : 0.78),
                 effect: .edgeSwipeBack
             )
@@ -745,26 +745,28 @@ private struct WelcomeStageView: View {
             .offset(y: (1 - reveal) * 8)
 
             // Focused glowing omnibox pill
-            HStack(spacing: 8) {
+            HStack(spacing: 5) {
                 Image(systemName: engines[activeEngineIndex].1)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(engines[activeEngineIndex].2)
                 HStack(spacing: 1) {
                     Text(typed)
-                        .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
                         .foregroundStyle(palette.primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                     RoundedRectangle(cornerRadius: 1)
                         .fill(palette.accent)
-                        .frame(width: 1.8, height: 13)
+                        .frame(width: 1.6, height: 12)
                         .opacity(Int(t * 4) % 2 == 0 ? 1 : 0.25)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 15))
+                    .font(.system(size: 14))
                     .foregroundStyle(palette.accent)
             }
-            .padding(.horizontal, 12)
-            .frame(width: min(size.width * 0.84, 240), height: 36)
+            .padding(.horizontal, 9)
+            .frame(width: min(size.width * 0.90, 232), height: 34)
             .background(.ultraThinMaterial, in: Capsule())
             .overlay {
                 Capsule().strokeBorder(palette.accent.opacity(0.75), lineWidth: 1.4)
@@ -1036,6 +1038,9 @@ private struct WelcomeStageView: View {
         ]
         let activeIdx = t > 0.90 ? (Int((t - 0.90) / 0.44) % swatches.count) : 0
         let activeColor = swatches[activeIdx].1
+        let compactDock = size.width < 220
+        let dotSize: CGFloat = compactDock ? 19 : 24
+        let dotSpacing: CGFloat = compactDock ? 8 : 11
 
         return ZStack(alignment: .bottom) {
             // Subtle ambient tint wash reflecting selected theme
@@ -1046,8 +1051,8 @@ private struct WelcomeStageView: View {
             )
 
             // Floating Liquid Glass palette dock
-            VStack(spacing: 7) {
-                HStack(spacing: 11) {
+            VStack(spacing: 6) {
+                HStack(spacing: dotSpacing) {
                     ForEach(Array(swatches.enumerated()), id: \.offset) { idx, item in
                         let selected = idx == activeIdx
                         Circle()
@@ -1058,15 +1063,15 @@ private struct WelcomeStageView: View {
                                     endPoint: .bottomTrailing
                                 )
                             )
-                            .frame(width: 24, height: 24)
+                            .frame(width: dotSize, height: dotSize)
                             .overlay {
                                 if selected {
                                     Circle()
-                                        .strokeBorder(.white, lineWidth: 2.2)
+                                        .strokeBorder(.white, lineWidth: 2.0)
                                         .padding(1.5)
                                 }
                             }
-                            .scaleEffect(selected ? 1.20 : 0.92)
+                            .scaleEffect(selected ? 1.18 : 0.92)
                             .shadow(color: item.1.opacity(selected ? 0.55 : 0.22), radius: selected ? 7 : 3)
                     }
                 }
@@ -1074,17 +1079,17 @@ private struct WelcomeStageView: View {
                     .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(palette.primaryText)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.horizontal, compactDock ? 12 : 16)
+            .padding(.vertical, 9)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.55), lineWidth: 0.8)
             }
             .shadow(color: .black.opacity(0.16), radius: 14, y: 6)
             .offset(y: (1 - reveal) * 14)
             .opacity(Double(reveal))
-            .padding(.bottom, 16)
+            .padding(.bottom, 14)
         }
     }
 
@@ -1191,7 +1196,8 @@ private struct WelcomeStageView: View {
         completing: Bool,
         size: CGSize
     ) -> some View {
-        let anchorY = screenPoint(frame.start, in: size).y
+        let baseY = screenPoint(frame.start, in: size).y
+        let anchorY = usesTopToolbar ? baseY : max(112, baseY - 40)
         return Group {
             if progress > 0.01 {
                 EdgeSwipeBackIndicator(
@@ -1202,6 +1208,7 @@ private struct WelcomeStageView: View {
                     touchY: anchorY
                 )
                 .frame(width: size.width, height: size.height)
+                .scaleEffect(usesTopToolbar ? 0.94 : 0.84, anchor: .leading)
             }
         }
     }
