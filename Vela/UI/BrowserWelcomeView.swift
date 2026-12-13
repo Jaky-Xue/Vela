@@ -2,9 +2,10 @@
 //  BrowserWelcomeView.swift
 //  Vela
 //
-//  Interactive onboarding tour showcasing crisp iPhone and iPad captures with
-//  choreographed touch-ripple, swipe-trail, live gesture feedback, and
-//  crossfade animations across all 8 steps.
+//  Refactored interactive onboarding tour showcasing crisp iPhone & iPad
+//  captures inside a studio device stage with 8 bespoke choreographed
+//  animations matching Vela's live Liquid Glass UI, large tab deck, and
+//  global edge-swipe-back physics.
 //
 
 import SwiftUI
@@ -18,6 +19,7 @@ struct BrowserWelcomeView: View {
 
     var onFinish: () -> Void
     @Environment(\.browserPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -33,35 +35,35 @@ struct BrowserWelcomeView: View {
 
     private let titles = [
         "从一次搜索开始",
-        "让标签页井井有条",
-        "把喜欢的网站留下",
-        "按你的习惯浏览",
+        "丝滑大卡片标签总览",
+        "收藏与书签随手整理",
+        "无痕浏览与隐私保护",
         "把 Vela 调成你的样子",
-        "收起和唤回工具栏",
-        "从工具栏返回主页",
-        "从左边缘侧滑返回"
+        "手势收起与唤回工具栏",
+        "轻拖工具栏直达主页",
+        "全局边缘侧滑返回"
     ]
 
     private var descriptions: [String] { [
-        "轻点地址栏，输入关键词或网址。点搜索引擎图标，可以切换本次搜索使用的引擎。",
-        "横向滑动浏览标签页；直接向上拖动任意卡片即可动态关闭；长按弹出浮动编辑菜单，继续拖动可自由排序。",
-        "在菜单里将网站存入书签或添加到主页；主页收藏与书签栏均支持长按即出编辑菜单，拖动时自动隐藏并换位排序。",
-        "在菜单中使用无痕模式；在设置中管理网站权限、广告拦截、安全 DNS 与代理隔离。",
-        "从菜单进入设置，选择主题、背景与工具栏。历史与书签建议、已打开标签页建议默认关闭，需要时可在搜索引擎设置中开启。",
-        "在\(usesTopToolbar ? "顶部工具栏向上拖" : "底部工具栏向下拖")，松手收起工具栏。浏览网页时，向页面顶部滚动即可重新显示。",
-        "在\(usesTopToolbar ? "顶部工具栏向下拖" : "底部工具栏向上拖")，看到返回主页的提示后松手，即可打开主页标签页。",
-        "手指从屏幕左边缘向右滑，返回上一网页。在没有网页历史时，还可以返回来源标签页或主页。"
+        "轻点地址栏即可输入关键词或网址；轻点左侧搜索引擎图标，随时切换本次使用的搜索引擎。",
+        "左右流畅滑动浏览大卡片标签页；像清理后台一样直接上滑即可丝滑关闭，长按卡片可拖动排序。",
+        "在菜单里将常看网页存入书签或固定到主页；长按收藏项弹出编辑菜单，直接拖动即可换位排序。",
+        "随时在菜单开启无痕模式，浏览记录与站点数据完全隔离；在设置中还可精细管理广告拦截与安全 DNS。",
+        "进入设置自由搭配主题配色、流光背景与工具栏布局，让每一处液态玻璃与细节都契合你的习惯。",
+        "在\(usesTopToolbar ? "顶部工具栏向上轻拖" : "底部工具栏向下轻拖")即可收起工具栏，还你完整阅读视野；向上滚动页面即可自然唤回。",
+        "在\(usesTopToolbar ? "顶部工具栏向下轻拖" : "底部工具栏向上轻拖")，看到「释放后返回主页」提示后松手，立刻打开主页标签页。",
+        "在浏览器任意界面从屏幕左边缘向右轻滑，伴随弹性液态玻璃动效返回上一页、主页或优雅关闭当前层。"
     ] }
 
     private var actionBadges: [(symbol: String, label: String)] { [
-        ("magnifyingglass", "轻点地址栏"),
-        ("arrow.up.circle", "上拖关闭 · 长按排序"),
+        ("magnifyingglass", "轻点地址栏 · 切换引擎"),
+        ("rectangle.stack", "左右切换 · 上滑关闭"),
         ("bookmark.fill", "长按编辑 · 拖动排序"),
-        ("eyeglasses", "开启无痕"),
-        ("paintpalette", "个性外观"),
-        (usesTopToolbar ? "arrow.up" : "arrow.down", usesTopToolbar ? "向上轻拖" : "向下轻拖"),
-        (usesTopToolbar ? "arrow.down" : "arrow.up", usesTopToolbar ? "向下轻拖" : "向上轻拖"),
-        ("arrow.right", "左边缘右滑")
+        ("eyeglasses", "隐私隔离 · 无痕浏览"),
+        ("paintpalette.fill", "多套主题 · 自由定制"),
+        (usesTopToolbar ? "arrow.up.circle.fill" : "arrow.down.circle.fill", usesTopToolbar ? "向上轻拖收起" : "向下轻拖收起"),
+        (usesTopToolbar ? "arrow.down.circle.fill" : "arrow.up.circle.fill", usesTopToolbar ? "向下轻拖回主页" : "向上轻拖回主页"),
+        ("chevron.backward.circle.fill", "全局左边缘侧滑")
     ] }
 
     private var usesTopToolbar: Bool {
@@ -90,26 +92,28 @@ struct BrowserWelcomeView: View {
         .simultaneousGesture(stepSwipeGesture)
     }
 
+    // MARK: - Layouts
+
     private func regularLayout(viewportHeight: CGFloat) -> some View {
         let stageHeight = min(
-            usesTopToolbar ? 440 : 350,
-            max(240, viewportHeight * (usesTopToolbar ? 0.43 : 0.41))
+            usesTopToolbar ? 448 : 374,
+            max(250, viewportHeight * (usesTopToolbar ? 0.44 : 0.43))
         )
         return VStack(spacing: 0) {
             header
 
             ScrollView {
-                VStack(spacing: 24) {
+                VStack(spacing: 22) {
                     illustration(compact: false, height: stageHeight)
-                        .frame(maxWidth: usesTopToolbar ? 560 : 356)
-                        .padding(.top, 12)
+                        .frame(maxWidth: usesTopToolbar ? 580 : 364)
+                        .padding(.top, 8)
                         .accessibilityHidden(true)
 
                     copy(compact: false)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 24)
-                .padding(.bottom, 24)
+                .padding(.bottom, 20)
             }
             .scrollIndicators(.hidden)
 
@@ -123,14 +127,14 @@ struct BrowserWelcomeView: View {
             header
 
             HStack(alignment: .center, spacing: 24) {
-                illustration(compact: true, height: 220)
-                    .frame(maxWidth: 320)
+                illustration(compact: true, height: 226)
+                    .frame(maxWidth: 326)
                     .accessibilityHidden(true)
 
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
                     Spacer(minLength: 0)
                     copy(compact: true)
-                    Spacer(minLength: 8)
+                    Spacer(minLength: 6)
                     pager
                     primaryButton(minHeight: 44)
                     backButton
@@ -146,26 +150,36 @@ struct BrowserWelcomeView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 6) {
+            HStack(spacing: 7) {
                 Image(systemName: "sparkles")
-                    .font(.caption.weight(.semibold))
+                    .font(.caption.weight(.bold))
                     .foregroundStyle(palette.accent)
                 Text("Vela · 使用指南")
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.primaryText.opacity(0.86))
+                Text("\(step + 1)/\(Self.stepCount)")
+                    .font(.caption2.weight(.semibold).monospacedDigit())
                     .foregroundStyle(palette.secondaryText)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(palette.controlFill.opacity(0.75), in: Capsule())
             }
             Spacer()
             Button("跳过", action: onFinish)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(palette.secondaryText)
-                .frame(minWidth: 44, minHeight: 44)
+                .padding(.horizontal, 12)
+                .frame(minWidth: 44, minHeight: 36)
+                .background(palette.controlFill.opacity(0.55), in: Capsule())
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 22)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
     }
 
     private func copy(compact: Bool) -> some View {
         let badge = actionBadges[step]
-        return VStack(spacing: compact ? 8 : 12) {
+        return VStack(spacing: compact ? 7 : 11) {
             HStack(spacing: 6) {
                 Image(systemName: badge.symbol)
                     .font(.caption2.weight(.bold))
@@ -176,15 +190,19 @@ struct BrowserWelcomeView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
             .background(palette.accent.opacity(0.12), in: Capsule())
+            .overlay {
+                Capsule()
+                    .strokeBorder(palette.accent.opacity(0.22), lineWidth: 0.6)
+            }
 
             Text(titles[step])
-                .font(compact ? .title3.bold() : .title.bold())
+                .font(compact ? .title3.bold() : .title2.bold())
                 .accessibilityAddTraits(.isHeader)
 
             Text(descriptions[step])
                 .font(compact ? .footnote : .subheadline)
                 .foregroundStyle(palette.secondaryText)
-                .lineSpacing(compact ? 3 : 5)
+                .lineSpacing(compact ? 2.5 : 4.5)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: compact ? 400 : 440)
@@ -193,7 +211,7 @@ struct BrowserWelcomeView: View {
     }
 
     private var footer: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             pager
             primaryButton(minHeight: 52)
             backButton
@@ -204,14 +222,14 @@ struct BrowserWelcomeView: View {
     }
 
     private var pager: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 7) {
             ForEach(0..<titles.count, id: \.self) { index in
                 Button {
                     jumpToStep(index)
                 } label: {
                     Capsule()
                         .fill(index == step ? palette.accent : palette.secondaryText.opacity(0.22))
-                        .frame(width: index == step ? 26 : 7, height: 7)
+                        .frame(width: index == step ? 28 : 7, height: 7)
                 }
                 .buttonStyle(.plain)
             }
@@ -222,23 +240,41 @@ struct BrowserWelcomeView: View {
     }
 
     private func primaryButton(minHeight: CGFloat) -> some View {
-        Button {
-            if step == titles.count - 1 { onFinish() }
+        let isLast = step == titles.count - 1
+        return Button {
+            if isLast { onFinish() }
             else { changeStep(by: 1) }
         } label: {
-            Text(step == titles.count - 1 ? "开始浏览" : "下一步")
-                .font(.headline)
-                .foregroundStyle(palette.onAccent)
-                .frame(maxWidth: .infinity, minHeight: minHeight)
+            HStack(spacing: 7) {
+                Text(isLast ? "开始浏览" : "下一步")
+                    .font(.headline)
+                Image(systemName: isLast ? "sparkles" : "arrow.right")
+                    .font(.subheadline.weight(.bold))
+            }
+            .foregroundStyle(palette.onAccent)
+            .frame(maxWidth: .infinity, minHeight: minHeight)
+            .background(
+                LinearGradient(
+                    colors: [palette.accent, palette.accent.opacity(0.86)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: Capsule()
+            )
+            .overlay {
+                Capsule()
+                    .strokeBorder(Color.white.opacity(0.26), lineWidth: 0.7)
+            }
+            .shadow(color: palette.accent.opacity(colorScheme == .dark ? 0.36 : 0.24), radius: 14, y: 6)
         }
-        .buttonStyle(.borderedProminent)
-        .clipShape(Capsule())
+        .buttonStyle(.plain)
     }
 
     private var backButton: some View {
         Button("上一步") { changeStep(by: -1) }
             .font(.subheadline.weight(.medium))
-            .frame(minHeight: 34)
+            .foregroundStyle(palette.secondaryText)
+            .frame(minHeight: 32)
             .disabled(step == 0)
             .opacity(step == 0 ? 0 : 1)
             .accessibilityHidden(step == 0)
@@ -251,9 +287,10 @@ struct BrowserWelcomeView: View {
         return .asymmetric(
             insertion: .move(edge: insertionEdge)
                 .combined(with: .opacity)
-                .combined(with: .scale(scale: 0.97)),
+                .combined(with: .scale(scale: 0.96)),
             removal: .move(edge: removalEdge)
                 .combined(with: .opacity)
+                .combined(with: .scale(scale: 0.98))
         )
     }
 
@@ -288,7 +325,7 @@ struct BrowserWelcomeView: View {
     }
 
     private func illustration(compact: Bool, height: CGFloat) -> some View {
-        WelcomeScreenshot(
+        WelcomeStageView(
             frame: screenshot,
             animates: !reduceMotion && scenePhase == .active,
             usesTopToolbar: usesTopToolbar
@@ -298,102 +335,104 @@ struct BrowserWelcomeView: View {
         .transition(stepTransition)
     }
 
-    private var screenshot: WelcomeScreenshot.Frame {
+    // MARK: - Step Definitions
+
+    private var screenshot: WelcomeStageView.Frame {
         let device = usesTopToolbar ? "pad" : "phone"
         switch step {
         case 0:
-            // Home + search bar with live omnibox focus feedback
+            // Search & instant engine switch
             return .init(
                 name: "guide-\(device)-home",
-                top: usesTopToolbar ? 0 : 0.0,
-                height: usesTopToolbar ? 0.46 : 1.0,
-                start: CGPoint(x: usesTopToolbar ? 0.42 : 0.42, y: usesTopToolbar ? 0.068 : 0.946),
+                top: 0.0,
+                height: usesTopToolbar ? 0.56 : 1.0,
+                start: CGPoint(x: usesTopToolbar ? 0.42 : 0.44, y: usesTopToolbar ? 0.068 : 0.935),
                 effect: .searchFocus
             )
         case 1:
-            // Tabs overview + direct upward drag-to-close demonstration
+            // Large tab deck: horizontal browse + App Switcher upward fling-to-close
             return .init(
                 name: "guide-\(device)-tabs",
-                top: usesTopToolbar ? 0.01 : 0.03,
-                height: usesTopToolbar ? 0.56 : 0.68,
-                start: CGPoint(x: usesTopToolbar ? 0.36 : 0.30, y: usesTopToolbar ? 0.34 : 0.42),
-                end: CGPoint(x: usesTopToolbar ? 0.36 : 0.30, y: usesTopToolbar ? 0.12 : 0.14),
-                effect: .tabUpwardClose
+                top: 0.0,
+                height: usesTopToolbar ? 0.86 : 0.90,
+                start: CGPoint(x: 0.50, y: 0.54),
+                end: CGPoint(x: 0.50, y: 0.14),
+                effect: .tabDeckClose
             )
         case 2:
-            // Bookmarks & home favorites: hold-to-show floating menu, drag to reorder
+            // Bookmarks & favorites: hold for floating menu, drag to reorder
             return .init(
-                name: "guide-\(device)-menu",
-                top: usesTopToolbar ? 0.04 : 0.06,
-                height: usesTopToolbar ? 0.72 : 0.78,
-                start: CGPoint(x: usesTopToolbar ? 0.305 : 0.18, y: usesTopToolbar ? 0.195 : 0.252),
-                end: CGPoint(x: usesTopToolbar ? 0.52 : 0.52, y: usesTopToolbar ? 0.195 : 0.252),
-                horizontalCrop: usesTopToolbar ? 0.20...0.80 : 0...1,
+                name: "guide-\(device)-home",
+                top: usesTopToolbar ? 0.08 : 0.18,
+                height: usesTopToolbar ? 0.64 : 0.58,
+                start: CGPoint(x: usesTopToolbar ? 0.34 : 0.24, y: usesTopToolbar ? 0.38 : 0.42),
+                end: CGPoint(x: usesTopToolbar ? 0.58 : 0.62, y: usesTopToolbar ? 0.38 : 0.42),
                 effect: .bookmarkHoldMenu
             )
         case 3:
-            // Menu -> 无痕模式 -> Private Home crossfade + status pill
+            // Menu -> Private mode crossfade + frosted status pill
             return .init(
                 name: "guide-\(device)-menu",
                 top: usesTopToolbar ? 0.04 : 0.06,
-                height: usesTopToolbar ? 0.72 : 0.78,
-                start: CGPoint(x: usesTopToolbar ? 0.402 : 0.311, y: usesTopToolbar ? 0.578 : 0.668),
-                result: .init(name: "guide-phone-private", top: 0.06, height: 0.52),
-                horizontalCrop: usesTopToolbar ? 0.20...0.80 : 0...1,
+                height: usesTopToolbar ? 0.78 : 0.82,
+                start: CGPoint(x: usesTopToolbar ? 0.40 : 0.31, y: usesTopToolbar ? 0.56 : 0.65),
+                result: .init(name: "guide-phone-private", top: 0.04, height: 0.72),
+                horizontalCrop: usesTopToolbar ? 0.18...0.82 : 0...1,
                 effect: .privateModeToast
             )
         case 4:
-            // Settings -> 外观 row -> theme swatch bloom
+            // Settings -> Appearance -> live theme swatch bloom
             return .init(
                 name: "guide-\(device)-settings",
                 top: usesTopToolbar ? 0.02 : 0.04,
-                height: usesTopToolbar ? 0.74 : 0.78,
-                start: CGPoint(x: usesTopToolbar ? 0.20 : 0.28, y: usesTopToolbar ? 0.478 : 0.568),
+                height: usesTopToolbar ? 0.78 : 0.82,
+                start: CGPoint(x: usesTopToolbar ? 0.26 : 0.32, y: usesTopToolbar ? 0.46 : 0.54),
                 effect: .appearanceSwatches
             )
         case 5:
-            // Drag toolbar to collapse with live toolbar hide animation
+            // Toolbar drag to collapse + full-bleed expansion
             return browserScreenshot(
                 device: device,
                 start: CGPoint(x: 0.50, y: toolbarY),
-                end: CGPoint(x: 0.50, y: toolbarY + (usesTopToolbar ? -0.055 : 0.036)),
+                end: CGPoint(x: 0.50, y: toolbarY + (usesTopToolbar ? -0.055 : 0.042)),
                 effect: .toolbarCollapse
             )
         case 6:
-            // Drag toolbar toward center with "松手返回主页" pill -> Home
+            // Drag toolbar toward center -> "释放后返回主页" -> Home reveal
             return browserScreenshot(
                 device: device,
                 start: CGPoint(x: 0.50, y: toolbarY),
-                end: CGPoint(x: 0.50, y: toolbarY + (usesTopToolbar ? 0.22 : -0.22)),
-                result: .init(name: "guide-\(device)-home", top: usesTopToolbar ? 0.0 : 0.04, height: usesTopToolbar ? 0.46 : 0.52),
+                end: CGPoint(x: 0.50, y: toolbarY + (usesTopToolbar ? 0.20 : -0.20)),
+                result: .init(name: "guide-\(device)-home", top: 0.0, height: usesTopToolbar ? 0.56 : 0.66),
                 effect: .returnHomeHint
             )
         default:
-            // Left-edge swipe back with live page slide + curved back chevron
+            // Global left-edge swipe back with live elastic glass bezel + surface depth
             return .init(
                 name: "guide-\(device)-browser",
-                top: usesTopToolbar ? 0.05 : 0.08,
-                height: usesTopToolbar ? 0.60 : 0.60,
-                start: CGPoint(x: 0.028, y: 0.38),
-                end: CGPoint(x: usesTopToolbar ? 0.48 : 0.56, y: 0.38),
+                top: usesTopToolbar ? 0.04 : 0.06,
+                height: usesTopToolbar ? 0.72 : 0.78,
+                start: CGPoint(x: 0.03, y: 0.46),
+                end: CGPoint(x: usesTopToolbar ? 0.42 : 0.52, y: 0.46),
+                result: .init(name: "guide-\(device)-home", top: 0.0, height: usesTopToolbar ? 0.72 : 0.78),
                 effect: .edgeSwipeBack
             )
         }
     }
 
-    private var toolbarY: CGFloat { usesTopToolbar ? 0.068 : 0.948 }
+    private var toolbarY: CGFloat { usesTopToolbar ? 0.068 : 0.938 }
 
     private func browserScreenshot(
         device: String,
         start: CGPoint,
         end: CGPoint? = nil,
-        result: WelcomeScreenshot.Page? = nil,
-        effect: WelcomeScreenshot.AnimationEffect = .none
-    ) -> WelcomeScreenshot.Frame {
+        result: WelcomeStageView.Page? = nil,
+        effect: WelcomeStageView.AnimationEffect = .none
+    ) -> WelcomeStageView.Frame {
         .init(
             name: "guide-\(device)-\(usesTopToolbar ? "home" : "browser")",
-            top: usesTopToolbar ? 0.0 : 0.44,
-            height: usesTopToolbar ? 0.46 : 0.56,
+            top: usesTopToolbar ? 0.0 : 0.36,
+            height: usesTopToolbar ? 0.56 : 0.64,
             start: start,
             end: end,
             result: result,
@@ -402,13 +441,13 @@ struct BrowserWelcomeView: View {
     }
 }
 
-// MARK: - Animated Screenshot Showcase
+// MARK: - Choreographed Studio Stage
 
-private struct WelcomeScreenshot: View {
+private struct WelcomeStageView: View {
     enum AnimationEffect: Equatable {
         case none
         case searchFocus
-        case tabUpwardClose
+        case tabDeckClose
         case bookmarkHoldMenu
         case privateModeToast
         case appearanceSwatches
@@ -450,458 +489,863 @@ private struct WelcomeScreenshot: View {
     let usesTopToolbar: Bool
     @Environment(\.browserPalette) private var palette
     @Environment(\.colorScheme) private var colorScheme
-    @State private var started = Date()
+    @State private var started = Date.now
 
-    private static let cycleDuration: Double = 3.8
-    private static let cardCornerRadius: CGFloat = 24
+    /// Generous 3.1-second choreography cycle so each phase breathes naturally.
+    private let cycleDuration: Double = 3.1
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !animates)) { context in
-            let phase = animates
-                ? max(0, context.date.timeIntervalSince(started)).truncatingRemainder(dividingBy: Self.cycleDuration)
-                : 1.25
-            let rawBlend = min(1, max(0, min(phase - 1.65, 3.45 - phase) / 0.28))
-            let blend = easeInOutCubic(rawBlend)
-
-            GeometryReader { geometry in
-                let available = geometry.size
-                ZStack {
-                    if let result = frame.result, blend > 0.001 {
-                        picture(result, within: available, phase: nil, resultBlend: blend)
-                            .scaleEffect(0.985 + 0.015 * blend)
-                            .opacity(blend)
-                    }
-                    picture(frame.page, within: available, phase: phase, resultBlend: blend)
-                        .scaleEffect(frame.result == nil ? 1 : 1 - 0.015 * blend)
-                        .opacity(frame.result == nil ? 1 : 1 - blend)
+        Group {
+            if animates {
+                TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
+                    stage(phase: context.date.timeIntervalSince(started).truncatingRemainder(dividingBy: cycleDuration))
                 }
-                .frame(width: available.width, height: available.height)
+            } else {
+                stage(phase: nil)
             }
         }
-        .onAppear { started = Date() }
-        .onChange(of: animates) { _, active in if active { started = Date() } }
-        .allowsHitTesting(false)
+        .onAppear { started = Date.now }
     }
+
+    // MARK: - Stage Canvas
 
     @ViewBuilder
-    private func picture(_ page: Page, within available: CGSize, phase: Double?, resultBlend: Double) -> some View {
-        if let screenshot = UIImage(named: page.name) {
-            let ratio = screenshot.size.width / screenshot.size.height
-            let visibleWidth = page.horizontalCrop.upperBound - page.horizontalCrop.lowerBound
-            let fullHeight = min(available.width / (ratio * visibleWidth), available.height / page.height)
-            let width = fullHeight * ratio
-            let displayWidth = visibleWidth * width
-            let displayHeight = page.height * fullHeight
-            let dragProgress = phase.map { gestureProgress(for: $0) } ?? 0
+    private func stage(phase: Double?) -> some View {
+        let t = phase ?? 1.45
+        if let base = croppedImage(frame.page) {
+            let aspect = base.size.width / max(base.size.height, 1)
+            GeometryReader { geo in
+                let maxWidth = max(120, geo.size.width - 14)
+                let maxHeight = max(120, geo.size.height - 14)
+                let fittedWidth = min(maxWidth, maxHeight * aspect)
+                let fittedHeight = fittedWidth / max(aspect, 0.25)
+                let size = CGSize(width: fittedWidth, height: fittedHeight)
+                let outerRadius: CGFloat = usesTopToolbar ? 22 : 26
+                let innerRadius: CGFloat = usesTopToolbar ? 17 : 21
 
-            ZStack(alignment: .topLeading) {
-                // Underlying previous-page backdrop revealed during left-edge swipe back
-                if frame.effect == .edgeSwipeBack, phase != nil {
-                    palette.surface
-                        .overlay(alignment: .leading) {
-                            LinearGradient(
-                                colors: [palette.accent.opacity(0.14), .clear],
-                                startPoint: .leading,
-                                endPoint: .trailing
+                ZStack {
+                    // Ambient halo behind the studio bezel
+                    RoundedRectangle(cornerRadius: outerRadius + 8, style: .continuous)
+                        .fill(
+                            RadialGradient(
+                                colors: [
+                                    stageGlowColor(t: t).opacity(colorScheme == .dark ? 0.30 : 0.20),
+                                    stageGlowColor(t: t).opacity(0.0)
+                                ],
+                                center: .center,
+                                startRadius: 20,
+                                endRadius: max(fittedWidth, fittedHeight) * 0.72
                             )
-                        }
-                }
+                        )
+                        .frame(width: fittedWidth + 32, height: fittedHeight + 32)
+                        .blur(radius: 18)
 
-                Image(uiImage: screenshot)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: width, height: fullHeight)
-                    .offset(x: -page.horizontalCrop.lowerBound * width, y: -page.top * fullHeight)
-                    .frame(width: displayWidth, height: displayHeight, alignment: .topLeading)
-                    .offset(
-                        x: (frame.effect == .edgeSwipeBack && phase != nil)
-                            ? dragProgress * displayWidth * 0.24
-                            : 0
+                    // Outer metallic/glass studio bezel
+                    ZStack {
+                        screenContent(base: base, t: t, size: size)
+                            .frame(width: fittedWidth, height: fittedHeight)
+                            .clipShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
+                    }
+                    .padding(5)
+                    .background {
+                        RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: colorScheme == .dark
+                                        ? [Color(white: 0.22), Color(white: 0.11)]
+                                        : [Color.white.opacity(0.92), Color(white: 0.90).opacity(0.85)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(colorScheme == .dark ? 0.30 : 0.95),
+                                        palette.cardStroke.opacity(0.55),
+                                        Color.white.opacity(colorScheme == .dark ? 0.12 : 0.50)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 1.0
+                            )
+                    }
+                    .shadow(
+                        color: Color.black.opacity(colorScheme == .dark ? 0.44 : 0.16),
+                        radius: 26,
+                        y: 14
                     )
                     .shadow(
-                        color: Color.black.opacity(frame.effect == .edgeSwipeBack && dragProgress > 0.02 ? 0.22 : 0),
-                        radius: 12,
-                        x: -4
+                        color: stageGlowColor(t: t).opacity(colorScheme == .dark ? 0.22 : 0.10),
+                        radius: 14,
+                        y: 4
                     )
-
-                // Step-specific live interactive response layer
-                if let phase {
-                    effectOverlay(
-                        phase: phase,
-                        dragProgress: dragProgress,
-                        displaySize: CGSize(width: displayWidth, height: displayHeight)
-                    )
-                    gestureIndicator(phase: phase, width: width, height: fullHeight)
-                } else if frame.effect == .privateModeToast, resultBlend > 0.2 {
-                    privateModeToastOverlay(blend: resultBlend, displaySize: CGSize(width: displayWidth, height: displayHeight))
                 }
+                .frame(width: geo.size.width, height: geo.size.height)
             }
-            .frame(width: displayWidth, height: displayHeight, alignment: .topLeading)
-            .clipShape(.rect(cornerRadius: Self.cardCornerRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Self.cardCornerRadius, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(colorScheme == .dark ? 0.24 : 0.85),
-                                palette.secondaryText.opacity(colorScheme == .dark ? 0.22 : 0.16)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1.25
-                    )
-            }
-            .shadow(
-                color: Color.black.opacity(colorScheme == .dark ? 0.42 : 0.14),
-                radius: 22,
-                y: 11
-            )
         }
     }
 
-    // MARK: - Live Step Effects
+    private func stageGlowColor(t: Double) -> Color {
+        switch frame.effect {
+        case .privateModeToast:
+            return Color(red: 0.45, green: 0.36, blue: 0.92)
+        case .appearanceSwatches:
+            let swatches: [Color] = [
+                palette.accent,
+                Color(red: 0.16, green: 0.65, blue: 0.50),
+                Color(red: 0.88, green: 0.54, blue: 0.16),
+                Color(red: 0.50, green: 0.38, blue: 0.88)
+            ]
+            let idx = Int(max(0, (t - 0.85) / 0.52)) % swatches.count
+            return t > 0.85 ? swatches[idx] : palette.accent
+        default:
+            return palette.accent
+        }
+    }
+
+    // MARK: - Screen Layers & Effect Choreography
+
+    @ViewBuilder
+    private func screenContent(base: UIImage, t: Double, size: CGSize) -> some View {
+        let edgeProgress = frame.effect == .edgeSwipeBack ? edgeSwipeAmount(t: t) : 0
+        let edgeCompleting = frame.effect == .edgeSwipeBack && t >= 1.82 && t < 2.28
+        let edgeArmed = frame.effect == .edgeSwipeBack && edgeProgress >= 0.58
+
+        let crossfadeBlend: Double = {
+            switch frame.effect {
+            case .privateModeToast:
+                return smoothWindow(t, fadeInStart: 1.05, fadeInEnd: 1.42, fadeOutStart: 2.68, fadeOutEnd: 3.0)
+            case .returnHomeHint:
+                return smoothWindow(t, fadeInStart: 1.72, fadeInEnd: 2.02, fadeOutStart: 2.75, fadeOutEnd: 3.05)
+            default:
+                return 0
+            }
+        }()
+
+        ZStack {
+            // Underlying surface revealed during global edge-swipe-back
+            if frame.effect == .edgeSwipeBack, let destPage = frame.result, let destImg = croppedImage(destPage) {
+                Image(uiImage: destImg)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size.width, height: size.height)
+                    .scaleEffect(0.95 + 0.05 * edgeProgress)
+                    .opacity(Double(0.45 + 0.55 * edgeProgress))
+            }
+
+            // Primary surface with subtle interactive motion
+            Image(uiImage: base)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size.width, height: size.height)
+                .modifier(
+                    EdgeSwipeBackSurfaceModifier(
+                        progress: edgeProgress,
+                        isCompleting: edgeCompleting,
+                        reduceMotion: !animates
+                    )
+                )
+                .opacity(
+                    frame.effect == .edgeSwipeBack && t >= 1.98 && t < 2.62
+                        ? max(0, 1 - (t - 1.98) / 0.24)
+                        : 1
+                )
+
+            // Crossfade destination (Private mode / Home)
+            if crossfadeBlend > 0.005, let resultPage = frame.result, let resultImg = croppedImage(resultPage) {
+                Image(uiImage: resultImg)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size.width, height: size.height)
+                    .scaleEffect(0.985 + 0.015 * CGFloat(crossfadeBlend))
+                    .opacity(crossfadeBlend)
+            }
+
+            // Step-specific live UI choreography
+            effectOverlay(t: t, size: size, edgeProgress: edgeProgress, edgeArmed: edgeArmed, edgeCompleting: edgeCompleting)
+
+            // Tactile Liquid Glass fingertip & motion trail
+            fingertipOverlay(t: t, size: size)
+        }
+        .clipped()
+    }
 
     @ViewBuilder
     private func effectOverlay(
-        phase: Double,
-        dragProgress: CGFloat,
-        displaySize: CGSize
+        t: Double,
+        size: CGSize,
+        edgeProgress: CGFloat,
+        edgeArmed: Bool,
+        edgeCompleting: Bool
     ) -> some View {
-        let postTap: CGFloat = CGFloat(animates ? easeInOutCubic(min(1, max(0, min((phase - 0.78) / 0.30, (3.35 - phase) / 0.30)))) : 1.0)
-
         switch frame.effect {
         case .searchFocus:
-            if postTap > 0.01 {
-                VStack(spacing: 6) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(palette.accent)
-                        Text("vela.browser")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(palette.primaryText)
-                        Spacer()
-                        Text("切换引擎")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(palette.accent)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(palette.accent.opacity(0.14), in: Capsule())
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(palette.accent.opacity(0.45), lineWidth: 1)
-                    }
-                    .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
-                }
-                .padding(.horizontal, 14)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: usesTopToolbar ? .top : .bottom)
-                .padding(usesTopToolbar ? .top : .bottom, 14)
-                .scaleEffect(0.92 + 0.08 * postTap)
-                .opacity(Double(postTap))
-            }
-
-        case .tabUpwardClose:
-            // Demonstrates direct upward drag-to-close on a live floating tab card
-            let cardLift = dragProgress * displaySize.height * 0.42
-            let flyOut: CGFloat = CGFloat(animates ? easeInOutCubic(min(1, max(0, (phase - 1.50) / 0.35))) : 0)
-            let resetFade: CGFloat = CGFloat(animates ? min(1, max(0, (3.65 - phase) / 0.20)) : 1)
-            let cardOpacity = Double((1 - flyOut) * resetFade)
-            let armed = dragProgress > 0.42
-
-            if cardOpacity > 0.01 {
-                VStack(spacing: 6) {
-                    ZStack(alignment: .top) {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(.ultraThinMaterial)
-                            .overlay {
-                                VStack(spacing: 6) {
-                                    RoundedRectangle(cornerRadius: 4)
-                                        .fill(palette.accent.opacity(0.22))
-                                        .frame(height: 12)
-                                    RoundedRectangle(cornerRadius: 4)
-                                        .fill(palette.secondaryText.opacity(0.16))
-                                        .frame(height: 8)
-                                    RoundedRectangle(cornerRadius: 4)
-                                        .fill(palette.secondaryText.opacity(0.12))
-                                        .frame(height: 8)
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(10)
-                            }
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .strokeBorder(armed ? Color.red.opacity(0.8) : palette.accent.opacity(0.6), lineWidth: 1.5)
-                            }
-
-                        if armed {
-                            Label("松手关闭", systemImage: "arrow.up.circle.fill")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Color.red.opacity(0.92), in: Capsule())
-                                .padding(.top, 8)
-                        }
-                    }
-                    .frame(width: displaySize.width * 0.38, height: displaySize.height * 0.42)
-                    .shadow(color: .black.opacity(0.22), radius: 12, y: 6)
-                }
-                .position(
-                    x: displaySize.width * 0.34,
-                    y: displaySize.height * 0.56 - cardLift - flyOut * 90
-                )
-                .scaleEffect(1 - 0.14 * dragProgress - 0.12 * flyOut)
-                .opacity(cardOpacity)
-            }
-
+            searchFocusOverlay(t: t, size: size)
+        case .tabDeckClose:
+            tabDeckCloseOverlay(t: t, size: size)
         case .bookmarkHoldMenu:
-            // Shows floating glass edit menu immediately on hold (0.35..1.05s),
-            // then hides menu as soon as drag-to-reorder starts (>1.05s)
-            let menuVisible: CGFloat = CGFloat(animates
-                ? easeInOutCubic(min(1, max(0, min((phase - 0.35) / 0.18, (1.12 - phase) / 0.16))))
-                : 1.0)
-            let dragSlide: CGFloat = CGFloat(animates
-                ? easeInOutCubic(min(1, max(0, (phase - 1.10) / 0.75)))
-                : 0.0)
-            let resetAlpha: Double = animates ? min(1, max(0, (3.45 - phase) / 0.25)) : 1.0
-
-            ZStack(alignment: .topLeading) {
-                if menuVisible > 0.01 {
-                    VStack(alignment: .leading, spacing: 0) {
-                        menuRow("编辑", "pencil", tint: palette.primaryText)
-                        Divider().opacity(0.4)
-                        menuRow("新标签页打开", "plus.square.on.square", tint: palette.primaryText)
-                        Divider().opacity(0.4)
-                        menuRow("删除", "trash", tint: .red)
-                    }
-                    .frame(width: 132)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(palette.cardStroke, lineWidth: 0.6)
-                    }
-                    .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
-                    .scaleEffect(0.88 + 0.12 * menuVisible)
-                    .opacity(Double(menuVisible))
-                    .position(x: displaySize.width * 0.48, y: displaySize.height * 0.52)
-                }
-
-                if dragSlide > 0.01 && resetAlpha > 0.01 {
-                    HStack(spacing: 6) {
-                        Image(systemName: "bookmark.fill")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(palette.accent)
-                        Text("拖动换位排序")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(palette.primaryText)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay { Capsule().strokeBorder(palette.accent.opacity(0.6), lineWidth: 1) }
-                    .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
-                    .position(
-                        x: displaySize.width * (0.30 + 0.34 * dragSlide),
-                        y: displaySize.height * 0.32
-                    )
-                    .opacity(resetAlpha)
-                }
-            }
-
+            bookmarkHoldMenuOverlay(t: t, size: size)
+        case .privateModeToast:
+            privateModeOverlay(t: t, size: size)
         case .appearanceSwatches:
-            if postTap > 0.01 {
-                HStack(spacing: 8) {
-                    ForEach(0..<4, id: \.self) { idx in
-                        let colors: [Color] = [.blue, .indigo, .teal, .orange]
-                        Circle()
-                            .fill(colors[idx])
-                            .frame(width: 18, height: 18)
-                            .overlay {
-                                if idx == 0 {
-                                    Circle().strokeBorder(.white, lineWidth: 2)
-                                }
-                            }
-                    }
-                    Text("主题与玻璃质感")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(palette.primaryText)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay { Capsule().strokeBorder(palette.cardStroke, lineWidth: 0.6) }
-                .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
-                .scaleEffect(0.9 + 0.1 * postTap)
-                .opacity(Double(postTap))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, 18)
-            }
-
+            appearanceSwatchesOverlay(t: t, size: size)
         case .toolbarCollapse:
-            let collapsed = animates
-                ? easeInOutCubic(min(1, max(0, min((phase - 0.85) / 0.35, (3.30 - phase) / 0.30))))
-                : 0.85
-            if collapsed > 0.01 {
-                Label("工具栏已收起", systemImage: usesTopToolbar ? "chevron.up" : "chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(palette.primaryText)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay { Capsule().strokeBorder(palette.cardStroke, lineWidth: 0.6) }
-                    .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
-                    .opacity(collapsed)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: usesTopToolbar ? .top : .bottom)
-                    .padding(usesTopToolbar ? .top : .bottom, 16)
-            }
-
+            toolbarCollapseOverlay(t: t, size: size)
         case .returnHomeHint:
-            let hintAlpha: CGFloat = CGFloat(animates
-                ? min(1, max(0, min((phase - 0.72) / 0.22, (1.68 - phase) / 0.20)))
-                : 0.9)
-            if hintAlpha > 0.01 {
-                Label("松手返回主页", systemImage: "house.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(palette.accent, in: Capsule())
-                    .shadow(color: palette.accent.opacity(0.35), radius: 10, y: 4)
-                    .scaleEffect(0.9 + 0.1 * hintAlpha)
-                    .opacity(Double(hintAlpha))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-            }
-
+            returnHomeOverlay(t: t, size: size)
         case .edgeSwipeBack:
-            if dragProgress > 0.03 {
-                let committed = dragProgress > 0.55
-                ZStack {
-                    Capsule()
-                        .fill(committed ? palette.accent : Color.primary.opacity(0.18))
-                        .frame(width: 28 + dragProgress * 12, height: 48)
-                    Image(systemName: "chevron.left")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(committed ? .white : palette.primaryText)
-                }
-                .shadow(color: (committed ? palette.accent : Color.black).opacity(0.28), radius: 8, x: 2)
-                .position(x: 10 + dragProgress * 18, y: displaySize.height * 0.50)
-                .opacity(min(1, Double(dragProgress) * 2.4))
-            }
-
-        case .none, .privateModeToast:
+            edgeSwipeBackOverlay(progress: edgeProgress, armed: edgeArmed, completing: edgeCompleting, size: size)
+        case .none:
             EmptyView()
         }
     }
 
-    private func privateModeToastOverlay(blend: Double, displaySize: CGSize) -> some View {
-        Label("无痕模式已开启", systemImage: "eyeglasses")
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.white)
+    // MARK: - 0. Search Focus & Engine Switcher
+
+    private func searchFocusOverlay(t: Double, size: CGSize) -> some View {
+        let reveal = CGFloat(smoothWindow(t, fadeInStart: 0.72, fadeInEnd: 1.02, fadeOutStart: 2.60, fadeOutEnd: 2.95))
+        let activeEngineIndex = t < 1.55 ? 0 : (t < 2.15 ? 1 : 2)
+        let engines: [(String, String, Color)] = [
+            ("Google", "g.circle.fill", Color(red: 0.26, green: 0.52, blue: 0.96)),
+            ("DuckDuckGo", "shield.lefthalf.filled", Color(red: 0.87, green: 0.36, blue: 0.20)),
+            ("Bing", "magnifyingglass.circle.fill", Color(red: 0.05, green: 0.62, blue: 0.68))
+        ]
+        let typed = t < 1.25 ? "vela" : "vela.app"
+
+        return VStack(spacing: 8) {
+            // Live engine switcher glass capsule
+            HStack(spacing: 6) {
+                ForEach(Array(engines.enumerated()), id: \.offset) { idx, item in
+                    let selected = idx == activeEngineIndex
+                    HStack(spacing: 4) {
+                        Image(systemName: item.1)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(selected ? .white : item.2)
+                        if selected {
+                            Text(item.0)
+                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                        }
+                    }
+                    .padding(.horizontal, selected ? 9 : 6)
+                    .padding(.vertical, 5)
+                    .background(selected ? item.2 : Color.primary.opacity(0.06), in: Capsule())
+                }
+            }
+            .padding(5)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay { Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 0.7) }
+            .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
+            .offset(y: (1 - reveal) * 8)
+
+            // Focused glowing omnibox pill
+            HStack(spacing: 8) {
+                Image(systemName: engines[activeEngineIndex].1)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(engines[activeEngineIndex].2)
+                HStack(spacing: 1) {
+                    Text(typed)
+                        .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(palette.primaryText)
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(palette.accent)
+                        .frame(width: 1.8, height: 13)
+                        .opacity(Int(t * 4) % 2 == 0 ? 1 : 0.25)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.circle.fill")
+                    .font(.system(size: 15))
+                    .foregroundStyle(palette.accent)
+            }
             .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Color.black.opacity(0.68), in: Capsule())
-            .overlay { Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.6) }
-            .opacity(blend)
-            .frame(width: displaySize.width, height: displaySize.height, alignment: .top)
-            .padding(.top, 14)
+            .frame(width: min(size.width * 0.84, 240), height: 36)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay {
+                Capsule().strokeBorder(palette.accent.opacity(0.75), lineWidth: 1.4)
+            }
+            .shadow(color: palette.accent.opacity(0.24), radius: 12, y: 3)
+        }
+        .scaleEffect(0.92 + 0.08 * reveal)
+        .opacity(Double(reveal))
+        .frame(width: size.width, height: size.height, alignment: usesTopToolbar ? .top : .bottom)
+        .padding(.vertical, usesTopToolbar ? 14 : 18)
     }
 
-    private func menuRow(_ title: String, _ symbol: String, tint: Color) -> some View {
+    // MARK: - 1. Large Tab Deck: Horizontal Browse + App Switcher Swipe-Up Close
+
+    private func tabDeckCloseOverlay(t: Double, size: CGSize) -> some View {
+        // Phase A (0.35 -> 0.95): gentle horizontal card browse nudge
+        // Phase B (1.05 -> 2.10): silky upward App Switcher fling-to-close on center card
+        let liftProgress = easeOutQuint(clamp((t - 1.05) / 0.88))
+        let resetFade = CGFloat(t > 2.55 ? (1 - clamp((t - 2.55) / 0.35)) : 1.0)
+        let cardW = min(size.width * 0.62, 168)
+        let cardH = min(size.height * 0.58, 210)
+        let upwardOffset = -liftProgress * (cardH * 1.15)
+        let cardScale = 1.0 - liftProgress * 0.14
+        let cardOpacity = Double(max(0, 1.0 - max(0, (liftProgress - 0.38) / 0.56)) * resetFade)
+        let incomingSlide = easeOutQuint(clamp((t - 1.48) / 0.55)) * resetFade
+
+        return ZStack {
+            // Subtle dim wash to spotlight the animated deck card
+            Color.black.opacity(Double(0.14 * liftProgress * resetFade))
+
+            // Next card gliding smoothly into center as the dismissed card clears
+            miniTabDeckCard(
+                title: "少数派 · 效率指南",
+                host: "read.vela.app",
+                accent: Color(red: 0.92, green: 0.36, blue: 0.44),
+                width: cardW,
+                height: cardH
+            )
+            .scaleEffect(0.88 + 0.12 * incomingSlide)
+            .offset(x: (1 - incomingSlide) * (cardW * 0.62))
+            .opacity(Double(incomingSlide > 0.02 ? (0.35 + 0.65 * incomingSlide) : 0))
+
+            // Active large card lifting smoothly upward (zero harsh red badge!)
+            if liftProgress > 0.01 {
+                miniTabDeckCard(
+                    title: "GitHub · 开源精选",
+                    host: "code.vela.app",
+                    accent: palette.accent,
+                    width: cardW,
+                    height: cardH
+                )
+                .scaleEffect(cardScale)
+                .offset(y: upwardOffset)
+                .opacity(cardOpacity)
+            }
+
+            // Minimal frosted gesture cue pill at bottom
+            if liftProgress > 0.05 && liftProgress < 0.72 {
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 10, weight: .bold))
+                    Text("上滑关闭卡片")
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 5)
+                .background(Color.black.opacity(0.58), in: Capsule())
+                .overlay { Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.6) }
+                .frame(width: size.width, height: size.height, alignment: .bottom)
+                .padding(.bottom, 16)
+                .opacity(Double(min(1, liftProgress * 3.5)) * Double(1 - max(0, (liftProgress - 0.5) / 0.25)))
+            }
+        }
+    }
+
+    private func miniTabDeckCard(
+        title: String,
+        host: String,
+        accent: Color,
+        width: CGFloat,
+        height: CGFloat
+    ) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(accent)
+                    .frame(width: 7, height: 7)
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(palette.primaryText)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: "xmark")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundStyle(palette.secondaryText)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(.ultraThinMaterial)
+
+            ZStack(alignment: .topLeading) {
+                LinearGradient(
+                    colors: [accent.opacity(0.18), palette.surface],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                VStack(alignment: .leading, spacing: 7) {
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(accent.opacity(0.32))
+                        .frame(width: width * 0.52, height: 10)
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(accent.opacity(0.20))
+                        .frame(height: height * 0.34)
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(palette.secondaryText.opacity(0.16))
+                        .frame(width: width * 0.72, height: 7)
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(palette.secondaryText.opacity(0.12))
+                        .frame(width: width * 0.54, height: 7)
+                    Spacer(minLength: 0)
+                    Text(host)
+                        .font(.system(size: 9, weight: .medium, design: .monospaced))
+                        .foregroundStyle(palette.secondaryText.opacity(0.75))
+                }
+                .padding(11)
+            }
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.65), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.24), radius: 18, y: 10)
+    }
+
+    // MARK: - 2. Bookmark Hold Floating Menu -> Smooth Reorder
+
+    private func bookmarkHoldMenuOverlay(t: Double, size: CGSize) -> some View {
+        let holdProgress = CGFloat(clamp((t - 0.30) / 0.48))
+        let menuReveal = CGFloat(smoothWindow(t, fadeInStart: 0.72, fadeInEnd: 0.96, fadeOutStart: 1.56, fadeOutEnd: 1.78))
+        let dragProgress = easeInOutCubic(clamp((t - 1.62) / 0.78))
+        let resetFade = CGFloat(t > 2.65 ? (1 - clamp((t - 2.65) / 0.35)) : 1.0)
+
+        let startPt = screenPoint(frame.start, in: size)
+        let endPt = screenPoint(frame.end ?? frame.start, in: size)
+        let tilePos = CGPoint(
+            x: startPt.x + (endPt.x - startPt.x) * dragProgress,
+            y: startPt.y + (endPt.y - startPt.y) * dragProgress
+        )
+
+        return ZStack(alignment: .topLeading) {
+            // Destination drop slot halo when dragging
+            if dragProgress > 0.05 {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(palette.accent.opacity(Double(0.55 * dragProgress * resetFade)), style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                    .frame(width: 44, height: 44)
+                    .position(endPt)
+            }
+
+            // Lifted favorite tile with jelly elevation
+            if holdProgress > 0.05 {
+                VStack(spacing: 3) {
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [palette.accent, palette.accent.opacity(0.76)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 42, height: 42)
+                        .overlay {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.5), lineWidth: 0.8)
+                        }
+                        .shadow(color: palette.accent.opacity(0.36), radius: 12, y: 6)
+                }
+                .scaleEffect(1.0 + 0.10 * min(1, holdProgress) + 0.04 * dragProgress)
+                .opacity(Double(min(1, holdProgress * 2.4) * resetFade))
+                .position(tilePos)
+            }
+
+            // Floating Liquid Glass quick-edit popover (auto-dismisses once drag starts)
+            if menuReveal > 0.02 {
+                VStack(alignment: .leading, spacing: 0) {
+                    popoverRow("编辑收藏", "pencil", tint: palette.primaryText)
+                    Divider().opacity(0.3)
+                    popoverRow("置顶排序", "arrow.up.to.line", tint: palette.primaryText)
+                    Divider().opacity(0.3)
+                    popoverRow("移除", "trash", tint: .red)
+                }
+                .frame(width: 108)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.45), lineWidth: 0.7)
+                }
+                .shadow(color: .black.opacity(0.20), radius: 14, y: 6)
+                .scaleEffect(0.86 + 0.14 * menuReveal, anchor: .bottom)
+                .opacity(Double(menuReveal))
+                .position(
+                    x: min(max(startPt.x + 18, 66), size.width - 66),
+                    y: max(62, startPt.y - 68)
+                )
+            }
+        }
+    }
+
+    private func popoverRow(_ title: String, _ symbol: String, tint: Color) -> some View {
         HStack(spacing: 6) {
             Image(systemName: symbol)
-                .font(.caption2.weight(.semibold))
+                .font(.system(size: 10.5, weight: .semibold))
                 .frame(width: 14)
             Text(title)
-                .font(.caption2.weight(.medium))
+                .font(.system(size: 11, weight: .medium))
             Spacer(minLength: 0)
         }
         .foregroundStyle(tint)
         .padding(.horizontal, 10)
-        .frame(height: 28)
+        .frame(height: 27)
     }
 
-    // MARK: - Fingertip & Swipe Trail Indicator
+    // MARK: - 3. Private Browsing Status Pill
 
-    private func gestureProgress(for phase: Double) -> CGFloat {
-        let startDelay = frame.effect == .bookmarkHoldMenu ? 1.10 : 0.48
-        let raw = animates ? min(1, max(0, (phase - startDelay) / 0.92)) : 1
-        return CGFloat(easeInOutCubic(raw))
+    private func privateModeOverlay(t: Double, size: CGSize) -> some View {
+        let reveal = CGFloat(smoothWindow(t, fadeInStart: 1.18, fadeInEnd: 1.50, fadeOutStart: 2.65, fadeOutEnd: 2.95))
+        return HStack(spacing: 6) {
+            Image(systemName: "eyeglasses")
+                .font(.system(size: 12, weight: .bold))
+            Text("无痕模式 · 隐私全隔离")
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 7)
+        .background(
+            LinearGradient(
+                colors: [Color(red: 0.25, green: 0.22, blue: 0.42), Color(red: 0.14, green: 0.13, blue: 0.24)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: Capsule()
+        )
+        .overlay { Capsule().strokeBorder(Color.white.opacity(0.24), lineWidth: 0.7) }
+        .shadow(color: .black.opacity(0.32), radius: 12, y: 5)
+        .offset(y: (1 - reveal) * -10)
+        .opacity(Double(reveal))
+        .frame(width: size.width, height: size.height, alignment: .top)
+        .padding(.top, 16)
     }
 
-    private func gestureIndicator(phase: Double, width: CGFloat, height: CGFloat) -> some View {
-        let eased = gestureProgress(for: phase)
-        let left = frame.page.horizontalCrop.lowerBound
-        let origin = CGPoint(x: (frame.start.x - left) * width, y: (frame.start.y - frame.page.top) * height)
-        let target = frame.end ?? frame.start
-        let end = CGPoint(x: (target.x - left) * width, y: (target.y - frame.page.top) * height)
-        let touch = CGPoint(
-            x: origin.x + (end.x - origin.x) * eased,
-            y: origin.y + (end.y - origin.y) * eased
+    // MARK: - 4. Appearance Swatch Bloom
+
+    private func appearanceSwatchesOverlay(t: Double, size: CGSize) -> some View {
+        let reveal = CGFloat(smoothWindow(t, fadeInStart: 0.72, fadeInEnd: 1.05, fadeOutStart: 2.68, fadeOutEnd: 2.98))
+        let swatches: [(String, Color)] = [
+            ("蔚蓝", palette.accent),
+            ("翡翠", Color(red: 0.16, green: 0.65, blue: 0.50)),
+            ("琥珀", Color(red: 0.88, green: 0.54, blue: 0.16)),
+            ("鸢尾", Color(red: 0.50, green: 0.38, blue: 0.88)),
+            ("绯红", Color(red: 0.86, green: 0.28, blue: 0.38))
+        ]
+        let activeIdx = t > 0.90 ? (Int((t - 0.90) / 0.44) % swatches.count) : 0
+        let activeColor = swatches[activeIdx].1
+
+        return ZStack(alignment: .bottom) {
+            // Subtle ambient tint wash reflecting selected theme
+            LinearGradient(
+                colors: [activeColor.opacity(0.16 * Double(reveal)), .clear],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            // Floating Liquid Glass palette dock
+            VStack(spacing: 7) {
+                HStack(spacing: 11) {
+                    ForEach(Array(swatches.enumerated()), id: \.offset) { idx, item in
+                        let selected = idx == activeIdx
+                        Circle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [item.1, item.1.opacity(0.75)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .frame(width: 24, height: 24)
+                            .overlay {
+                                if selected {
+                                    Circle()
+                                        .strokeBorder(.white, lineWidth: 2.2)
+                                        .padding(1.5)
+                                }
+                            }
+                            .scaleEffect(selected ? 1.20 : 0.92)
+                            .shadow(color: item.1.opacity(selected ? 0.55 : 0.22), radius: selected ? 7 : 3)
+                    }
+                }
+                Text("主题配色 · \(swatches[activeIdx].0)")
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(palette.primaryText)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.55), lineWidth: 0.8)
+            }
+            .shadow(color: .black.opacity(0.16), radius: 14, y: 6)
+            .offset(y: (1 - reveal) * 14)
+            .opacity(Double(reveal))
+            .padding(.bottom, 16)
+        }
+    }
+
+    // MARK: - 5. Toolbar Collapse Gesture
+
+    private func toolbarCollapseOverlay(t: Double, size: CGSize) -> some View {
+        let hideProgress = easeInOutCubic(clamp((t - 0.85) / 0.72))
+        let settleBack: CGFloat = t > 2.35 ? easeInOutCubic(clamp((t - 2.35) / 0.45)) : 0
+        let collapsed = max(0, hideProgress - settleBack)
+
+        return ZStack {
+            // Subtle full-screen indicator pill when collapsed
+            if collapsed > 0.35 {
+                HStack(spacing: 5) {
+                    Image(systemName: usesTopToolbar ? "arrow.down" : "arrow.up")
+                        .font(.system(size: 10, weight: .bold))
+                    Text("已收起工具栏 · 向上滚动唤回")
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color.black.opacity(0.60), in: Capsule())
+                .overlay { Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.6) }
+                .opacity(Double((collapsed - 0.35) / 0.65))
+                .frame(width: size.width, height: size.height, alignment: usesTopToolbar ? .top : .bottom)
+                .padding(.vertical, 14)
+            }
+
+            // Frosted veil sweeping away the toolbar zone
+            LinearGradient(
+                colors: [
+                    palette.surface.opacity(0.92 * Double(collapsed)),
+                    palette.surface.opacity(0.0)
+                ],
+                startPoint: usesTopToolbar ? .top : .bottom,
+                endPoint: usesTopToolbar ? .bottom : .top
+            )
+            .frame(height: size.height * 0.20)
+            .frame(width: size.width, height: size.height, alignment: usesTopToolbar ? .top : .bottom)
+        }
+    }
+
+    // MARK: - 6. Drag Toolbar to Return Home
+
+    private func returnHomeOverlay(t: Double, size: CGSize) -> some View {
+        let pull = easeOutQuint(clamp((t - 0.65) / 0.88))
+        let armed = pull > 0.56
+        let visible = t > 0.68 && t < 1.85
+        let fadeOut = t > 1.62 ? (1 - clamp((t - 1.62) / 0.22)) : 1.0
+
+        return Group {
+            if visible {
+                HStack(spacing: 6) {
+                    Image(systemName: "house.fill")
+                        .font(.system(size: 11.5, weight: .bold))
+                    Text(armed ? "释放后返回主页" : "继续拖动返回主页")
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                }
+                .foregroundStyle(armed ? palette.onAccent : palette.primaryText)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background {
+                    if armed {
+                        Capsule().fill(palette.accent)
+                    } else {
+                        Capsule().fill(.ultraThinMaterial)
+                    }
+                }
+                .overlay {
+                    Capsule().strokeBorder(
+                        armed ? Color.white.opacity(0.32) : Color.white.opacity(0.55),
+                        lineWidth: 0.75
+                    )
+                }
+                .shadow(
+                    color: armed ? palette.accent.opacity(0.36) : Color.black.opacity(0.14),
+                    radius: 12,
+                    y: 4
+                )
+                .scaleEffect(armed ? 1.06 : 0.96)
+                .offset(y: usesTopToolbar ? (16 + pull * 22) : (-16 - pull * 22))
+                .opacity(Double(min(1, pull * 3.0)) * fadeOut)
+                .frame(width: size.width, height: size.height, alignment: usesTopToolbar ? .top : .bottom)
+            }
+        }
+    }
+
+    // MARK: - 7. Global Elastic Edge-Swipe-Back (Live Shared Component!)
+
+    private func edgeSwipeAmount(t: Double) -> CGFloat {
+        // 0.45 -> 1.68: smooth elastic pull from left bezel
+        // 1.68 -> 2.15: hold armed & release impulse
+        // 2.65 -> 3.00: settle reset
+        if t < 0.45 { return 0 }
+        if t < 1.68 { return easeOutQuint(clamp((t - 0.45) / 1.10)) }
+        if t < 2.28 { return 1.0 }
+        return 0
+    }
+
+    private func edgeSwipeBackOverlay(
+        progress: CGFloat,
+        armed: Bool,
+        completing: Bool,
+        size: CGSize
+    ) -> some View {
+        let anchorY = screenPoint(frame.start, in: size).y
+        return Group {
+            if progress > 0.01 {
+                EdgeSwipeBackIndicator(
+                    intensity: progress,
+                    armed: armed,
+                    isCompleting: completing,
+                    target: .webHistoryBack,
+                    touchY: anchorY
+                )
+                .frame(width: size.width, height: size.height)
+            }
+        }
+    }
+
+    // MARK: - Tactile Liquid Glass Fingertip & Trail
+
+    private func fingertipOverlay(t: Double, size: CGSize) -> some View {
+        let isDrag = frame.end != nil
+        let dragStart: Double = {
+            switch frame.effect {
+            case .tabDeckClose: return 1.05
+            case .bookmarkHoldMenu: return 1.62
+            case .toolbarCollapse: return 0.80
+            case .returnHomeHint: return 0.65
+            case .edgeSwipeBack: return 0.45
+            default: return 0.52
+            }
+        }()
+        let dragDuration: Double = frame.effect == .edgeSwipeBack ? 1.15 : 0.88
+        let dragT = isDrag ? easeInOutCubic(clamp((t - dragStart) / dragDuration)) : 0
+
+        let origin = screenPoint(frame.start, in: size)
+        let target = screenPoint(frame.end ?? frame.start, in: size)
+        let current = CGPoint(
+            x: origin.x + (target.x - origin.x) * dragT,
+            y: origin.y + (target.y - origin.y) * dragT
         )
 
-        let isDrag = frame.end != nil
-        let tapWave = animates ? min(1, max(0, (phase - 0.62) / 0.88)) : 0.45
-        let pressScale: CGFloat = (!isDrag && animates && phase >= 0.45 && phase <= 0.72) ? 0.84 : 1.0
-        let indicatorOpacity: Double = animates
-            ? min(1, max(0, min((phase - 0.22) / 0.22, (2.05 - phase) / 0.25)))
-            : 1.0
+        let tapWave = (!isDrag && animates) ? clamp((t - 0.56) / 0.78) : 0
+        let pressScale: CGFloat = (!isDrag && animates && t >= 0.42 && t <= 0.68) ? 0.82 : 1.0
+
+        let fadeInEnd = frame.effect == .tabDeckClose ? 1.02 : 0.44
+        let fadeOutStart: Double = {
+            switch frame.effect {
+            case .bookmarkHoldMenu: return 2.48
+            case .tabDeckClose: return 2.02
+            case .edgeSwipeBack: return 1.72
+            case .returnHomeHint: return 1.60
+            default: return 2.05
+            }
+        }()
+        let fingerOpacity = animates
+            ? min(clamp((t - max(0, fadeInEnd - 0.24)) / 0.24), clamp((fadeOutStart + 0.26 - t) / 0.26))
+            : 0.92
 
         return ZStack(alignment: .topLeading) {
-            if isDrag, eased > 0.02 {
+            if isDrag && dragT > 0.02 {
+                // Smooth glowing gesture trail
                 Path { path in
                     path.move(to: origin)
-                    path.addLine(to: touch)
+                    path.addLine(to: current)
                 }
                 .stroke(
                     LinearGradient(
-                        colors: [palette.accent.opacity(0.15), palette.accent.opacity(0.85)],
-                        startPoint: UnitPoint(x: origin.x / max(width, 1), y: origin.y / max(height, 1)),
-                        endPoint: UnitPoint(x: touch.x / max(width, 1), y: touch.y / max(height, 1))
+                        colors: [palette.accent.opacity(0.06), palette.accent.opacity(0.75)],
+                        startPoint: UnitPoint(x: origin.x / max(size.width, 1), y: origin.y / max(size.height, 1)),
+                        endPoint: UnitPoint(x: current.x / max(size.width, 1), y: current.y / max(size.height, 1))
                     ),
-                    style: StrokeStyle(lineWidth: 5, lineCap: .round)
+                    style: StrokeStyle(lineWidth: 6, lineCap: .round)
                 )
-                .shadow(color: palette.accent.opacity(0.35), radius: 6)
-
-                Circle()
-                    .fill(palette.accent.opacity(0.35))
-                    .frame(width: 9, height: 9)
-                    .position(origin)
+                .shadow(color: palette.accent.opacity(0.32), radius: 7)
             }
 
-            if !isDrag, tapWave > 0, tapWave < 1 {
+            if !isDrag && tapWave > 0.01 && tapWave < 0.99 {
                 Circle()
-                    .stroke(palette.accent.opacity((1 - tapWave) * 0.65), lineWidth: 2.5)
-                    .frame(width: 24 + CGFloat(tapWave) * 34, height: 24 + CGFloat(tapWave) * 34)
-                    .position(touch)
+                    .stroke(palette.accent.opacity((1 - tapWave) * 0.72), lineWidth: 2.2)
+                    .frame(width: 24 + CGFloat(tapWave) * 38, height: 24 + CGFloat(tapWave) * 38)
+                    .position(current)
             }
 
+            // Frosted Liquid Glass fingertip orb
             ZStack {
                 Circle()
-                    .fill(palette.accent.opacity(0.24))
-                    .frame(width: 28, height: 28)
+                    .fill(palette.accent.opacity(0.22))
+                    .frame(width: 30, height: 30)
                 Circle()
-                    .fill(palette.accent.opacity(0.45))
+                    .fill(.ultraThinMaterial)
+                    .overlay {
+                        Circle().fill(palette.accent.opacity(0.38))
+                    }
                     .overlay {
                         Circle().strokeBorder(.white, lineWidth: 2.2)
                     }
-                    .overlay {
-                        Circle().strokeBorder(palette.accent.opacity(0.85), lineWidth: 1).padding(-1.5)
-                    }
-                    .frame(width: 19, height: 19)
+                    .frame(width: 20, height: 20)
             }
-            .shadow(color: palette.accent.opacity(0.4), radius: 8, y: 2)
+            .shadow(color: palette.accent.opacity(0.42), radius: 8, y: 2)
             .scaleEffect(pressScale)
-            .position(touch)
+            .position(current)
         }
-        .opacity(isDrag || frame.result != nil ? indicatorOpacity : max(0.35, indicatorOpacity))
+        .opacity(fingerOpacity)
     }
 
-    private func easeInOutCubic(_ t: Double) -> Double {
-        t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
+    // MARK: - Geometry & Easing Helpers
+
+    private func screenPoint(_ normalized: CGPoint, in size: CGSize) -> CGPoint {
+        let left = frame.page.horizontalCrop.lowerBound
+        let spanX = max(0.001, frame.page.horizontalCrop.upperBound - left)
+        let spanY = max(0.001, frame.page.height)
+        let nx = (normalized.x - left) / spanX
+        let ny = (normalized.y - frame.page.top) / spanY
+        return CGPoint(
+            x: min(max(nx, 0.03), 0.97) * size.width,
+            y: min(max(ny, 0.05), 0.95) * size.height
+        )
+    }
+
+    private func clamp(_ value: Double) -> Double {
+        min(1, max(0, value))
+    }
+
+    private func easeInOutCubic(_ t: Double) -> CGFloat {
+        let x = clamp(t)
+        return CGFloat(x < 0.5 ? 4 * x * x * x : 1 - pow(-2 * x + 2, 3) / 2)
+    }
+
+    private func easeOutQuint(_ t: Double) -> CGFloat {
+        let x = clamp(t)
+        return CGFloat(1 - pow(1 - x, 5))
+    }
+
+    private func smoothWindow(
+        _ t: Double,
+        fadeInStart: Double,
+        fadeInEnd: Double,
+        fadeOutStart: Double,
+        fadeOutEnd: Double
+    ) -> Double {
+        if t <= fadeInStart || t >= fadeOutEnd { return 0 }
+        if t < fadeInEnd { return Double(easeOutQuint((t - fadeInStart) / max(0.001, fadeInEnd - fadeInStart))) }
+        if t > fadeOutStart { return Double(1 - easeInOutCubic((t - fadeOutStart) / max(0.001, fadeOutEnd - fadeOutStart))) }
+        return 1
+    }
+
+    private func croppedImage(_ page: Page) -> UIImage? {
+        guard let image = UIImage(named: page.name), let cg = image.cgImage else { return nil }
+        let fullW = CGFloat(cg.width)
+        let fullH = CGFloat(cg.height)
+        let crop = CGRect(
+            x: fullW * page.horizontalCrop.lowerBound,
+            y: fullH * page.top,
+            width: fullW * (page.horizontalCrop.upperBound - page.horizontalCrop.lowerBound),
+            height: fullH * page.height
+        ).integral.intersection(CGRect(x: 0, y: 0, width: fullW, height: fullH))
+        guard !crop.isEmpty, let sliced = cg.cropping(to: crop) else { return image }
+        return UIImage(cgImage: sliced, scale: image.scale, orientation: image.imageOrientation)
     }
 }

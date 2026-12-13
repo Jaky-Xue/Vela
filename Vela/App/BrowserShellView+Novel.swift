@@ -24,22 +24,25 @@ extension BrowserShellView {
     @ViewBuilder
     var novelReaderLayer: some View {
         if let session = novelSession {
-            NovelReaderView(
-                book: session.book,
-                initialChapter: session.chapter,
-                runtime: session.runtime,
-                isPrivateSession: session.isPrivateSession,
-                sessionGeneration: session.sessionGeneration,
-                onClose: {
-                    if session.isCurrent(in: novelSession) {
+            swipeBackTransformed(
+                NovelReaderView(
+                    book: session.book,
+                    initialChapter: session.chapter,
+                    runtime: session.runtime,
+                    isPrivateSession: session.isPrivateSession,
+                    sessionGeneration: session.sessionGeneration,
+                    onClose: {
+                        if session.isCurrent(in: novelSession) {
+                            closeNovelSession()
+                        }
+                    },
+                    onOpenInBrowser: { url in
+                        guard session.isCurrent(in: novelSession) else { return }
                         closeNovelSession()
+                        openInBrowser(url, for: session)
                     }
-                },
-                onOpenInBrowser: { url in
-                    guard session.isCurrent(in: novelSession) else { return }
-                    closeNovelSession()
-                    openInBrowser(url, for: session)
-                }
+                ),
+                for: .novelReader
             )
             .transition(novelLayerTransition)
             .zIndex(40)

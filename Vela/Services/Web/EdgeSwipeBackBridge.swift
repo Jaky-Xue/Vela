@@ -1,47 +1,52 @@
 //
-//  Screen-edgeswipeback.swift
+//  EdgeSwipeBackBridge.swift
 //  Vela
 //
-//  The screen-edge pan that goes back, bridged to UIKit.
+//  The global screen-edge pan that goes back, bridged to UIKit.
 //
 
 import SwiftUI
 import UIKit
 
+/// Snapshot of an in-flight left-edge swipe reported to the browser shell.
+struct EdgeSwipeBackSample: Equatable {
+    /// Positive rightward horizontal drag distance from the touch origin.
+    var translation: CGFloat
+    /// Finger Y coordinate in the host root view's coordinate space.
+    var locationY: CGFloat
+    /// Total height of the host root view.
+    var containerHeight: CGFloat
+}
+
 // MARK: - Screen-edge swipe back
 
-/// The screen-edge swipe that goes back, bridged to UIKit.
+/// The global screen-edge swipe that goes back, bridged to UIKit.
 ///
-/// SwiftUI has no edge-pan gesture, and a SwiftUI strip along the edge is
-/// not the answer either: it would sit above the page and intercept its
-/// touches, leaving a dead band down the left side of every document. So the
-/// recognizer is a `LeftEdgeBackGestureRecognizer` installed on the view
-/// directly below the window — an ancestor whose recognizer sees touches
-/// delivered anywhere inside it, the web view included, without a
-/// hit-testing view of its own. Presented sheets live in their own
-/// container, so a swipe inside one never reaches it.
-///
-/// Whether the gesture is allowed is the shell's decision (`isEnabled`): it
-/// stands down wherever WebKit's own interactive back gesture is the right
-/// responder, and acts through `onBack` where that gesture cannot — see
-/// `BrowserShellView.edgeSwipeBackEnabled`.
+/// SwiftUI has no reliable edge-pan gesture, and a SwiftUI overlay strip along
+/// the edge would swallow taps along the leading side of web documents and
+/// native controls. Instead, a `LeftEdgeBackGestureRecognizer` is attached to
+/// the view directly below `UIWindow` so it observes touches across every
+/// in-hierarchy browser layer (web pages, home, search, find bar, tab overview,
+/// sidebar, QR scanner, and novel reader) without adding a hit-testing overlay.
+/// Modal sheets presented by UIKit live in a separate presentation container,
+/// so their native sheet gestures stay untouched.
 struct EdgeSwipeBackBridge: UIViewRepresentable {
     var isEnabled: Bool
-    /// The finger's horizontal travel from the edge. Drives the back arrow,
-    /// which follows the finger; the page itself does not move.
-    var onChanged: (CGFloat) -> Void = { _ in }
-    /// The distance and velocity at release. The shell decides whether the
-    /// swipe completes or springs back.
+    /// Leading bezel activation width in points. Tighter on horizontal-swipe
+    /// surfaces (e.g. tab deck or paged reader) so inner drags never conflict.
+    var edgeWidth: CGFloat = 44
+    /// Live finger metrics during tracking.
+    var onChanged: (EdgeSwipeBackSample) -> Void = { _ in }
+    /// The final distance and horizontal velocity at release.
     var onEnded: (CGFloat, CGFloat) -> Void = { _, _ in }
-    /// A cancelled or failed recognition — spring the page home.
+    /// A cancelled or interrupted recognition — spring back cleanly.
     var onCancelled: () -> Void = {}
 
     func makeUIView(context: Context) -> EdgeSwipeBridgeView {
         let view = EdgeSwipeBridgeView()
         view.backgroundColor = .clear
-        // The bridge has no touch role of its own: the recognizer it installs
-        // lives on an ancestor, and this view must never become a hit-test
-        // target standing above the page.
+        // The bridge has no touch role of its own: the recognizer lives on the
+        // window-level ancestor, and this probe must never intercept taps.
         view.isUserInteractionEnabled = false
         let coordinator = context.coordinator
         view.onMoveToWindow = { coordinator.attach(from: view) }
@@ -51,7 +56,10 @@ struct EdgeSwipeBackBridge: UIViewRepresentable {
 
     func updateUIView(_ view: EdgeSwipeBridgeView, context: Context) {
         context.coordinator.parent = self
-        context.coordinator.recognizer?.isEnabled = isEnabled
+        if let recognizer = context.coordinator.recognizer {
+            recognizer.edgeWidth = edgeWidth
+            recognizer.isEnabled = isEnabled
+        }
     }
 
     func makeCoordinator() -> Coordinator {
@@ -62,16 +70,15 @@ struct EdgeSwipeBackBridge: UIViewRepresentable {
         var parent: EdgeSwipeBackBridge?
         var recognizer: LeftEdgeBackGestureRecognizer?
 
-        /// Installs the recognizer on the view directly below the window, and
-        /// re-runs on every move to a window: SwiftUI can rebuild the bridge,
-        /// and the recognizer has to follow the hierarchy it ends up in.
+        /// Installs the recognizer on the view directly below `UIWindow` and
+        /// re-attaches whenever SwiftUI moves the bridge into a new window.
         func attach(from bridgeView: UIView) {
             if recognizer == nil {
                 let edge = LeftEdgeBackGestureRecognizer(
                     target: self,
                     action: #selector(edgePanned(_:))
                 )
-                edge.edgeWidth = 44
+                edge.edgeWidth = parent?.edgeWidth ?? 44
                 edge.delegate = self
                 recognizer = edge
             }
@@ -85,15 +92,24 @@ struct EdgeSwipeBackBridge: UIViewRepresentable {
                 recognizer.view?.removeGestureRecognizer(recognizer)
                 root.addGestureRecognizer(recognizer)
             }
+            recognizer.edgeWidth = parent?.edgeWidth ?? 44
             recognizer.isEnabled = parent?.isEnabled ?? false
         }
 
         @objc private func edgePanned(_ sender: LeftEdgeBackGestureRecognizer) {
             let translation = max(0, sender.translation(in: sender.view).x)
+            let height = sender.view?.bounds.height ?? 0
+            let locationY = sender.currentLocation.y
 
             switch sender.state {
             case .began, .changed:
-                parent?.onChanged(translation)
+                parent?.onChanged(
+                    EdgeSwipeBackSample(
+                        translation: translation,
+                        locationY: locationY,
+                        containerHeight: height
+                    )
+                )
             case .ended:
                 let velocity = sender.velocity(in: sender.view).x
                 parent?.onEnded(translation, velocity)
@@ -110,11 +126,29 @@ struct EdgeSwipeBackBridge: UIViewRepresentable {
         ) -> Bool {
             false
         }
+
+        /// When a drag starts inside the leading edge band, require competing
+        /// pan gestures (such as web carousels or the tab deck scroll view) to
+        /// wait the initial 6 pt direction test. Touches outside the edge band
+        /// return `false` immediately so normal scrolling has zero added latency.
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldBeRequiredToFailBy other: UIGestureRecognizer
+        ) -> Bool {
+            guard let edge = gestureRecognizer as? LeftEdgeBackGestureRecognizer,
+                  edge.isEnabled,
+                  let hostView = edge.view,
+                  other is UIPanGestureRecognizer else {
+                return false
+            }
+            guard other.numberOfTouches > 0 else { return false }
+            let startX = other.location(in: hostView).x
+            return startX <= edge.edgeWidth
+        }
     }
 }
 
-/// The bridge's view: nothing but a ride into the hierarchy and a signal
-/// that it has landed somewhere with a window.
+/// The bridge's view: a passive probe signaling when it enters a window.
 final class EdgeSwipeBridgeView: UIView {
     var onMoveToWindow: (() -> Void)?
 
@@ -124,19 +158,21 @@ final class EdgeSwipeBridgeView: UIView {
     }
 }
 
-/// The left-edge pan, with a start band wide enough to find.
+/// A responsive left-edge rightward pan recognizer.
 ///
 /// `UIScreenEdgePanGestureRecognizer` only accepts touches inside the system's
-/// own bezel, which on a phone in a case is a few points wide — the gesture
-/// then reads as unreliable rather than as a feature. This recognizer accepts
-/// a 44-point strip and fails the moment the movement is vertical, so a page
-/// scroll that happens to start near the edge keeps its scroll.
+/// narrow bezel, which feels unreliable inside phone cases. This recognizer
+/// accepts a configurable leading strip (`edgeWidth`), commits only on
+/// rightward movement (`dx > 6` and `dx >= abs(dy)`), and immediately fails on
+/// vertical or leftward motion so page scrolling and horizontal carousels
+/// stay silky.
 final class LeftEdgeBackGestureRecognizer: UIGestureRecognizer {
     /// How far from the leading edge a touch may start and still count.
     var edgeWidth: CGFloat = 44
 
     private var startPoint: CGPoint = .zero
     private var previousPoint: CGPoint = .zero
+    private(set) var currentLocation: CGPoint = .zero
     private var previousTimestamp: TimeInterval = 0
     private var translationValue: CGPoint = .zero
     private var velocityValue: CGPoint = .zero
@@ -145,9 +181,13 @@ final class LeftEdgeBackGestureRecognizer: UIGestureRecognizer {
     func velocity(in view: UIView?) -> CGPoint { velocityValue }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let touch = touches.first, let view else { return }
+        guard touches.count == 1, let touch = touches.first, let view else {
+            state = .failed
+            return
+        }
         startPoint = touch.location(in: view)
         previousPoint = startPoint
+        currentLocation = startPoint
         previousTimestamp = touch.timestamp
         translationValue = .zero
         velocityValue = .zero
@@ -157,6 +197,7 @@ final class LeftEdgeBackGestureRecognizer: UIGestureRecognizer {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let touch = touches.first, let view else { return }
         let point = touch.location(in: view)
+        currentLocation = point
         translationValue = CGPoint(
             x: point.x - startPoint.x,
             y: point.y - startPoint.y
@@ -171,14 +212,18 @@ final class LeftEdgeBackGestureRecognizer: UIGestureRecognizer {
 
         switch state {
         case .possible:
-            // Vertical intent belongs to the page. Fail before the scroll
-            // view's own recognizer is cancelled.
+            // Vertical intent or leftward drags belong to the underlying
+            // scroll view or deck. Fail immediately before blocking them.
             if abs(translationValue.y) > abs(translationValue.x),
                abs(translationValue.y) > 6 {
                 state = .failed
                 return
             }
-            if abs(translationValue.x) > 6 {
+            if translationValue.x < -6 {
+                state = .failed
+                return
+            }
+            if translationValue.x > 6 {
                 state = .began
             }
         case .began, .changed:
@@ -198,5 +243,11 @@ final class LeftEdgeBackGestureRecognizer: UIGestureRecognizer {
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
         state = .cancelled
+    }
+
+    override func reset() {
+        super.reset()
+        translationValue = .zero
+        velocityValue = .zero
     }
 }

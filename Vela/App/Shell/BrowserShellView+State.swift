@@ -238,6 +238,16 @@ extension BrowserShellView {
         nonmutating set { shell.swipeBackTranslation = newValue }
     }
 
+    var swipeBackTouchY: CGFloat? {
+        get { shell.swipeBackTouchY }
+        nonmutating set { shell.swipeBackTouchY = newValue }
+    }
+
+    var swipeBackActiveTarget: EdgeSwipeBackTarget? {
+        get { shell.swipeBackActiveTarget }
+        nonmutating set { shell.swipeBackActiveTarget = newValue }
+    }
+
     var isSwipeBackTracking: Bool {
         get { shell.isSwipeBackTracking }
         nonmutating set { shell.isSwipeBackTracking = newValue }

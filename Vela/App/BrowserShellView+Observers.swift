@@ -114,10 +114,12 @@ extension BrowserShellView {
         }
         .onChange(of: edgeSwipeBackEnabled) { _, enabled in
             // A navigation can retire the step a tracked swipe was going to
-            // take. Do not leave the arrow parked on screen.
+            // take. Do not leave the indicator parked on screen.
             guard !enabled, !isSwipeBackCompleting else { return }
             isSwipeBackTracking = false
             swipeBackArmed = false
+            swipeBackActiveTarget = nil
+            swipeBackTouchY = nil
             withAnimation(BrowserMotion.settle(reduceMotion)) {
                 swipeBackTranslation = 0
             }
@@ -152,11 +154,14 @@ extension BrowserShellView {
 
     var shellRoot: some View {
         shellAppearanceObservers
-            .overlay(alignment: .top) { searchPageLayer }
+            .overlay(alignment: .top) {
+                swipeBackTransformed(searchPageLayer, for: .searchPage)
+            }
             // The search page has an opacity transition; without an animation
             // tied to the editing state it was inserted and removed in one
             // frame while the command bar below faded.
             .animation(BrowserMotion.chrome(reduceMotion), value: omnibox.isEditing)
+            .overlay { swipeBackIndicator }
     }
 
     // MARK: - Shell observers
@@ -204,6 +209,8 @@ extension BrowserShellView {
         swipeBackArmed = false
         if !isSwipeBackCompleting {
             swipeBackTranslation = 0
+            swipeBackActiveTarget = nil
+            swipeBackTouchY = nil
         }
         showFindBar = false
         findQuery = ""

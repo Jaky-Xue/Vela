@@ -449,7 +449,9 @@ public final class TabManager {
 
         webView.navigationDelegate = configurationProvider.navigationDelegate
         webView.uiDelegate = configurationProvider.uiDelegate
-        webView.allowsBackForwardNavigationGestures = true
+        // Vela owns edge-swipe-back globally across web history, home, and
+        // overlays with a unified elastic bezel and predictive-back animation.
+        webView.allowsBackForwardNavigationGestures = false
         webView.allowsLinkPreview = true
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.overrideUserInterfaceStyle = appearanceStyle
@@ -806,7 +808,9 @@ public final class TabManager {
         webView.navigationDelegate = configurationProvider.navigationDelegate
         webView.uiDelegate = configurationProvider.uiDelegate
 
-        webView.allowsBackForwardNavigationGestures = true
+        // Vela owns edge-swipe-back globally across web history, home, and
+        // overlays with a unified elastic bezel and predictive-back animation.
+        webView.allowsBackForwardNavigationGestures = false
         webView.allowsLinkPreview = true
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         // A tab opened after an appearance switch starts in the style the app

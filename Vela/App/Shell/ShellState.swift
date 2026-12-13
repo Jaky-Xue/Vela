@@ -170,9 +170,12 @@ final class ShellState {
 
     // MARK: - Edge swipe back
 
-    /// The page's horizontal offset while an edge swipe is tracking, and the
-    /// two flags that keep the interactive gesture from overlapping itself.
+    /// The active horizontal drag distance while a global edge swipe is
+    /// tracking, plus thumb vertical anchor and resolved layer target so the
+    /// elastic indicator and surface depth stay synchronized across every view.
     var swipeBackTranslation: CGFloat = 0
+    var swipeBackTouchY: CGFloat?
+    var swipeBackActiveTarget: EdgeSwipeBackTarget?
     var isSwipeBackTracking = false
     var isSwipeBackCompleting = false
     /// Whether the drag has passed the distance that commits the back action.

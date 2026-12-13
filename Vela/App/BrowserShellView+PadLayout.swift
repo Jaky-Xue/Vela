@@ -43,7 +43,7 @@ extension BrowserShellView {
             }
 
             if showPadSidebar {
-                padSidebarLayer
+                swipeBackTransformed(padSidebarLayer, for: .padSidebar)
                     .padding(.top, chromeHidden ? 0 : padBarsHeight)
                     .zIndex(1)
             }

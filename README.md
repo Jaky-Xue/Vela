@@ -16,41 +16,45 @@ Vela 用系统 WebKit 渲染网页，不带自己的网络栈，也没有账号�
 
 ## 实机截图
 
-下面是 Vela 在模拟器里真实跑起来的界面，与应用内的欢迎引导用的是同一组截图；截图中的网页是本地测试页。
-
-### 手机
-
 <p align="center">
-  <img src="docs/images/iphone-home.png" height="380" alt="手机首页：常用网站与底部工具栏">
-  <img src="docs/images/iphone-browser.png" height="380" alt="手机网页浏览与玻璃地址栏">
-  <img src="docs/images/iphone-tabs.png" height="380" alt="手机标签页网格">
+  <img src="docs/images/hero-showcase.png" width="100%" alt="Vela iPhone 与 iPad 实机全家福：网页浏览、主页收藏、大卡片标签总览与无痕浏览">
 </p>
 
-<p align="center"><sub>首页 · 浏览 · 标签页</sub></p>
+<p align="center"><sub>实机渲染自真实模拟器界面（与 App 内新版使用指南同源），搭配 iPhone / iPad 硬件边框与双层棚拍柔光投影</sub></p>
+
+### iPhone
 
 <p align="center">
-  <img src="docs/images/iphone-menu.png" height="380" alt="手机菜单面板">
-  <img src="docs/images/iphone-settings.png" height="380" alt="手机设置：用户登录与多彩图标">
-  <img src="docs/images/iphone-private.png" height="380" alt="手机无痕浏览">
+  <img src="docs/images/iphone-home.png" width="31%" alt="iPhone 首页：常用网站与液态玻璃底栏">&nbsp;
+  <img src="docs/images/iphone-browser.png" width="31%" alt="iPhone 浏览页：全屏排版与悬浮地址栏">&nbsp;
+  <img src="docs/images/iphone-tabs.png" width="31%" alt="iPhone 大卡片标签总览：横向切换与上滑关闭">
 </p>
 
-<p align="center"><sub>菜单 · 设置 · 无痕浏览</sub></p>
-
-### 平板
+<p align="center"><sub>首页 · 网页浏览 · 大卡片标签总览</sub></p>
 
 <p align="center">
-  <img src="docs/images/ipad-home.png" height="380" alt="平板顶部工具栏与首页">
-  <img src="docs/images/ipad-tabs.png" height="380" alt="平板标签页网格">
+  <img src="docs/images/iphone-menu.png" width="31%" alt="iPhone 快捷菜单面板">&nbsp;
+  <img src="docs/images/iphone-settings.png" width="31%" alt="iPhone 设置与多彩模块">&nbsp;
+  <img src="docs/images/iphone-private.png" width="31%" alt="iPhone 深色无痕浏览">
 </p>
 
-<p align="center"><sub>顶部工具栏与首页 · 标签页</sub></p>
+<p align="center"><sub>菜单面板 · 设置 · 深色无痕浏览</sub></p>
+
+### iPad
 
 <p align="center">
-  <img src="docs/images/ipad-menu.png" height="380" alt="平板菜单面板">
-  <img src="docs/images/ipad-settings.png" height="380" alt="平板设置页面">
+  <img src="docs/images/ipad-home.png" width="47%" alt="iPad 顶部悬浮工具栏与首页">&nbsp;&nbsp;
+  <img src="docs/images/ipad-tabs.png" width="47%" alt="iPad 大卡片标签总览">
 </p>
 
-<p align="center"><sub>菜单 · 设置</sub></p>
+<p align="center"><sub>顶部玻璃栏与首页 · 大卡片标签总览</sub></p>
+
+<p align="center">
+  <img src="docs/images/ipad-menu.png" width="47%" alt="iPad 居中玻璃菜单浮层">&nbsp;&nbsp;
+  <img src="docs/images/ipad-settings.png" width="47%" alt="iPad 设置页面">
+</p>
+
+<p align="center"><sub>菜单浮层 · 设置</sub></p>
 
 ---
 
@@ -77,7 +81,8 @@ iOS 不允许安装没有签名的应用，所以 `.ipa` 需要用自己的 Appl
 
 **浏览**
 
-- 多标签：新建、关闭、切换、固定、最近关闭、退出后恢复会话
+- 多标签与大卡片总览：统一大卡片横向视图，支持左右丝滑翻阅、像清理后台一样无闪烁上滑关闭、长按拖动排序、固定、最近关闭与退出后恢复会话
+- 全局边缘侧滑返回：浏览器内全局统一的左边缘侧滑返回与弹性液态玻璃动效，手指高度实时跟随，覆盖网页历史、来源标签页、主页及标签总览、搜索、查找、扫码、侧边栏与小说阅读等浮层
 - 后台标签页自动回收内存（超过 6 个活跃 web view 时按最近使用顺序丢弃，固定的标签最后丢弃）
 - 地址栏一个框搞定：输入网址就打开，输入词就搜索，`localhost`、IPv4、IPv6 字面量都认
 - 输入建议按「网址 → 已打开的标签页 → 书签 → 搜索历史 → 浏览历史 → 搜索」的优先级合并
@@ -127,7 +132,7 @@ iOS 不允许安装没有签名的应用，所以 `.ipa` 需要用自己的 Appl
 - WebDAV 双向同步与单文件备份：支持通过自备 WebDAV（坚果云、Nextcloud、NAS 等，仅 https）在多台设备间自动双向合并书签（含文件夹与软删除墓碑）、历史记录与主页收藏，基于 `ETag` + `If-Match` 乐观锁防并发覆盖，并在本地修改后防抖推送、回前台或定时自动拉取；原有单文件备份与追加恢复保留，密码仅存于本机钥匙串
 - 书签：文件夹树、拖动排序、移动、搜索、文件夹选择器
 - 历史：按天分组，三种删除范围（单条 / 整站 / 整天），保留期自动清理
-- 下载：队列与并发上限、按 RFC 6265 严格隔离的 Cookie 传递、https 文件（及开启 HTTPS 优先时可升级的 http 链接）的分片多连接、`HEAD` + `Range: bytes=0-0` 探测、`If-Range` 续传校验、应用内代理透传、实时速度与剩余时间估算、暂停/继续；服务器不支持 Range 时自动单连接；文件落在「我的 iPhone ▸ Vela」里
+- 下载：队列与并发上限、按 RFC 6265 严格隔离的 Cookie 传递、https 文件（及开启 HTTPS 优先时可升级的 http 链接）的分片多连接、`HEAD` + `Range: bytes=0-0` 探测、`If-Range` 续传校验、应用内代理透传、实时速度/剩余时间估算与工具栏动态进度徽章/实时浮条；下载完成后支持 QuickLook 预览、系统分享/其他 App 打开、浏览器新标签查看及一键跳转「文件」App，文件保存在「我的 iPhone ▸ Vela」里
 
 ---
 

@@ -15,7 +15,7 @@ extension BrowserShellView {
         // underneath. Forcing the ambient field for the length of the gesture
         // gives it a lit stage instead of the flat palette colour a page
         // normally covers.
-        if swipeBackTranslation > 0.5 { return true }
+        if swipeBackTranslation > 0.5 || isSwipeBackCompleting { return true }
         if novelSession != nil { return false }
         if showsBackgroundPictureAtRoot { return false }
         guard let tab = activeTab else { return true }
@@ -72,7 +72,6 @@ extension BrowserShellView {
                 swipeBackTransformed(contentSurface)
             }
         }
-        .overlay(alignment: .leading) { swipeBackIndicator }
         .background { safeAreaReader }
         // The shell is laid out inside the safe area, so `safeTop` and
         // `safeBottom` read from its geometry are zero — the clock and the
@@ -89,6 +88,7 @@ extension BrowserShellView {
         .background {
             EdgeSwipeBackBridge(
                 isEnabled: edgeSwipeBackEnabled,
+                edgeWidth: edgeSwipeBackWidth,
                 onChanged: { handleSwipeBackChanged($0) },
                 onEnded: { handleSwipeBackEnded($0, velocity: $1) },
                 onCancelled: { handleSwipeBackCancelled() }
@@ -96,20 +96,21 @@ extension BrowserShellView {
         }
     }
 
-    /// The Android-style back arrow: the edge gesture's only visual.
-    ///
-    /// It follows the finger, grows toward the release threshold and fills in
-    /// once the swipe will commit; holding keeps it exactly where the finger
-    /// is. The page itself never moves.
+    /// Global elastic Liquid Glass edge-swipe indicator. Mounted above every
+    /// shell layer (including search, tab overview, scanner, and novel reader)
+    /// so back feedback feels continuous everywhere in the browser.
     @ViewBuilder var swipeBackIndicator: some View {
-        if isSwipeBackTracking || swipeBackTranslation > 0.5 {
+        if isSwipeBackTracking || swipeBackTranslation > 0.5 || isSwipeBackCompleting,
+           let target = swipeBackActiveTarget ?? currentEdgeSwipeBackTarget {
             EdgeSwipeBackIndicator(
-                intensity: min(1, swipeBackProgress / 0.22),
+                intensity: swipeBackProgress,
                 armed: swipeBackArmed,
-                isCompleting: isSwipeBackCompleting
+                isCompleting: isSwipeBackCompleting,
+                target: target,
+                touchY: swipeBackTouchY
             )
-            .padding(.leading, BrowserChrome.sideInset + 2)
             .allowsHitTesting(false)
+            .zIndex(90)
         }
     }
 
@@ -188,15 +189,18 @@ extension BrowserShellView {
             // with the window, because everything in this hierarchy already
             // provably does.
             if showTabsOverview {
-                TabsOverviewView(
-                    homePreview: homePreview,
-                    homePreviewTabId: homePreviewTabId,
-                    keyboardInset: keyboardInsetAboveSafeArea,
-                    onClose: {
-                        showTabsOverview = false
-                        homePreview = nil
-                        homePreviewTabId = nil
-                    }
+                swipeBackTransformed(
+                    TabsOverviewView(
+                        homePreview: homePreview,
+                        homePreviewTabId: homePreviewTabId,
+                        keyboardInset: keyboardInsetAboveSafeArea,
+                        onClose: {
+                            showTabsOverview = false
+                            homePreview = nil
+                            homePreviewTabId = nil
+                        }
+                    ),
+                    for: .tabsOverview
                 )
                 .transition(overviewEntranceTransition)
                 .zIndex(20)
@@ -208,16 +212,19 @@ extension BrowserShellView {
             // a presented controller's geometry is the thing that wedges on
             // rotation, and a layer does not.
             if showQRScanner {
-                QRScannerView(
-                    onOpenURL: { url in
-                        showQRScanner = false
-                        tabManager.openTab(url: url, openSource: .user)
-                    },
-                    onSearchText: { query in
-                        showQRScanner = false
-                        searchScannedText(query)
-                    },
-                    onClose: { showQRScanner = false }
+                swipeBackTransformed(
+                    QRScannerView(
+                        onOpenURL: { url in
+                            showQRScanner = false
+                            tabManager.openTab(url: url, openSource: .user)
+                        },
+                        onSearchText: { query in
+                            showQRScanner = false
+                            searchScannedText(query)
+                        },
+                        onClose: { showQRScanner = false }
+                    ),
+                    for: .qrScanner
                 )
                 .transition(.opacity)
                 .zIndex(30)
