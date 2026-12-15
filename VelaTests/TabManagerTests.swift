@@ -496,7 +496,12 @@ final class BrowserTabStateTests: XCTestCase {
         XCTAssertEqual(tab.displayTitle, "An article")
 
         let home = BrowserTabState()
-        XCTAssertEqual(home.displayTitle, "主页")
+        let expectedHomeTitle = String(
+            localized: "主页",
+            bundle: AppLocalization.currentBundle,
+            locale: AppLocalization.currentLocale
+        )
+        XCTAssertEqual(home.displayTitle, expectedHomeTitle)
     }
 
     func testDisplayHostDropsTheWwwPrefix() {
@@ -512,7 +517,12 @@ final class BrowserTabStateTests: XCTestCase {
             url: "https://www.example.com/article",
             isHome: true
         )
-        XCTAssertEqual(tab.displayTitle, "主页")
+        let expectedHomeTitle = String(
+            localized: "主页",
+            bundle: AppLocalization.currentBundle,
+            locale: AppLocalization.currentLocale
+        )
+        XCTAssertEqual(tab.displayTitle, expectedHomeTitle)
         XCTAssertEqual(tab.displayHost, "")
     }
 
