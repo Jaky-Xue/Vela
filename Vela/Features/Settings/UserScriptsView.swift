@@ -76,7 +76,7 @@ struct UserScriptsView: View {
 
             Section {
                 SettingsToggleRow(
-                    title: String(localized: "启用用户脚本"),
+                    title: String(localized: "启用用户脚本", locale: AppLocalization.currentLocale),
                     symbol: "curlybraces",
                     tint: Color(uiColor: .systemGreen),
                     isOn: Binding(
@@ -85,7 +85,7 @@ struct UserScriptsView: View {
                     )
                 )
                 SettingsToggleRow(
-                    title: String(localized: "自动检查更新"),
+                    title: String(localized: "自动检查更新", locale: AppLocalization.currentLocale),
                     symbol: "arrow.triangle.2.circlepath",
                     tint: Color(uiColor: .systemBlue),
                     isOn: Binding(
@@ -102,9 +102,9 @@ struct UserScriptsView: View {
                     let enabledCount = scripts.filter(\.enabled).count
                     let pendingCount = scripts.filter { env.userScripts.pendingUpdate(for: $0.id) != nil }.count
                     SettingsMetricStrip(items: [
-                        SettingsMetricItem(title: String(localized: "已安装"), value: "\(scripts.count)"),
-                        SettingsMetricItem(title: String(localized: "已启用"), value: "\(enabledCount)", accent: Color(uiColor: .systemGreen)),
-                        SettingsMetricItem(title: String(localized: "待更新"), value: "\(pendingCount)", accent: pendingCount > 0 ? Color(uiColor: .systemOrange) : nil)
+                        SettingsMetricItem(title: String(localized: "已安装", locale: AppLocalization.currentLocale), value: "\(scripts.count)"),
+                        SettingsMetricItem(title: String(localized: "已启用", locale: AppLocalization.currentLocale), value: "\(enabledCount)", accent: Color(uiColor: .systemGreen)),
+                        SettingsMetricItem(title: String(localized: "待更新", locale: AppLocalization.currentLocale), value: "\(pendingCount)", accent: pendingCount > 0 ? Color(uiColor: .systemOrange) : nil)
                     ])
                     .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                     .listRowBackground(Color.clear)
@@ -115,7 +115,7 @@ struct UserScriptsView: View {
             if scripts.isEmpty {
                 Section {
                     Button(action: openInstallForm) {
-                        SettingsActionLabel(title: String(localized: "安装脚本"), systemImage: "plus")
+                        SettingsActionLabel(title: String(localized: "安装脚本", locale: AppLocalization.currentLocale), systemImage: "plus")
                     }
                 }
             } else if filteredScripts.isEmpty {
@@ -175,7 +175,7 @@ struct UserScriptsView: View {
         .searchable(
             text: $searchQuery,
             placement: .navigationBarDrawer(displayMode: .automatic),
-            prompt: String(localized: "搜索脚本或运行网站")
+            prompt: String(localized: "搜索脚本或运行网站", locale: AppLocalization.currentLocale)
         )
         .toolbar {
             if !scripts.isEmpty {
@@ -315,7 +315,7 @@ struct UserScriptsView: View {
 
                 case .url:
                     Section {
-                        SettingsInputRow(title: String(localized: "脚本地址"), prompt: "https://example.com/script.user.js", text: $urlText, keyboard: .URL)
+                        SettingsInputRow(title: String(localized: "脚本地址", locale: AppLocalization.currentLocale), prompt: "https://example.com/script.user.js", text: $urlText, keyboard: .URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(.URL)
@@ -326,7 +326,7 @@ struct UserScriptsView: View {
                         Button {
                             showingFilePicker = true
                         } label: {
-                            SettingsActionLabel(title: String(localized: "选择 .user.js 文件"), systemImage: "doc.badge.plus")
+                            SettingsActionLabel(title: String(localized: "选择 .user.js 文件", locale: AppLocalization.currentLocale), systemImage: "doc.badge.plus")
                         }
                     }
                 }
@@ -335,7 +335,7 @@ struct UserScriptsView: View {
                     Section {
                         HStack(spacing: 10) {
                             ProgressView()
-                            Text(isDownloading ? String(localized: "正在下载脚本…") : String(localized: "正在下载依赖并保存…"))
+                            Text(isDownloading ? String(localized: "正在下载脚本…", locale: AppLocalization.currentLocale) : String(localized: "正在下载依赖并保存…", locale: AppLocalization.currentLocale))
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
@@ -620,7 +620,7 @@ struct UserScriptDetailView: View {
                     ruleError = nil
                     showRuleEditor = true
                 } label: {
-                    SettingsActionLabel(title: String(localized: "编辑匹配规则"), systemImage: "slider.horizontal.3")
+                    SettingsActionLabel(title: String(localized: "编辑匹配规则", locale: AppLocalization.currentLocale), systemImage: "slider.horizontal.3")
                 }
             } header: {
                 Text("运行于")
@@ -685,7 +685,7 @@ struct UserScriptDetailView: View {
                 } label: {
                     HStack {
                         if isRefreshingDependencies { ProgressView().controlSize(.small) }
-                        SettingsActionLabel(title: String(localized: "重新下载依赖"), systemImage: "arrow.triangle.2.circlepath")
+                        SettingsActionLabel(title: String(localized: "重新下载依赖", locale: AppLocalization.currentLocale), systemImage: "arrow.triangle.2.circlepath")
                     }
                 }
                 .disabled(isRefreshingDependencies)
@@ -712,7 +712,7 @@ struct UserScriptDetailView: View {
                 } label: {
                     HStack {
                         if isChecking { ProgressView().controlSize(.small) }
-                        SettingsActionLabel(title: String(localized: "检查更新"), systemImage: "arrow.clockwise")
+                        SettingsActionLabel(title: String(localized: "检查更新", locale: AppLocalization.currentLocale), systemImage: "arrow.clockwise")
                     }
                 }
                 .disabled(isChecking)
@@ -722,7 +722,7 @@ struct UserScriptDetailView: View {
                     updateURLError = nil
                     showUpdateURLSheet = true
                 } label: {
-                    SettingsActionLabel(title: String(localized: "设置更新地址"), systemImage: "link")
+                    SettingsActionLabel(title: String(localized: "设置更新地址", locale: AppLocalization.currentLocale), systemImage: "link")
                 }
             } header: {
                 Text("更新")
@@ -735,16 +735,16 @@ struct UserScriptDetailView: View {
                     editedSource = env.userScripts.draftSource(for: current) ?? env.userScripts.editableSource(for: current)
                     showEditor = true
                 } label: {
-                    SettingsActionLabel(title: String(localized: "编辑代码"), systemImage: "square.and.pencil")
+                    SettingsActionLabel(title: String(localized: "编辑代码", locale: AppLocalization.currentLocale), systemImage: "square.and.pencil")
                 }
                 Menu {
                     Button("原始声明与当前源码") { shareIncludesLocalRules = false; showSourceShare = true }
                     Button("包含本地运行规则") { shareIncludesLocalRules = true; showSourceShare = true }
-                } label: { SettingsActionLabel(title: String(localized: "分享脚本源码"), systemImage: "square.and.arrow.up") }
+                } label: { SettingsActionLabel(title: String(localized: "分享脚本源码", locale: AppLocalization.currentLocale), systemImage: "square.and.arrow.up") }
                 Button(role: .destructive) {
                     showDeleteConfirm = true
                 } label: {
-                    SettingsActionLabel(title: String(localized: "删除脚本"), systemImage: "trash", isDestructive: true)
+                    SettingsActionLabel(title: String(localized: "删除脚本", locale: AppLocalization.currentLocale), systemImage: "trash", isDestructive: true)
                 }
             }
 
@@ -764,7 +764,7 @@ struct UserScriptDetailView: View {
             Button("确认回滚") { Task {
                 notice = await env.userScripts.restorePreviousVersion(for: current.id, expectedHash: rollbackVersion?.snapshotHash ?? "") ? "已回滚，刷新生效" : (env.userScripts.lastError ?? "回滚失败")
             } }
-        } message: { Text("恢复到 " + (rollbackVersion?.version ?? String(localized: "上一版本")) + "；保留数据与本地规则。") }
+        } message: { Text("恢复到 " + (rollbackVersion?.version ?? String(localized: "上一版本", locale: AppLocalization.currentLocale)) + "；保留数据与本地规则。") }
         .sheet(isPresented: $showEditor) {
             editorSheet
                 .presentationSizing(.page)
@@ -795,7 +795,7 @@ struct UserScriptDetailView: View {
         NavigationStack {
             Form {
                 Section {
-                    SettingsInputRow(title: String(localized: "更新地址"), prompt: "https://example.com/script.meta.js", text: $updateURLText, keyboard: .URL)
+                    SettingsInputRow(title: String(localized: "更新地址", locale: AppLocalization.currentLocale), prompt: "https://example.com/script.meta.js", text: $updateURLText, keyboard: .URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
@@ -859,9 +859,9 @@ struct UserScriptDetailView: View {
                 Section {
                     DisclosureGroup("高级规则", isExpanded: $showAdvancedRules) {
                         Text("@include").font(.caption)
-                        SettingsRuleEditor(prompt: String(localized: "包含网址，每行一条"), text: $includeText)
+                        SettingsRuleEditor(prompt: String(localized: "包含网址，每行一条", locale: AppLocalization.currentLocale), text: $includeText)
                         Text("@exclude-match").font(.caption)
-                        SettingsRuleEditor(prompt: String(localized: "排除匹配，每行一条"), text: $excludeMatchText)
+                        SettingsRuleEditor(prompt: String(localized: "排除匹配，每行一条", locale: AppLocalization.currentLocale), text: $excludeMatchText)
                     }
                 } footer: { Text("每行一条，刷新生效。") }
 

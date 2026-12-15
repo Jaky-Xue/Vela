@@ -42,9 +42,9 @@ struct NovelBookshelfView: View {
                 if books.isEmpty {
                     EmptyState(
                         systemImage: "books.vertical",
-                        title: String(localized: "书架还是空的"),
-                        message: String(localized: "在章节页打开「菜单 → 小说模式」即可收藏。"),
-                        actionTitle: String(localized: "完成"),
+                        title: String(localized: "书架还是空的", locale: AppLocalization.currentLocale),
+                        message: String(localized: "在章节页打开「菜单 → 小说模式」即可收藏。", locale: AppLocalization.currentLocale),
+                        actionTitle: String(localized: "完成", locale: AppLocalization.currentLocale),
                         action: { dismiss() }
                     )
                 } else {
@@ -111,17 +111,17 @@ struct NovelBookshelfView: View {
             cover(for: book)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(book.title.isEmpty ? String(localized: "未命名") : book.title)
+                Text(book.title.isEmpty ? String(localized: "未命名", locale: AppLocalization.currentLocale) : book.title)
                     .font(BrowserTypography.callout.weight(.semibold))
                     .foregroundStyle(palette.primaryText)
                     .lineLimit(1)
 
-                Text(book.author.isEmpty ? String(localized: "作者未知") : book.author)
+                Text(book.author.isEmpty ? String(localized: "作者未知", locale: AppLocalization.currentLocale) : book.author)
                     .font(.caption)
                     .foregroundStyle(palette.secondaryText)
                     .lineLimit(1)
 
-                Text(book.currentChapterTitle.isEmpty ? String(localized: "尚未开始阅读") : book.currentChapterTitle)
+                Text(book.currentChapterTitle.isEmpty ? String(localized: "尚未开始阅读", locale: AppLocalization.currentLocale) : book.currentChapterTitle)
                     .font(.caption2)
                     .foregroundStyle(palette.secondaryText)
                     .lineLimit(1)

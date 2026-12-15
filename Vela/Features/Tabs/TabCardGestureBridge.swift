@@ -237,3 +237,182 @@ final class UpwardDismissPanGestureRecognizer: UIPanGestureRecognizer {
         hasInitialPoint = false
     }
 }
+
+/// Attaches a native upward swipe-to-dismiss pan recognizer (and optional long
+/// press) onto the enclosing SwiftUI chrome strip's UIKit container without
+/// obstructing SwiftUI buttons or text fields inside that strip.
+///
+/// - Normal taps on buttons / URL fields never trigger the upward pan.
+/// - Horizontal drags fail the pan within 6 pt, handing 120 Hz scrolling
+///   straight to the enclosing carousel `UIScrollView`.
+/// - Upward drags lock atomically and cancel in-flight button presses, driving
+///   the same App Switcher fly-out dismissal physics as card-face swipes.
+struct CardChromeUpwardPanAttacher: UIViewRepresentable {
+    var isSwipeUpEnabled: Bool
+    var isLongPressEnabled: Bool = false
+    var onUpwardChanged: (_ translationY: CGFloat, _ velocityY: CGFloat) -> Void
+    var onUpwardEnded: (_ translationY: CGFloat, _ velocityY: CGFloat) -> Void
+    var onUpwardCancelled: () -> Void
+    var onLongPressBegan: (() -> Void)? = nil
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIView(context: Context) -> ChromeGestureProbeView {
+        let probe = ChromeGestureProbeView()
+        probe.backgroundColor = .clear
+        probe.isUserInteractionEnabled = false
+        probe.onHostViewChanged = { [weak coordinator = context.coordinator] host in
+            coordinator?.attach(to: host)
+        }
+        return probe
+    }
+
+    func updateUIView(_ uiView: ChromeGestureProbeView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.updateEnabledState()
+        context.coordinator.attach(to: uiView.superview)
+    }
+
+    static func dismantleUIView(_ uiView: ChromeGestureProbeView, coordinator: Coordinator) {
+        uiView.onHostViewChanged = nil
+        coordinator.detach()
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var parent: CardChromeUpwardPanAttacher
+        private weak var attachedHost: UIView?
+        private var upwardPan: UpwardDismissPanGestureRecognizer?
+        private var longPress: UILongPressGestureRecognizer?
+        private var isUpwardActive = false
+
+        init(parent: CardChromeUpwardPanAttacher) {
+            self.parent = parent
+        }
+
+        func attach(to host: UIView?) {
+            guard attachedHost !== host else { return }
+            detach()
+            guard let host else { return }
+
+            let pan = UpwardDismissPanGestureRecognizer(
+                target: self,
+                action: #selector(handleUpwardPan(_:))
+            )
+            pan.maximumNumberOfTouches = 1
+            pan.cancelsTouchesInView = true
+            pan.delaysTouchesBegan = false
+            pan.delegate = self
+            pan.isUpwardEnabled = parent.isSwipeUpEnabled
+            host.addGestureRecognizer(pan)
+            upwardPan = pan
+
+            if parent.onLongPressBegan != nil {
+                let press = UILongPressGestureRecognizer(
+                    target: self,
+                    action: #selector(handleLongPress(_:))
+                )
+                press.minimumPressDuration = 0.32
+                press.allowableMovement = 14
+                press.cancelsTouchesInView = true
+                press.delegate = self
+                press.isEnabled = parent.isLongPressEnabled
+                host.addGestureRecognizer(press)
+                longPress = press
+            }
+
+            attachedHost = host
+        }
+
+        func updateEnabledState() {
+            upwardPan?.isUpwardEnabled = parent.isSwipeUpEnabled
+            longPress?.isEnabled = parent.isLongPressEnabled
+        }
+
+        func detach() {
+            if let pan = upwardPan {
+                attachedHost?.removeGestureRecognizer(pan)
+            }
+            if let press = longPress {
+                attachedHost?.removeGestureRecognizer(press)
+            }
+            upwardPan = nil
+            longPress = nil
+            attachedHost = nil
+            isUpwardActive = false
+        }
+
+        @objc private func handleUpwardPan(_ recognizer: UIPanGestureRecognizer) {
+            guard let host = recognizer.view else { return }
+            let translation = recognizer.translation(in: host.window ?? host)
+            let velocity = recognizer.velocity(in: host.window ?? host)
+
+            switch recognizer.state {
+            case .began:
+                isUpwardActive = true
+                parent.onUpwardChanged(translation.y, velocity.y)
+            case .changed:
+                parent.onUpwardChanged(translation.y, velocity.y)
+            case .ended:
+                isUpwardActive = false
+                parent.onUpwardEnded(translation.y, velocity.y)
+            case .cancelled, .failed:
+                isUpwardActive = false
+                parent.onUpwardCancelled()
+            default:
+                break
+            }
+        }
+
+        @objc private func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
+            guard recognizer.state == .began, !isUpwardActive else { return }
+            parent.onLongPressBegan?()
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            if gestureRecognizer === upwardPan, let pan = upwardPan {
+                guard parent.isSwipeUpEnabled else { return false }
+                let target = pan.view?.window ?? pan.view
+                let velocity = pan.velocity(in: target)
+                let translation = pan.translation(in: target)
+                return TabOverviewMetrics.shouldLockUpwardDismiss(
+                    translation: CGSize(width: translation.x, height: translation.y),
+                    velocity: velocity
+                )
+            }
+            if gestureRecognizer === longPress {
+                return parent.isLongPressEnabled && !isUpwardActive
+            }
+            return true
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            if gestureRecognizer === upwardPan,
+               parent.isSwipeUpEnabled,
+               otherGestureRecognizer is UIPanGestureRecognizer {
+                return true
+            }
+            return false
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            false
+        }
+    }
+}
+
+final class ChromeGestureProbeView: UIView {
+    var onHostViewChanged: ((UIView?) -> Void)?
+
+    override func didMoveToSuperview() {
+        super.didMoveToSuperview()
+        onHostViewChanged?(superview)
+    }
+}

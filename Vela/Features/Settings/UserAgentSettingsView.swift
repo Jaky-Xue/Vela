@@ -108,7 +108,7 @@ struct UserAgentSettingsView: View {
                     env.settings.update { $0.customUserAgent = "" }
                     apply(reload: true)
                 } label: {
-                    SettingsActionLabel(title: String(localized: "恢复默认"), systemImage: "arrow.counterclockwise")
+                    SettingsActionLabel(title: String(localized: "恢复默认", locale: AppLocalization.currentLocale), systemImage: "arrow.counterclockwise")
                 }
                 }
             } header: {
@@ -117,7 +117,7 @@ struct UserAgentSettingsView: View {
 
             Section {
                 SettingsToggleRow(
-                    title: String(localized: "桌面宽度排版"),
+                    title: String(localized: "桌面宽度排版", locale: AppLocalization.currentLocale),
                     symbol: "macwindow",
                     tint: Color(uiColor: .systemOrange),
                     isOn: Binding(
@@ -163,7 +163,7 @@ struct UserAgentSettingsView: View {
                     Button(role: .destructive) {
                         confirmsClearingSites = true
                     } label: {
-                        SettingsActionLabel(title: String(localized: "清除所有站点设置"), systemImage: "trash", isDestructive: true)
+                        SettingsActionLabel(title: String(localized: "清除所有站点设置", locale: AppLocalization.currentLocale), systemImage: "trash", isDestructive: true)
                     }
                 }
             } header: {
@@ -178,7 +178,7 @@ struct UserAgentSettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 SettingsSolidButton(
-                    title: didCopyIdentity ? String(localized: "已复制标识") : String(localized: "复制当前标识"),
+                    title: didCopyIdentity ? String(localized: "已复制标识", locale: AppLocalization.currentLocale) : String(localized: "复制当前标识", locale: AppLocalization.currentLocale),
                     symbol: didCopyIdentity ? "checkmark" : "doc.on.doc",
                     tone: didCopyIdentity ? .success : .tinted,
                     compact: true

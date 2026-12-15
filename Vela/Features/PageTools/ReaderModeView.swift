@@ -63,7 +63,7 @@ struct ReaderModeView: View {
                         description: Text(failure)
                     )
                 } else {
-                    LoadingState(label: String(localized: "正在提取正文…"))
+                    LoadingState(label: String(localized: "正在提取正文…", locale: AppLocalization.currentLocale))
                         .padding(BrowserSpacing.loose)
                 }
             }
@@ -126,11 +126,11 @@ struct ReaderModeView: View {
         VStack(alignment: .leading, spacing: BrowserSpacing.inline) {
             Text("字号").font(BrowserTypography.footnote.weight(.semibold))
             HStack(spacing: BrowserSpacing.inline) {
-                fontSizeButton(delta: -1, symbol: "textformat.size.smaller", label: String(localized: "缩小字号"))
+                fontSizeButton(delta: -1, symbol: "textformat.size.smaller", label: String(localized: "缩小字号", locale: AppLocalization.currentLocale))
                 Slider(value: $fontSize, in: ReaderStyle.fontSizeRange, step: 1) { Text("字号") }
                     .tint(palette.accent)
                     .accessibilityValue("\(Int(fontSize))")
-                fontSizeButton(delta: 1, symbol: "textformat.size.larger", label: String(localized: "放大字号"))
+                fontSizeButton(delta: 1, symbol: "textformat.size.larger", label: String(localized: "放大字号", locale: AppLocalization.currentLocale))
             }
         }
     }

@@ -351,4 +351,39 @@ enum TabOverviewMetrics {
         if speed >= 900 { return 0.17 }
         return 0.21
     }
+
+    /// Computes which tab card should take center focus after `closingID` is
+    /// removed from `orderedIDs`.
+    ///
+    /// Prefers the right-adjacent card (the next older tab that glides into
+    /// the vacated slot), falling back to the left-adjacent card when closing
+    /// the rightmost card, or `nil` when no tabs remain.
+    static func nextCenteredTabID(
+        afterClosing closingID: String,
+        in orderedIDs: [String]
+    ) -> String? {
+        guard let index = orderedIDs.firstIndex(of: closingID) else {
+            return orderedIDs.first
+        }
+        var remaining = orderedIDs
+        remaining.remove(at: index)
+        guard !remaining.isEmpty else { return nil }
+        return remaining[min(index, remaining.count - 1)]
+    }
+
+    /// Resolves the logical viewport size and uniform scale factor used to
+    /// present a live `WKWebView` inside a mini-window card without triggering
+    /// CSS width reflow on entering or leaving the overview.
+    static func miniWindowViewportTransform(
+        cardFaceSize: CGSize,
+        viewportSize: CGSize
+    ) -> (logicalSize: CGSize, scale: CGFloat) {
+        let safeCardWidth = max(cardFaceSize.width, 1)
+        let safeCardHeight = max(cardFaceSize.height, 1)
+        let targetViewportWidth = max(viewportSize.width, safeCardWidth)
+        let scale = min(1.0, max(0.25, safeCardWidth / targetViewportWidth))
+        let logicalWidth = safeCardWidth / scale
+        let logicalHeight = safeCardHeight / scale
+        return (CGSize(width: logicalWidth, height: logicalHeight), scale)
+    }
 }

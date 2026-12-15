@@ -176,7 +176,7 @@ extension BrowserShellView {
         if abs(padChromeDragTranslation) > 10, !chromeHidden, !omnibox.isEditing {
             let returnsHome = padChromeDragTranslation > 0
             let armed = returnsHome ? padChromeHomeArmed : padChromeHideArmed
-            Text(returnsHome ? String(localized: "释放后返回首页") : String(localized: "释放后收起工具栏"))
+            Text(returnsHome ? String(localized: "释放后返回首页", locale: AppLocalization.currentLocale) : String(localized: "释放后收起工具栏", locale: AppLocalization.currentLocale))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(armed ? palette.onAccent : palette.primaryText)
                 .padding(.horizontal, 14)

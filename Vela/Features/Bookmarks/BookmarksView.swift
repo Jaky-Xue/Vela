@@ -126,7 +126,7 @@ struct BookmarksView: View {
             if items.isEmpty {
                 EmptyState(
                     systemImage: "bookmark",
-                    title: isSearching ? String(localized: "没有匹配的书签") : String(localized: "还没有书签"),
+                    title: isSearching ? String(localized: "没有匹配的书签", locale: AppLocalization.currentLocale) : String(localized: "还没有书签", locale: AppLocalization.currentLocale),
                     message: isSearching
                         ? "换个关键词试试。"
                         : "点菜单里的「添加到书签」即可保存。"
@@ -156,7 +156,7 @@ struct BookmarksView: View {
         .scrollContentBackground(.hidden)
         .toolbarBackground(.hidden, for: .navigationBar)
         .searchable(text: $searchText, prompt: "搜索书签")
-        .navigationTitle(isSearching ? String(localized: "搜索结果") : currentTitle)
+        .navigationTitle(isSearching ? String(localized: "搜索结果", locale: AppLocalization.currentLocale) : currentTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -330,7 +330,7 @@ struct BookmarksView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             CollapsibleSectionHeader(
-                title: isSearching ? String(localized: "搜索结果") : currentTitle,
+                title: isSearching ? String(localized: "搜索结果", locale: AppLocalization.currentLocale) : currentTitle,
                 count: count,
                 isExpanded: contentsExpanded,
                 onToggle: {
@@ -397,7 +397,7 @@ struct BookmarksView: View {
                 .tint(.orange)
             }
         }
-        .accessibilityHint(canDrag ? String(localized: "长按显示书签操作，继续移动可排序") : String(localized: "长按显示书签操作"))
+        .accessibilityHint(canDrag ? String(localized: "长按显示书签操作，继续移动可排序", locale: AppLocalization.currentLocale) : String(localized: "长按显示书签操作", locale: AppLocalization.currentLocale))
     }
 
     private func nodeIcon(_ node: BookmarkNode) -> some View {
@@ -840,7 +840,7 @@ struct BookmarkEditSheet: View {
                     }
                 }
             }
-            .navigationTitle(node.isFolder ? String(localized: "编辑文件夹") : String(localized: "编辑书签"))
+            .navigationTitle(node.isFolder ? String(localized: "编辑文件夹", locale: AppLocalization.currentLocale) : String(localized: "编辑书签", locale: AppLocalization.currentLocale))
             .navigationBarTitleDisplayMode(.inline)
             .browserListSurface()
             .scrollDismissesKeyboard(.interactively)

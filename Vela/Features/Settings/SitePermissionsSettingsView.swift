@@ -21,9 +21,9 @@ private enum PermissionChartDimension: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .byKind: return String(localized: "按权限")
-        case .byHost: return String(localized: "按网站")
-        case .byDay: return String(localized: "近 7 日")
+        case .byKind: return String(localized: "按权限", locale: AppLocalization.currentLocale)
+        case .byHost: return String(localized: "按网站", locale: AppLocalization.currentLocale)
+        case .byDay: return String(localized: "近 7 日", locale: AppLocalization.currentLocale)
         }
     }
 }
@@ -147,7 +147,7 @@ struct SitePermissionsSettingsView: View {
                 env.systemPermissions.openSystemSettings()
             } label: {
                 HStack(spacing: 12) {
-                    SettingsActionLabel(title: String(localized: "在 iOS 系统设置中管理全部权限"), systemImage: "gear")
+                    SettingsActionLabel(title: String(localized: "在 iOS 系统设置中管理全部权限", locale: AppLocalization.currentLocale), systemImage: "gear")
                     Spacer()
                     Image(systemName: "arrow.up.forward")
                         .font(.caption.weight(.semibold))
@@ -171,10 +171,10 @@ struct SitePermissionsSettingsView: View {
 
         return Section {
             SettingsMetricStrip(items: [
-                SettingsMetricItem(title: String(localized: "总调用"), value: "\(records.count)", accent: palette.accent),
-                SettingsMetricItem(title: String(localized: "已允许"), value: "\(allowedCount)", accent: Color(uiColor: .systemGreen)),
-                SettingsMetricItem(title: String(localized: "已拒绝"), value: "\(deniedCount)", accent: Color(uiColor: .systemRed)),
-                SettingsMetricItem(title: String(localized: "网站数"), value: "\(uniqueHosts)")
+                SettingsMetricItem(title: String(localized: "总调用", locale: AppLocalization.currentLocale), value: "\(records.count)", accent: palette.accent),
+                SettingsMetricItem(title: String(localized: "已允许", locale: AppLocalization.currentLocale), value: "\(allowedCount)", accent: Color(uiColor: .systemGreen)),
+                SettingsMetricItem(title: String(localized: "已拒绝", locale: AppLocalization.currentLocale), value: "\(deniedCount)", accent: Color(uiColor: .systemRed)),
+                SettingsMetricItem(title: String(localized: "网站数", locale: AppLocalization.currentLocale), value: "\(uniqueHosts)")
             ])
             .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
             .listRowBackground(Color.clear)
@@ -323,12 +323,12 @@ struct SitePermissionsSettingsView: View {
             if env.permissionAudit.records.isEmpty {
                 SettingsEmptyStateView(
                     symbol: "list.bullet.rectangle",
-                    title: String(localized: "暂无使用记录")
+                    title: String(localized: "暂无使用记录", locale: AppLocalization.currentLocale)
                 )
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        filterChip(title: String(localized: "全部"), kind: nil)
+                        filterChip(title: String(localized: "全部", locale: AppLocalization.currentLocale), kind: nil)
                         ForEach(SitePermissionKind.allCases) { kind in
                             filterChip(title: kind.displayName, kind: kind)
                         }
@@ -353,7 +353,7 @@ struct SitePermissionsSettingsView: View {
                 Button(role: .destructive) {
                     confirmClearingAudit = true
                 } label: {
-                    SettingsActionLabel(title: String(localized: "清除权限记录"), systemImage: "trash", isDestructive: true)
+                    SettingsActionLabel(title: String(localized: "清除权限记录", locale: AppLocalization.currentLocale), systemImage: "trash", isDestructive: true)
                 }
             }
         } header: {
@@ -455,7 +455,7 @@ struct SitePermissionsSettingsView: View {
             if siteRules.isEmpty {
                 SettingsEmptyStateView(
                     symbol: "lock.shield",
-                    title: String(localized: "暂无站点规则")
+                    title: String(localized: "暂无站点规则", locale: AppLocalization.currentLocale)
                 )
             } else {
                 ForEach(siteRules) { rule in

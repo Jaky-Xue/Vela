@@ -210,7 +210,17 @@ extension BrowserShellView {
                     // `.novel` keeps rendering the page underneath: the reader
                     // is a layer over it, and closing the reader reveals this
                     // exact page rather than a rebuilt one.
-                    if let webView = tabManager.webView(for: tab.id) {
+                    //
+                    // While the tab overview is open, each card hosts its tab's
+                    // live `WKWebView` directly as an interactive mini-window.
+                    // Yielding the fullscreen host here avoids a single-superview
+                    // tug-of-war; `WebViewContainerView` reclaims the exact web
+                    // view with its scroll state intact the moment the overview
+                    // closes.
+                    if showTabsOverview {
+                        (Color(cssColor: tab.pageBackground) ?? palette.surface)
+                            .ignoresSafeArea()
+                    } else if let webView = tabManager.webView(for: tab.id) {
                         // 全局顶部保护 decides how the status bar strip is kept.
                         // Off, the page scrolls under the clock with an inset
                         // holding its first line clear — Safari's arrangement. On,
@@ -291,8 +301,8 @@ extension BrowserShellView {
         } else {
             EmptyState(
                 systemImage: "square.on.square",
-                title: String(localized: "没有标签页"),
-                actionTitle: String(localized: "新建标签页"),
+                title: String(localized: "没有标签页", locale: AppLocalization.currentLocale),
+                actionTitle: String(localized: "新建标签页", locale: AppLocalization.currentLocale),
                 action: { tabManager.createTab(openSource: .user) }
             )
             .safeAreaInset(edge: .top) { padTopClearance }

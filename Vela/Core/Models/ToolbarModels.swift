@@ -38,21 +38,21 @@ enum ToolbarControl: String, CaseIterable, Codable, Sendable, Identifiable, Hash
 
     var title: String {
         switch self {
-        case .back: return String(localized: "后退")
-        case .home: return String(localized: "主页")
-        case .tabs: return String(localized: "标签页")
-        case .menu: return String(localized: "菜单")
-        case .bookmarks: return String(localized: "书签")
-        case .history: return String(localized: "历史记录")
-        case .downloads: return String(localized: "下载")
-        case .novel: return String(localized: "小说模式")
-        case .bookshelf: return String(localized: "书架")
-        case .passwords: return String(localized: "密码")
-        case .share: return String(localized: "分享")
-        case .reload: return String(localized: "刷新")
-        case .find: return String(localized: "查找")
-        case .settings: return String(localized: "设置")
-        case .privateMode: return String(localized: "无痕模式")
+        case .back: return String(localized: "后退", locale: AppLocalization.currentLocale)
+        case .home: return String(localized: "主页", locale: AppLocalization.currentLocale)
+        case .tabs: return String(localized: "标签页", locale: AppLocalization.currentLocale)
+        case .menu: return String(localized: "菜单", locale: AppLocalization.currentLocale)
+        case .bookmarks: return String(localized: "书签", locale: AppLocalization.currentLocale)
+        case .history: return String(localized: "历史记录", locale: AppLocalization.currentLocale)
+        case .downloads: return String(localized: "下载", locale: AppLocalization.currentLocale)
+        case .novel: return String(localized: "小说模式", locale: AppLocalization.currentLocale)
+        case .bookshelf: return String(localized: "书架", locale: AppLocalization.currentLocale)
+        case .passwords: return String(localized: "密码", locale: AppLocalization.currentLocale)
+        case .share: return String(localized: "分享", locale: AppLocalization.currentLocale)
+        case .reload: return String(localized: "刷新", locale: AppLocalization.currentLocale)
+        case .find: return String(localized: "查找", locale: AppLocalization.currentLocale)
+        case .settings: return String(localized: "设置", locale: AppLocalization.currentLocale)
+        case .privateMode: return String(localized: "无痕模式", locale: AppLocalization.currentLocale)
         }
     }
 
@@ -98,8 +98,8 @@ enum ToolbarSide: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .leading: return String(localized: "左侧")
-        case .trailing: return String(localized: "右侧")
+        case .leading: return String(localized: "左侧", locale: AppLocalization.currentLocale)
+        case .trailing: return String(localized: "右侧", locale: AppLocalization.currentLocale)
         }
     }
 }

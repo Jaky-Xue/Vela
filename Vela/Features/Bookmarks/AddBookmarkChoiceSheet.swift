@@ -105,7 +105,7 @@ struct AddBookmarkChoiceSheet: View {
                                 .browserFloatingChrome(radius: 18, elevation: .card)
 
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(isPrivate ? String(localized: "同时添加到无痕主页收藏") : String(localized: "同时添加到主页收藏"))
+                                Text(isPrivate ? String(localized: "同时添加到无痕主页收藏", locale: AppLocalization.currentLocale) : String(localized: "同时添加到主页收藏", locale: AppLocalization.currentLocale))
                                     .font(.system(size: 15, weight: .medium))
                                 Text("主页收藏与书签分开保存")
                                     .font(.caption)
@@ -160,10 +160,10 @@ struct AddBookmarkChoiceSheet: View {
                     .frame(width: 34)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(role == .toolbar ? String(localized: "书签栏") : String(localized: "其他书签"))
+                    Text(role == .toolbar ? String(localized: "书签栏", locale: AppLocalization.currentLocale) : String(localized: "其他书签", locale: AppLocalization.currentLocale))
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(palette.primaryText)
-                    Text(isPrivate ? String(localized: "保存到共享书签") : "\(bookmarkCount(in: role)) 个书签")
+                    Text(isPrivate ? String(localized: "保存到共享书签", locale: AppLocalization.currentLocale) : "\(bookmarkCount(in: role)) 个书签")
                         .font(.caption)
                         .foregroundStyle(palette.secondaryText)
                 }
@@ -195,7 +195,7 @@ struct AddBookmarkChoiceSheet: View {
                     .frame(width: 34)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(isPrivate ? String(localized: "仅添加到无痕主页收藏") : String(localized: "仅添加到主页收藏"))
+                    Text(isPrivate ? String(localized: "仅添加到无痕主页收藏", locale: AppLocalization.currentLocale) : String(localized: "仅添加到主页收藏", locale: AppLocalization.currentLocale))
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(palette.primaryText)
                     Text("不创建书签")

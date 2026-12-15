@@ -185,11 +185,11 @@ struct NewTabHomeView: View {
             AccentGlyphBadge(
                 systemImage: isPrivate ? "eyeglasses" : "safari"
             )
-            Text(isPrivate ? String(localized: "无痕浏览") : String(localized: "开始浏览"))
+            Text(isPrivate ? String(localized: "无痕浏览", locale: AppLocalization.currentLocale) : String(localized: "开始浏览", locale: AppLocalization.currentLocale))
                 .font(BrowserTypography.title)
                 .accessibilityAddTraits(.isHeader)
                 .foregroundStyle(homePrimaryText)
-            Text(isPrivate ? String(localized: "不留下访问记录") : String(localized: "输入网址开始浏览"))
+            Text(isPrivate ? String(localized: "不留下访问记录", locale: AppLocalization.currentLocale) : String(localized: "输入网址开始浏览", locale: AppLocalization.currentLocale))
                 .font(BrowserTypography.subheadline)
                 .foregroundStyle(homeSecondaryText)
                 .multilineTextAlignment(.center)
@@ -801,9 +801,9 @@ private struct FavoriteActionMenu: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            row(String(localized: "在新标签页打开"), "plus.square.on.square", action: onOpenInNewTab)
+            row(String(localized: "在新标签页打开", locale: AppLocalization.currentLocale), "plus.square.on.square", action: onOpenInNewTab)
             hairline
-            row(String(localized: "编辑"), "pencil", action: onEdit)
+            row(String(localized: "编辑", locale: AppLocalization.currentLocale), "pencil", action: onEdit)
             hairline
             row(
                 showsTitle ? "隐藏名称" : "显示名称",
@@ -813,7 +813,7 @@ private struct FavoriteActionMenu: View {
             hairline
             // Removing a tile removes the tile and nothing else: the store is
             // the home's, and the bookmark list is a different inventory.
-            row(String(localized: "从主页移除"), "minus.square", tint: .red, action: onRemove)
+            row(String(localized: "从主页移除", locale: AppLocalization.currentLocale), "minus.square", tint: .red, action: onRemove)
         }
         .frame(width: 186)
         .browserCard(radius: 14, elevation: .floating)

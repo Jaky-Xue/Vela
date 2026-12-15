@@ -161,7 +161,7 @@ extension BrowserShellView {
             // of the finger's distance), so its hint is scaled back up to
             // reach full opacity at the same distance the gesture arms.
             let travel = isHiding ? chromeDragOffset : abs(chromeLiftOffset) * 2
-            Text(isHiding ? String(localized: "释放后收起工具栏") : String(localized: "释放后返回首页"))
+            Text(isHiding ? String(localized: "释放后收起工具栏", locale: AppLocalization.currentLocale) : String(localized: "释放后返回首页", locale: AppLocalization.currentLocale))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(armed ? palette.onAccent : palette.primaryText)
                 .padding(.horizontal, 14)
@@ -449,7 +449,7 @@ extension BrowserShellView {
     /// three bars are the same optical weight as the glyphs beside it.
     func hamburgerButton(
         foreground: Color? = nil,
-        label: String = String(localized: "菜单"),
+        label: String = String(localized: "菜单", locale: AppLocalization.currentLocale),
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -485,7 +485,7 @@ extension BrowserShellView {
         )
         .disabled(!isEnabled)
         .hoverEffect(.highlight)
-        .accessibilityLabel(label ?? (symbol == "chevron.left" ? String(localized: "后退") : String(localized: "菜单")))
+        .accessibilityLabel(label ?? (symbol == "chevron.left" ? String(localized: "后退", locale: AppLocalization.currentLocale) : String(localized: "菜单", locale: AppLocalization.currentLocale)))
     }
 
     @ViewBuilder

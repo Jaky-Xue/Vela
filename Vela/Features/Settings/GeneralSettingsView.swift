@@ -15,16 +15,17 @@ import UIKit
 struct GeneralSettingsView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.browserPalette) private var palette
-    @Environment(\.openURL) private var openURL
 
-    private static let retentionChoices: [(String, Int)] = [
-        (String(localized: "不清理"), 0),
-        (String(localized: "7 天"), 7),
-        (String(localized: "30 天"), 30),
-        (String(localized: "90 天"), 90),
-        (String(localized: "180 天"), 180),
-        (String(localized: "1 年"), 365)
-    ]
+    private var retentionChoices: [(String, Int)] {
+        [
+            (String(localized: "不清理", locale: AppLocalization.currentLocale), 0),
+            (String(localized: "7 天", locale: AppLocalization.currentLocale), 7),
+            (String(localized: "30 天", locale: AppLocalization.currentLocale), 30),
+            (String(localized: "90 天", locale: AppLocalization.currentLocale), 90),
+            (String(localized: "180 天", locale: AppLocalization.currentLocale), 180),
+            (String(localized: "1 年", locale: AppLocalization.currentLocale), 365)
+        ]
+    }
 
     private let threeColumns = [
         GridItem(.flexible(), spacing: 10),
@@ -41,17 +42,23 @@ struct GeneralSettingsView: View {
     }
 
     var body: some View {
+        let _ = env.settings.appLanguage
         List {
             Section {
-                Button {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        openURL(url)
-                    }
+                NavigationLink {
+                    LanguageSettingsView()
                 } label: {
-                    Label("应用语言", systemImage: "globe")
+                    HStack(spacing: 12) {
+                        Label("应用语言", systemImage: "globe")
+                        Spacer(minLength: 8)
+                        Text(env.settings.appLanguage.pickerSummary)
+                            .font(.subheadline)
+                            .foregroundStyle(palette.secondaryText)
+                            .lineLimit(1)
+                    }
                 }
             } footer: {
-                Text("在 iOS 设置中选择 Vela 的首选语言。")
+                Text("在应用内直接切换 Vela 的语言，切换后立即生效。")
             }
 
             // MARK: 界面布局
@@ -78,7 +85,7 @@ struct GeneralSettingsView: View {
             // MARK: 标签与记录
             Section {
                 SettingsToggleRow(
-                    title: String(localized: "不保留标签页"),
+                    title: String(localized: "不保留标签页", locale: AppLocalization.currentLocale),
                     symbol: "1.square.fill",
                     tint: Color(uiColor: .systemOrange),
                     isOn: Binding(
@@ -88,7 +95,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "切后台清空"),
+                    title: String(localized: "切后台清空", locale: AppLocalization.currentLocale),
                     symbol: "flame.fill",
                     tint: Color(uiColor: .systemRed),
                     isOn: Binding(
@@ -98,7 +105,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "启动恢复标签"),
+                    title: String(localized: "启动恢复标签", locale: AppLocalization.currentLocale),
                     symbol: "arrow.counterclockwise",
                     isOn: Binding(
                         get: { env.settings.preferences.restoreTabsOnLaunch },
@@ -108,7 +115,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "后台开新标签"),
+                    title: String(localized: "后台开新标签", locale: AppLocalization.currentLocale),
                     symbol: "rectangle.stack.badge.plus",
                     isOn: Binding(
                         get: { env.settings.preferences.openNewTabsInBackground },
@@ -118,7 +125,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "记录最近关闭"),
+                    title: String(localized: "记录最近关闭", locale: AppLocalization.currentLocale),
                     symbol: "clock.arrow.circlepath",
                     isOn: Binding(
                         get: { env.settings.preferences.recentlyClosedKept },
@@ -128,7 +135,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "不保留历史"),
+                    title: String(localized: "不保留历史", locale: AppLocalization.currentLocale),
                     symbol: "eye.slash.fill",
                     tint: Color(uiColor: .systemIndigo),
                     isOn: Binding(
@@ -143,7 +150,7 @@ struct GeneralSettingsView: View {
             // MARK: 历史保留时长
             Section {
                 LazyVGrid(columns: threeColumns, spacing: 8) {
-                    ForEach(Self.retentionChoices, id: \.1) { title, days in
+                    ForEach(retentionChoices, id: \.1) { title, days in
                         SettingsSelectionChip(
                             title: title,
                             isSelected: env.settings.preferences.historyRetentionDays == days,
@@ -163,7 +170,7 @@ struct GeneralSettingsView: View {
             // MARK: 网页与手势
             Section {
                 SettingsToggleRow(
-                    title: String(localized: "双指缩放"),
+                    title: String(localized: "双指缩放", locale: AppLocalization.currentLocale),
                     symbol: "arrow.up.left.and.arrow.down.right",
                     isOn: Binding(
                         get: { env.settings.preferences.allowsPinchZoom },
@@ -175,7 +182,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "避开状态栏"),
+                    title: String(localized: "避开状态栏", locale: AppLocalization.currentLocale),
                     symbol: "rectangle.topthird.inset.filled",
                     isOn: Binding(
                         get: { env.settings.preferences.topProtectionEnabled },
@@ -184,7 +191,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "下拉刷新"),
+                    title: String(localized: "下拉刷新", locale: AppLocalization.currentLocale),
                     symbol: "arrow.clockwise",
                     isOn: Binding(
                         get: { env.settings.preferences.pullsToRefresh },

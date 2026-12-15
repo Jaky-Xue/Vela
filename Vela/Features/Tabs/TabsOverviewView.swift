@@ -2,14 +2,16 @@
 //  TabsOverviewView.swift
 //  Vela
 //
-//  Unified large-card App Switcher tab overview for both iPhone and iPad:
+//  Unified interactive mini-window App Switcher tab overview for iPhone & iPad:
 //  - Silky horizontal card deck with peeking adjacent cards, centered snapping,
 //    and subtle depth parallax via `.visualEffect`.
-//  - Zero-flicker App Switcher swipe-up-to-close: each card owns its own
-//    dismissal offset/opacity state driven by native UIKit velocity physics,
-//    never resetting on removal while siblings glide smoothly into place.
-//  - Adaptive chrome: thumb-friendly bottom glass dock on iPhone and a sleek
-//    single-row centered top bar on iPad.
+//  - Each centered card is a live, proportionally scaled `WKWebView` mini-window
+//    supporting direct scrolling, link taps, video playback, back/forward,
+//    reload/stop, and inline URL/search navigation without leaving the overview.
+//  - Zero-flicker App Switcher swipe-up-to-close on top header, bottom mini
+//    toolbar, and non-interactive card faces; no redundant top-right `X` button.
+//  - Adjacent-card focus progression on close: removing a card glides smoothly
+//    to its right-hand neighbour (or left-hand neighbour when closing the last).
 //
 
 import SwiftUI
@@ -35,11 +37,15 @@ struct TabsOverviewView: View {
     @State private var searchQuery = ""
     @State private var centeredDeckTabID: String? = nil
     @State private var didScrollInitialDeck = false
+    @State private var editingURLTabID: String? = nil
     @Namespace private var modeAnimation
     @FocusState private var searchFieldFocused: Bool
 
     private static let tabDragSpace = "vela.tabs.overview.drag"
-    private static let cardHeaderAllowance: CGFloat = 34
+    private static let topHeaderHeight: CGFloat = 32
+    private static let topHeaderSpacing: CGFloat = 6
+    private static let bottomToolbarHeight: CGFloat = 46
+    private static let cardChromeAllowance: CGFloat = topHeaderHeight + topHeaderSpacing + bottomToolbarHeight
 
     @State private var overviewSize: CGSize = .zero
     @State private var canvasSize: CGSize = .zero
@@ -92,16 +98,19 @@ struct TabsOverviewView: View {
         canvasSize.height > 1 ? canvasSize : fallbackCanvasSize
     }
 
-    private var deckSizing: TabOverviewMetrics.DeckCardSizing {
-        TabOverviewMetrics.deckCardSizing(
-            availableSize: resolvedCanvasSize,
-            containerSize: overviewSize,
-            isRegularWidth: isRegularWidth,
-            headerAllowance: Self.cardHeaderAllowance
+    private var resolvedViewportSize: CGSize {
+        if overviewSize.width > 1, overviewSize.height > 1 {
+            return overviewSize
+        }
+        return CGSize(
+            width: max(fallbackCanvasSize.width, 390),
+            height: max(fallbackCanvasSize.height, 844)
         )
     }
 
     var body: some View {
+        let _ = env.settings.appLanguage
+
         Group {
             if displaysPrivateTabs && isLocked {
                 lockedState
@@ -126,13 +135,32 @@ struct TabsOverviewView: View {
         .overlay(alignment: .topLeading) {
             tabMenuLayer
         }
-        .onChange(of: unpinnedTabs.map(\.id)) { _, ids in
-            if let menuTabID, !ids.contains(menuTabID) {
+        .onChange(of: unpinnedTabs.map(\.id)) { oldIDs, newIDs in
+            if let menuTabID, !newIDs.contains(menuTabID) {
                 closeTabMenu()
             }
-            if let centered = centeredDeckTabID, !ids.contains(centered) {
-                centeredDeckTabID = ids.first
+            if let editingURLTabID, !newIDs.contains(editingURLTabID) {
+                self.editingURLTabID = nil
             }
+            if let centered = centeredDeckTabID, !newIDs.contains(centered) {
+                if let candidate = TabOverviewMetrics.nextCenteredTabID(afterClosing: centered, in: oldIDs),
+                   newIDs.contains(candidate) {
+                    centeredDeckTabID = candidate
+                } else {
+                    centeredDeckTabID = newIDs.first
+                }
+            }
+        }
+        .onChange(of: centeredDeckTabID) { oldID, newID in
+            if let oldID, oldID != newID {
+                tabManager.capturePreview(for: oldID)
+                if editingURLTabID == oldID {
+                    editingURLTabID = nil
+                }
+            }
+        }
+        .task(id: centeredDeckTabID) {
+            await wakeCenteredColdTabIfNeeded()
         }
         .task { await prepare() }
         .sheet(isPresented: $pendingPrivateUnlock) {
@@ -191,7 +219,7 @@ struct TabsOverviewView: View {
                 deckCarousel
             }
 
-            if !isRegularWidth && keyboardInset < 1 {
+            if !isRegularWidth && keyboardInset < 1 && editingURLTabID == nil {
                 compactBottomDock
             }
         }
@@ -202,7 +230,6 @@ struct TabsOverviewView: View {
 
     private var regularHeader: some View {
         ZStack {
-            // Centered mode segmented pill (iPadOS Safari / Stage Manager rhythm)
             modePill
 
             HStack(spacing: 12) {
@@ -296,9 +323,7 @@ struct TabsOverviewView: View {
 
             Spacer(minLength: 8)
 
-            Button {
-                onClose()
-            } label: {
+            Button(action: finishOverview) {
                 Text("完成")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(palette.onAccent)
@@ -331,6 +356,7 @@ struct TabsOverviewView: View {
     private var searchToggleButton: some View {
         Button {
             closeTabMenu()
+            editingURLTabID = nil
             if isSearching {
                 withAnimation(BrowserMotion.layout(reduceMotion)) {
                     isSearching = false
@@ -376,9 +402,7 @@ struct TabsOverviewView: View {
     }
 
     private var doneButton: some View {
-        Button {
-            onClose()
-        } label: {
+        Button(action: finishOverview) {
             Text("完成")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(palette.onAccent)
@@ -404,6 +428,7 @@ struct TabsOverviewView: View {
 
         Button(role: .destructive) {
             closeTabMenu()
+            editingURLTabID = nil
             withAnimation(BrowserMotion.layout(reduceMotion)) {
                 tabManager.closeAllTabs(privacyMode: currentMode)
             }
@@ -430,14 +455,14 @@ struct TabsOverviewView: View {
     private var modePill: some View {
         HStack(spacing: 4) {
             modeSegment(
-                title: String(localized: "普通"),
+                title: String(localized: "普通", locale: AppLocalization.currentLocale),
                 count: overviewTabCount(.regular),
                 isActive: !displaysPrivateTabs
             ) {
                 switchMode(to: false)
             }
             modeSegment(
-                title: String(localized: "无痕"),
+                title: String(localized: "无痕", locale: AppLocalization.currentLocale),
                 count: overviewTabCount(.private),
                 isActive: displaysPrivateTabs
             ) {
@@ -484,6 +509,7 @@ struct TabsOverviewView: View {
     private func switchMode(to isPrivate: Bool) {
         guard isPrivate != displaysPrivateTabs else { return }
         closeTabMenu()
+        editingURLTabID = nil
         withAnimation(BrowserMotion.layout(reduceMotion)) {
             showPrivateTabs = isPrivate
             searchQuery = ""
@@ -558,7 +584,9 @@ struct TabsOverviewView: View {
                                     allowsThirdPartyLookup: tab.privacyMode != .private
                                 )
                             }
-                            Text(tab.privacyMode == .private ? String(localized: "无痕标签") : (tab.displayHost.isEmpty ? tab.displayTitle : tab.displayHost))
+                            Text(tab.privacyMode == .private
+                                 ? String(localized: "无痕标签", locale: AppLocalization.currentLocale)
+                                 : (tab.displayHost.isEmpty ? tab.displayTitle : tab.displayHost))
                                 .font(.footnote.weight(.medium))
                                 .lineLimit(1)
                             Image(systemName: "pin.fill")
@@ -577,7 +605,7 @@ struct TabsOverviewView: View {
                         }
                         Button("关闭标签页", systemImage: "xmark", role: .destructive) {
                             withAnimation(BrowserMotion.layout(reduceMotion)) {
-                                tabManager.closeTab(id: tab.id)
+                                tabManager.closeTab(id: tab.id, preferAdjacent: true)
                             }
                         }
                     }
@@ -588,7 +616,7 @@ struct TabsOverviewView: View {
         .padding(.bottom, 6)
     }
 
-    // MARK: - Mode 1: Horizontal App Switcher Card Deck
+    // MARK: - Horizontal Mini-Window Card Deck
 
     private var deckCarousel: some View {
         GeometryReader { geo in
@@ -600,42 +628,62 @@ struct TabsOverviewView: View {
                 availableSize: available,
                 containerSize: overviewSize,
                 isRegularWidth: isRegularWidth,
-                headerAllowance: Self.cardHeaderAllowance
+                headerAllowance: Self.cardChromeAllowance
             )
             let bucket = Int((sizing.aspect * 100).rounded())
             let isMotionReduced = reduceMotion
             let fallbackViewportWidth = available.width
+            let activeCenteredID = centeredDeckTabID ?? unpinnedTabs.first?.id
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: sizing.cardSpacing) {
                     ForEach(unpinnedTabs) { tab in
+                        let isCentered = tab.id == activeCenteredID
                         TabOverviewCardItem(
                             tab: tab,
                             cardWidth: sizing.cardWidth,
                             faceHeight: sizing.faceHeight,
                             cellHeight: sizing.cellHeight,
-                            aspect: sizing.aspect,
+                            topHeaderHeight: Self.topHeaderHeight,
+                            topHeaderSpacing: Self.topHeaderSpacing,
+                            bottomToolbarHeight: Self.bottomToolbarHeight,
+                            viewportSize: resolvedViewportSize,
                             aspectBucket: bucket,
                             cornerRadius: isRegularWidth ? 22 : 20,
                             isActive: tab.id == tabManager.activeTabId,
+                            isCentered: isCentered,
                             blurPreview: tab.privacyMode == .private && env.settings.preferences.blurPrivateTabPreviews,
                             homePreview: tab.id == homePreviewTabId ? homePreview : nil,
-                            isDraggingThis: false,
-                            isSwipeUpEnabled: menuTabID == nil,
-                            isReorderEnabled: true,
+                            isEditingURL: editingURLTabID == tab.id,
+                            isSwipeUpEnabled: menuTabID == nil && editingURLTabID == nil,
+                            isMenuOpen: menuTabID != nil,
                             onActivate: { activate(tab) },
+                            onFocusCenter: { focusCard(id: tab.id) },
                             onCommitClose: { commitCloseTab(id: tab.id) },
                             onLongPressBegan: { showTabMenu(id: tab.id) },
-                            onLongPressDragChanged: { _ in },
-                            onLongPressEnded: {}
+                            onBeginEditingURL: {
+                                closeTabMenu()
+                                if !isCentered {
+                                    focusCard(id: tab.id)
+                                }
+                                editingURLTabID = tab.id
+                            },
+                            onEndEditingURL: {
+                                if editingURLTabID == tab.id {
+                                    editingURLTabID = nil
+                                }
+                            },
+                            onSubmitURL: { input in
+                                submitMiniWindowURL(input, for: tab)
+                            }
                         )
                         .id(tab.id)
                         .visualEffect { content, proxy in
                             let frame = proxy.frame(in: .scrollView(axis: .horizontal))
                             let viewportWidth = proxy.bounds(of: .scrollView(axis: .horizontal))?.width ?? fallbackViewportWidth
                             let distance = abs(frame.midX - viewportWidth / 2) / max(viewportWidth, 1)
-                            let scale: CGFloat = isMotionReduced ? 1.0 : max(0.92, 1.0 - distance * 0.11)
-                            let opacity: Double = isMotionReduced ? 1.0 : max(0.82, 1.0 - Double(distance) * 0.24)
+                            let scale: CGFloat = isMotionReduced ? 1.0 : max(0.92, 1.0 - distance * 0.10)
+                            let opacity: Double = isMotionReduced ? 1.0 : max(0.84, 1.0 - Double(distance) * 0.22)
                             return content
                                 .scaleEffect(scale, anchor: .center)
                                 .opacity(opacity)
@@ -674,6 +722,29 @@ struct TabsOverviewView: View {
             centeredDeckTabID = tabManager.activeTabId
         } else {
             centeredDeckTabID = unpinnedTabs.first?.id
+        }
+    }
+
+    private func focusCard(id: String) {
+        guard centeredDeckTabID != id else { return }
+        withAnimation(BrowserMotion.layout(reduceMotion)) {
+            centeredDeckTabID = id
+        }
+    }
+
+    private func wakeCenteredColdTabIfNeeded() async {
+        guard let targetID = centeredDeckTabID else { return }
+        // 200 ms settle debounce so fast flinging across many tabs does not
+        // trigger redundant WebKit loads.
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        guard !Task.isCancelled, centeredDeckTabID == targetID else { return }
+        guard let tab = unpinnedTabs.first(where: { $0.id == targetID }) else { return }
+        guard !tab.isHome else { return }
+        if tab.privacyMode == .private && env.settings.preferences.blurPrivateTabPreviews {
+            return
+        }
+        if tabManager.webView(for: tab.id) == nil || tab.needsPageFetch {
+            tabManager.wakeWebViewForMiniWindow(tabId: tab.id)
         }
     }
 
@@ -722,6 +793,7 @@ struct TabsOverviewView: View {
 
     private func showTabMenu(id: String) {
         guard unpinnedTabs.contains(where: { $0.id == id }) else { return }
+        editingURLTabID = nil
         BrowserHaptics.lightImpact()
         withAnimation(BrowserMotion.jelly(reduceMotion)) {
             menuTabID = id
@@ -804,24 +876,89 @@ struct TabsOverviewView: View {
 
     private func activate(_ tab: BrowserTabState) {
         closeTabMenu()
+        editingURLTabID = nil
         tabManager.activateTab(id: tab.id)
         onClose()
     }
 
-    /// Smoothly removes a tab from the collection. Because the dismissed card
-    /// owns its own off-screen state and never resets it, sibling cards glide
-    /// into place with zero flicker.
+    /// Tapping "完成" enters whichever mini-window card is currently centered,
+    /// matching the user's continuous browsing focus inside the overview.
+    private func finishOverview() {
+        closeTabMenu()
+        editingURLTabID = nil
+        if let centeredID = centeredDeckTabID,
+           let centeredTab = unpinnedTabs.first(where: { $0.id == centeredID }) {
+            tabManager.activateTab(id: centeredTab.id)
+        } else if let first = unpinnedTabs.first {
+            tabManager.activateTab(id: first.id)
+        }
+        onClose()
+    }
+
+    /// Smoothly removes a tab from the collection and advances focus to the
+    /// adjacent card (right-hand neighbour first, falling back to left-hand
+    /// neighbour when closing the rightmost card) instead of snapping back to
+    /// the newest tab.
     private func commitCloseTab(id: String) {
+        let orderedIDs = unpinnedTabs.map(\.id)
+        let shouldUpdateCenter = centeredDeckTabID == id
+        let nextCentered = shouldUpdateCenter
+            ? TabOverviewMetrics.nextCenteredTabID(afterClosing: id, in: orderedIDs)
+            : centeredDeckTabID
+
+        if editingURLTabID == id {
+            editingURLTabID = nil
+        }
+
         let animation: Animation? = reduceMotion
             ? .easeOut(duration: 0.14)
             : .spring(response: 0.34, dampingFraction: 0.86)
         withAnimation(animation) {
-            tabManager.closeTab(id: id)
+            tabManager.closeTab(id: id, preferAdjacent: true)
+            if shouldUpdateCenter {
+                centeredDeckTabID = nextCentered
+            }
         }
+    }
+
+    private func submitMiniWindowURL(_ input: String, for tab: BrowserTabState) {
+        let engine = env.settings.preferences.searchEngine.activeEngine
+        editingURLTabID = nil
+
+        switch BrowserUrlResolver.resolve(input: input, searchEngine: engine) {
+        case let .navigate(url):
+            loadMiniWindowURL(url, in: tab)
+
+        case let .handOff(url):
+            UIApplication.shared.open(url)
+
+        case let .search(url):
+            if !(env.settings.preferences.historyNotRetained ?? false) {
+                try? env.searchHistory.record(
+                    query: input,
+                    searchEngineId: engine.id,
+                    boundary: tab.dataBoundary
+                )
+            }
+            loadMiniWindowURL(url, in: tab)
+
+        case .rejected:
+            break
+        }
+    }
+
+    private func loadMiniWindowURL(_ url: URL, in tab: BrowserTabState) {
+        if let scheme = url.scheme?.lowercased(),
+           BrowserUrlResolver.externalSchemes.contains(scheme) {
+            UIApplication.shared.open(url)
+            return
+        }
+        tabManager.load(url: url, in: tab)
     }
 
     private func addTab() {
         closeTabMenu()
+        editingURLTabID = nil
         let tab = tabManager.createTab(
             privacyMode: currentMode,
             openSource: .user
@@ -838,29 +975,38 @@ struct TabsOverviewView: View {
     }
 }
 
-// MARK: - Per-Card Isolated Swipe-Up Dismiss Item (Zero Flicker)
+// MARK: - Per-Card Mini-Window Item (Live Web + Isolated Swipe-Up Dismiss)
 
 private struct TabOverviewCardItem: View {
+    @Environment(AppEnvironment.self) private var env
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.browserPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var tab: BrowserTabState
     var cardWidth: CGFloat
     var faceHeight: CGFloat
     var cellHeight: CGFloat
-    var aspect: CGFloat
+    var topHeaderHeight: CGFloat
+    var topHeaderSpacing: CGFloat
+    var bottomToolbarHeight: CGFloat
+    var viewportSize: CGSize
     var aspectBucket: Int
     var cornerRadius: CGFloat
     var isActive: Bool
+    var isCentered: Bool
     var blurPreview: Bool
     var homePreview: UIImage?
-    var isDraggingThis: Bool
+    var isEditingURL: Bool
     var isSwipeUpEnabled: Bool
-    var isReorderEnabled: Bool
+    var isMenuOpen: Bool
     var onActivate: () -> Void
+    var onFocusCenter: () -> Void
     var onCommitClose: () -> Void
     var onLongPressBegan: () -> Void
-    var onLongPressDragChanged: (CGSize) -> Void
-    var onLongPressEnded: () -> Void
+    var onBeginEditingURL: () -> Void
+    var onEndEditingURL: () -> Void
+    var onSubmitURL: (String) -> Void
 
     /// Owned per-card so dismissing NEVER resets back to 0 during `ForEach`
     /// removal (eliminating the flash-back flicker) and multiple cards can be
@@ -868,6 +1014,60 @@ private struct TabOverviewCardItem: View {
     @State private var dragY: CGFloat = 0
     @State private var isDismissing = false
     @State private var isArmed = false
+    @State private var snapshot: UIImage?
+    @State private var urlDraft: String = ""
+    @FocusState private var urlFieldFocused: Bool
+
+    private struct SnapshotTaskKey: Equatable {
+        var aspectBucket: Int
+        var isLoading: Bool
+        var url: String
+    }
+
+    private var liveWebView: WKWebView? {
+        guard !tab.isHome, !blurPreview else { return nil }
+        return env.tabManager.webView(for: tab.id)
+    }
+
+    private var isInteractiveWebFace: Bool {
+        isCentered
+            && liveWebView != nil
+            && !tab.loadState.isFailure
+            && !isEditingURL
+            && !isMenuOpen
+            && !isDismissing
+    }
+
+    private var resolvedSnapshot: UIImage? {
+        snapshot ?? env.tabManager.cachedPreview(for: tab.id)
+    }
+
+    private var canGoBack: Bool {
+        liveWebView?.canGoBack ?? tab.canGoBack
+    }
+
+    private var canGoForward: Bool {
+        liveWebView?.canGoForward ?? tab.canGoForward
+    }
+
+    private var currentDisplayURL: String {
+        if tab.isHome { return "" }
+        return tab.pendingUrl.isEmpty ? tab.url : tab.pendingUrl
+    }
+
+    private var compactAddressLabel: String {
+        if tab.isHome || currentDisplayURL.isEmpty {
+            return String(localized: "搜索或输入网址", locale: AppLocalization.currentLocale)
+        }
+        if !tab.displayHost.isEmpty {
+            return tab.displayHost
+        }
+        return tab.displayTitle
+    }
+
+    private var isSecureURL: Bool {
+        currentDisplayURL.lowercased().hasPrefix("https://")
+    }
 
     private var pullFraction: Double {
         min(1.0, Double(max(0, -dragY)) / Double(max(faceHeight * 0.72, 160)))
@@ -880,7 +1080,6 @@ private struct TabOverviewCardItem: View {
     }
 
     private var dismissOpacity: Double {
-        if isDraggingThis { return 0 }
         if isDismissing { return 0 }
         if pullFraction <= 0.25 { return 1.0 }
         let fade = (pullFraction - 0.25) / 0.75
@@ -888,89 +1087,11 @@ private struct TabOverviewCardItem: View {
     }
 
     var body: some View {
-        TabCardFaceStack(
-            tab: tab,
-            aspect: aspect,
-            aspectBucket: aspectBucket,
-            cornerRadius: cornerRadius,
-            isActive: isActive,
-            blurPreview: blurPreview,
-            homePreview: homePreview,
-            onHeaderTap: {
-                guard !isDismissing else { return }
-                onActivate()
-            },
-            onCloseTap: {
-                dismissWithButtonAnimation()
-            }
-        )
-        .overlay {
-            // Sits over the card face; the header bar's close button lives
-            // in the top header row outside this face overlay or above it.
-            VStack(spacing: 0) {
-                // Leave top header row (close button) untouched for direct SwiftUI taps,
-                // while still allowing swipe-up / tap on the entire preview face below.
-                Color.clear
-                    .frame(height: 30)
-                    .allowsHitTesting(false)
-
-                TabCardGestureBridge(
-                    isSwipeUpEnabled: isSwipeUpEnabled && !isDismissing,
-                    isReorderEnabled: isReorderEnabled && !isDismissing,
-                    onTap: {
-                        guard !isDismissing else { return }
-                        onActivate()
-                    },
-                    onUpwardChanged: { translationY, velocityY in
-                        guard !isDismissing else { return }
-                        if translationY <= 0 {
-                            dragY = translationY
-                        } else {
-                            // Soft rubber-band when user pulls slightly back down
-                            dragY = translationY * 0.16
-                        }
-                        let armed = TabOverviewMetrics.shouldCommitUpwardDismiss(
-                            translationY: translationY,
-                            velocityY: velocityY,
-                            cardHeight: faceHeight
-                        )
-                        if armed != isArmed {
-                            isArmed = armed
-                            if armed {
-                                BrowserHaptics.lightImpact()
-                            }
-                        }
-                    },
-                    onUpwardEnded: { translationY, velocityY in
-                        guard !isDismissing else { return }
-                        let shouldClose = TabOverviewMetrics.shouldCommitUpwardDismiss(
-                            translationY: translationY,
-                            velocityY: velocityY,
-                            cardHeight: faceHeight
-                        )
-                        if shouldClose {
-                            commitFlyOutDismiss(velocityY: velocityY)
-                        } else {
-                            withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
-                                dragY = 0
-                                isArmed = false
-                            }
-                        }
-                    },
-                    onUpwardCancelled: {
-                        guard !isDismissing else { return }
-                        withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
-                            dragY = 0
-                            isArmed = false
-                        }
-                    },
-                    onLongPressBegan: onLongPressBegan,
-                    onLongPressDragChanged: onLongPressDragChanged,
-                    onLongPressEnded: onLongPressEnded
-                )
-            }
+        VStack(spacing: topHeaderSpacing) {
+            topHeaderBar
+            miniWindowShell
         }
-        .frame(width: cardWidth, height: cellHeight)
+        .frame(width: cardWidth, height: cellHeight, alignment: .top)
         .offset(y: dragY)
         .scaleEffect(dismissScale, anchor: .center)
         .opacity(dismissOpacity)
@@ -978,14 +1099,511 @@ private struct TabOverviewCardItem: View {
         // Crucial: when dismissed, the card is already offscreen at opacity 0;
         // `.identity` prevents SwiftUI from injecting a competing scale/fade snap.
         .transition(isDismissing ? .identity : .opacity)
-        .accessibilityElement(children: .ignore)
+        .onChange(of: isEditingURL) { _, editing in
+            if editing {
+                urlDraft = currentDisplayURL
+                DispatchQueue.main.async {
+                    urlFieldFocused = true
+                }
+            } else {
+                urlFieldFocused = false
+            }
+        }
+        .onChange(of: urlFieldFocused) { _, focused in
+            if !focused && isEditingURL {
+                onEndEditingURL()
+            }
+        }
+        .task(id: SnapshotTaskKey(aspectBucket: aspectBucket, isLoading: tab.isLoading, url: tab.url)) {
+            guard !tab.isHome else { return }
+            if snapshot == nil {
+                snapshot = await env.tabManager.previewImage(for: tab.id)
+            }
+        }
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(tab.displayTitle)
-        .accessibilityHint("左右滑动切换标签页，向上轻扫关闭标签页")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAddTraits(isActive ? .isSelected : [])
-        .accessibilityAction { onActivate() }
+        .accessibilityAction(named: Text("展开全屏")) {
+            onActivate()
+        }
         .accessibilityAction(named: Text("关闭标签页")) {
-            dismissWithButtonAnimation()
+            dismissWithAnimation()
+        }
+    }
+
+    // MARK: - Top Window Header (No X button; Expand button on trailing side)
+
+    private var topHeaderBar: some View {
+        HStack(spacing: 7) {
+            HStack(spacing: 6) {
+                if tab.privacyMode == .private {
+                    Image(systemName: "eyeglasses")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(BrowserFeedbackStyle.privateBadge)
+                } else if !tab.isHome {
+                    SiteIconView(
+                        host: tab.displayHost,
+                        size: 16,
+                        faviconUrl: tab.faviconUrl.isEmpty ? nil : tab.faviconUrl,
+                        allowsThirdPartyLookup: true
+                    )
+                } else {
+                    Image(systemName: "house.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(palette.accent)
+                }
+
+                Text(tab.privacyMode == .private && blurPreview
+                     ? String(localized: "无痕标签页", locale: AppLocalization.currentLocale)
+                     : tab.displayTitle)
+                    .font(.caption.weight(isCentered || isActive ? .semibold : .medium))
+                    .foregroundStyle(palette.primaryText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                Spacer(minLength: 4)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                guard !isDismissing else { return }
+                onActivate()
+            }
+
+            Button {
+                guard !isDismissing else { return }
+                onActivate()
+            } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.primaryText)
+                    .frame(width: 28, height: 28)
+                    .background(palette.controlFill.opacity(0.92), in: Circle())
+                    .overlay {
+                        Circle()
+                            .strokeBorder(palette.cardStroke, lineWidth: 0.5)
+                    }
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .hoverEffect(.highlight)
+            .accessibilityLabel("展开全屏")
+        }
+        .frame(height: topHeaderHeight)
+        .padding(.horizontal, 4)
+        .background {
+            CardChromeUpwardPanAttacher(
+                isSwipeUpEnabled: isSwipeUpEnabled && !isDismissing,
+                isLongPressEnabled: !isDismissing && !isEditingURL,
+                onUpwardChanged: handleUpwardChanged,
+                onUpwardEnded: handleUpwardEnded,
+                onUpwardCancelled: handleUpwardCancelled,
+                onLongPressBegan: onLongPressBegan
+            )
+        }
+    }
+
+    // MARK: - Mini-Window Shell (Live Web Face + Integrated Bottom Mini Toolbar)
+
+    private var miniWindowShell: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let isHighlighted = isCentered || isActive
+
+        return VStack(spacing: 0) {
+            ZStack(alignment: .top) {
+                webFaceContent
+                    .frame(width: cardWidth, height: faceHeight)
+                    .clipped()
+
+                if tab.isLoading && !blurPreview {
+                    loadingProgressHairline
+                }
+
+                if !isInteractiveWebFace {
+                    TabCardGestureBridge(
+                        isSwipeUpEnabled: isSwipeUpEnabled && !isDismissing,
+                        isReorderEnabled: !isDismissing && !isEditingURL,
+                        onTap: {
+                            guard !isDismissing else { return }
+                            if !isCentered {
+                                onFocusCenter()
+                            } else {
+                                onActivate()
+                            }
+                        },
+                        onUpwardChanged: handleUpwardChanged,
+                        onUpwardEnded: handleUpwardEnded,
+                        onUpwardCancelled: handleUpwardCancelled,
+                        onLongPressBegan: onLongPressBegan,
+                        onLongPressDragChanged: { _ in },
+                        onLongPressEnded: {}
+                    )
+                }
+            }
+            .frame(width: cardWidth, height: faceHeight)
+
+            Divider()
+                .overlay(palette.separator.opacity(0.55))
+
+            miniBrowserBottomBar
+        }
+        .frame(width: cardWidth, height: faceHeight + bottomToolbarHeight)
+        .background(palette.card)
+        .clipShape(shape)
+        .overlay {
+            shape
+                .strokeBorder(
+                    isHighlighted ? palette.accent : palette.cardStroke,
+                    lineWidth: isHighlighted ? 2.0 : 0.6
+                )
+                .allowsHitTesting(false)
+        }
+        .shadow(
+            color: isHighlighted
+                ? palette.accent.opacity(colorScheme == .dark ? 0.28 : 0.18)
+                : Color.black.opacity(colorScheme == .dark ? 0.35 : 0.12),
+            radius: isHighlighted ? 18 : 14,
+            y: isHighlighted ? 8 : 6
+        )
+    }
+
+    @ViewBuilder
+    private var webFaceContent: some View {
+        if let webView = liveWebView {
+            if tab.loadState.isFailure, let failure = tab.lastFailure {
+                miniWindowErrorFace(failure: failure)
+            } else {
+                MiniWindowWebViewHost(
+                    webView: webView,
+                    viewportSize: viewportSize,
+                    pageColor: Color(cssColor: tab.pageBackground) ?? palette.surface,
+                    isInteractive: isInteractiveWebFace,
+                    onProgress: { progress in
+                        env.tabManager.updateProgress(progress, id: tab.id)
+                    }
+                )
+            }
+        } else {
+            staticThumbnailFace
+        }
+    }
+
+    private func miniWindowErrorFace(failure: TabNavigationFailure) -> some View {
+        VStack(spacing: 10) {
+            Spacer(minLength: 12)
+            Image(systemName: "wifi.exclamationmark")
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(palette.secondaryText)
+            Text(failure.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.primaryText)
+                .multilineTextAlignment(.center)
+            if !failure.detail.isEmpty {
+                Text(failure.detail)
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+            }
+            Button {
+                _ = env.tabManager.reload(tab: tab)
+            } label: {
+                Text("重试")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.onAccent)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 7)
+                    .background(palette.accent, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 4)
+            Spacer(minLength: 12)
+        }
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(palette.surface)
+    }
+
+    @ViewBuilder
+    private var staticThumbnailFace: some View {
+        let currentSnapshot = resolvedSnapshot
+        ZStack {
+            if !tab.isHome, let currentSnapshot {
+                Image(uiImage: currentSnapshot)
+                    .resizable()
+                    .scaledToFill()
+                    .blur(radius: blurPreview ? Self.previewBlurRadius : (tab.isLoading ? 8 : 0))
+                    .overlay {
+                        if tab.isLoading && !blurPreview {
+                            TabCardShimmerOverlay(reduceMotion: reduceMotion)
+                        }
+                    }
+                    .transition(.opacity)
+            } else if tab.isHome, let homePreview {
+                Image(uiImage: homePreview)
+                    .resizable()
+                    .scaledToFill()
+                    .blur(radius: blurPreview ? Self.previewBlurRadius : 0)
+            } else if tab.isHome {
+                HomeTabPlaceholder(isPrivate: tab.privacyMode == .private)
+            } else {
+                TabCardLoadingPlaceholder(reduceMotion: reduceMotion)
+                    .transition(.opacity)
+            }
+
+            if blurPreview {
+                VStack(spacing: 8) {
+                    Image(systemName: "eyeglasses")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(BrowserFeedbackStyle.privateBadge)
+                        .frame(width: 44, height: 44)
+                        .background(.ultraThinMaterial, in: Circle())
+                    Text("无痕标签页")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.primaryText)
+                }
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: currentSnapshot != nil)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: tab.isLoading)
+    }
+
+    private var loadingProgressHairline: some View {
+        GeometryReader { geo in
+            let clamped = max(0.06, min(1.0, tab.estimatedProgress))
+            Rectangle()
+                .fill(palette.accent)
+                .frame(width: geo.size.width * clamped, height: 2.2)
+                .animation(.easeOut(duration: 0.18), value: clamped)
+        }
+        .frame(height: 2.2)
+        .allowsHitTesting(false)
+    }
+
+    // MARK: - Bottom Mini-Browser Toolbar (Back / Forward / Inline URL / Reload + Swipe-Up Zone)
+
+    private var miniBrowserBottomBar: some View {
+        VStack(spacing: 3) {
+            Capsule()
+                .fill(palette.secondaryText.opacity(0.28))
+                .frame(width: 28, height: 3)
+                .padding(.top, 4)
+
+            if isEditingURL {
+                inlineURLEditorRow
+            } else {
+                miniToolbarControlsRow
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.bottom, 5)
+        .frame(width: cardWidth, height: bottomToolbarHeight)
+        .background {
+            if reduceTransparency {
+                palette.card
+            } else {
+                Rectangle().fill(.ultraThinMaterial)
+                palette.card.opacity(0.45)
+            }
+        }
+        .background {
+            CardChromeUpwardPanAttacher(
+                isSwipeUpEnabled: isSwipeUpEnabled && !isDismissing && !isEditingURL,
+                isLongPressEnabled: false,
+                onUpwardChanged: handleUpwardChanged,
+                onUpwardEnded: handleUpwardEnded,
+                onUpwardCancelled: handleUpwardCancelled
+            )
+        }
+    }
+
+    private var miniToolbarControlsRow: some View {
+        HStack(spacing: 4) {
+            miniNavButton(
+                symbol: "chevron.left",
+                enabled: canGoBack,
+                label: String(localized: "后退", locale: AppLocalization.currentLocale)
+            ) {
+                liveWebView?.goBack()
+            }
+
+            miniNavButton(
+                symbol: "chevron.right",
+                enabled: canGoForward,
+                label: String(localized: "前进", locale: AppLocalization.currentLocale)
+            ) {
+                liveWebView?.goForward()
+            }
+
+            Button {
+                guard !isDismissing else { return }
+                onBeginEditingURL()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: tab.isHome || currentDisplayURL.isEmpty
+                          ? "magnifyingglass"
+                          : (isSecureURL ? "lock.fill" : "globe"))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(palette.secondaryText)
+
+                    Text(compactAddressLabel)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(tab.isHome ? palette.secondaryText : palette.primaryText)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 9)
+                .frame(maxWidth: .infinity)
+                .frame(height: 28)
+                .background(palette.controlFill.opacity(0.85), in: Capsule())
+                .overlay {
+                    Capsule()
+                        .strokeBorder(palette.cardStroke.opacity(0.7), lineWidth: 0.5)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("搜索或输入网址")
+
+            miniNavButton(
+                symbol: tab.isLoading ? "xmark" : "arrow.clockwise",
+                enabled: !tab.isHome,
+                label: tab.isLoading
+                    ? String(localized: "停止", locale: AppLocalization.currentLocale)
+                    : String(localized: "刷新", locale: AppLocalization.currentLocale)
+            ) {
+                if tab.isLoading {
+                    env.tabManager.stopLoading(tab: tab)
+                } else {
+                    _ = env.tabManager.reload(tab: tab)
+                }
+            }
+        }
+    }
+
+    private var inlineURLEditorRow: some View {
+        HStack(spacing: 6) {
+            HStack(spacing: 5) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(palette.secondaryText)
+
+                TextField("搜索或输入网址", text: $urlDraft)
+                    .font(.caption)
+                    .textFieldStyle(.plain)
+                    .focused($urlFieldFocused)
+                    .keyboardType(.webSearch)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.go)
+                    .onSubmit {
+                        let submitted = urlDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        urlFieldFocused = false
+                        if !submitted.isEmpty {
+                            onSubmitURL(submitted)
+                        } else {
+                            onEndEditingURL()
+                        }
+                    }
+
+                if !urlDraft.isEmpty {
+                    Button {
+                        urlDraft = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(palette.secondaryText)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 9)
+            .frame(maxWidth: .infinity)
+            .frame(height: 28)
+            .background(palette.controlFill, in: Capsule())
+            .overlay {
+                Capsule()
+                    .strokeBorder(palette.accent.opacity(0.75), lineWidth: 1)
+            }
+
+            Button {
+                urlFieldFocused = false
+                onEndEditingURL()
+            } label: {
+                Text("取消")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.accent)
+                    .padding(.horizontal, 4)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func miniNavButton(
+        symbol: String,
+        enabled: Bool,
+        label: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            guard !isDismissing, enabled else { return }
+            BrowserHaptics.lightImpact()
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(enabled ? palette.primaryText : palette.secondaryText.opacity(0.35))
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+    }
+
+    // MARK: - Upward Swipe-to-Dismiss Physics
+
+    private func handleUpwardChanged(_ translationY: CGFloat, _ velocityY: CGFloat) {
+        guard !isDismissing else { return }
+        if translationY <= 0 {
+            dragY = translationY
+        } else {
+            dragY = translationY * 0.16
+        }
+        let armed = TabOverviewMetrics.shouldCommitUpwardDismiss(
+            translationY: translationY,
+            velocityY: velocityY,
+            cardHeight: faceHeight
+        )
+        if armed != isArmed {
+            isArmed = armed
+            if armed {
+                BrowserHaptics.lightImpact()
+            }
+        }
+    }
+
+    private func handleUpwardEnded(_ translationY: CGFloat, _ velocityY: CGFloat) {
+        guard !isDismissing else { return }
+        let shouldClose = TabOverviewMetrics.shouldCommitUpwardDismiss(
+            translationY: translationY,
+            velocityY: velocityY,
+            cardHeight: faceHeight
+        )
+        if shouldClose {
+            commitFlyOutDismiss(velocityY: velocityY)
+        } else {
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                dragY = 0
+                isArmed = false
+            }
+        }
+    }
+
+    private func handleUpwardCancelled() {
+        guard !isDismissing else { return }
+        withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+            dragY = 0
+            isArmed = false
         }
     }
 
@@ -1005,15 +1623,13 @@ private struct TabOverviewCardItem: View {
         withAnimation(.easeOut(duration: duration)) {
             dragY = targetY
         }
-        // Trigger collection removal once the card has glided out of sight;
-        // DO NOT reset `dragY` or `isDismissing` so the exiting view never flashes back.
         let removeDelay = max(0.11, duration * 0.78)
         DispatchQueue.main.asyncAfter(deadline: .now() + removeDelay) {
             onCommitClose()
         }
     }
 
-    private func dismissWithButtonAnimation() {
+    private func dismissWithAnimation() {
         guard !isDismissing else { return }
         BrowserHaptics.lightImpact()
         isDismissing = true
@@ -1028,191 +1644,8 @@ private struct TabOverviewCardItem: View {
             onCommitClose()
         }
     }
-}
-
-// MARK: - Refined App-Switcher Tab Card (Header Above Face)
-
-private struct TabCardFaceStack: View {
-    @Environment(AppEnvironment.self) private var env
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.browserPalette) private var palette
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var tab: BrowserTabState
-    var aspect: CGFloat
-    var aspectBucket: Int
-    var cornerRadius: CGFloat
-    var isActive: Bool
-    var blurPreview: Bool
-    var homePreview: UIImage?
-    var onHeaderTap: (() -> Void)?
-    var onCloseTap: (() -> Void)?
-
-    @State private var snapshot: UIImage?
-
-    private struct SnapshotTaskKey: Equatable {
-        var aspectBucket: Int
-        var isLoading: Bool
-        var url: String
-    }
-
-    private var resolvedSnapshot: UIImage? {
-        snapshot ?? env.tabManager.cachedPreview(for: tab.id)
-    }
-
-    var body: some View {
-        VStack(spacing: 6) {
-            // App-switcher header row above the preview card
-            HStack(spacing: 6) {
-                HStack(spacing: 6) {
-                    if tab.privacyMode == .private {
-                        Image(systemName: "eyeglasses")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(BrowserFeedbackStyle.privateBadge)
-                    } else if !tab.isHome {
-                        SiteIconView(
-                            host: tab.displayHost,
-                            size: 16,
-                            faviconUrl: tab.faviconUrl.isEmpty ? nil : tab.faviconUrl,
-                            allowsThirdPartyLookup: true
-                        )
-                    } else {
-                        Image(systemName: "house.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(palette.accent)
-                    }
-
-                    Text(tab.privacyMode == .private && blurPreview ? String(localized: "无痕标签页") : tab.displayTitle)
-                        .font(.caption.weight(isActive ? .semibold : .medium))
-                        .foregroundStyle(palette.primaryText)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-
-                    Spacer(minLength: 4)
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    onHeaderTap?()
-                }
-
-                if let onCloseTap {
-                    Button(action: onCloseTap) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(palette.secondaryText)
-                            .frame(width: 24, height: 24)
-                            .background(palette.controlFill.opacity(0.9), in: Circle())
-                            .overlay {
-                                Circle()
-                                    .strokeBorder(palette.cardStroke, lineWidth: 0.5)
-                            }
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .hoverEffect(.highlight)
-                    .accessibilityLabel("关闭 \(tab.displayTitle)")
-                }
-            }
-            .frame(height: 28)
-            .padding(.horizontal, 4)
-
-            cardFace
-                .shadow(
-                    color: isActive
-                        ? palette.accent.opacity(colorScheme == .dark ? 0.28 : 0.18)
-                        : Color.black.opacity(colorScheme == .dark ? 0.35 : 0.12),
-                    radius: isActive ? 18 : 14,
-                    y: isActive ? 8 : 6
-                )
-        }
-        .contentShape(Rectangle())
-        .task(id: SnapshotTaskKey(aspectBucket: aspectBucket, isLoading: tab.isLoading, url: tab.url)) {
-            guard !tab.isHome else { return }
-            if snapshot == nil {
-                snapshot = await env.tabManager.previewImage(for: tab.id)
-            }
-            try? await Task.sleep(nanoseconds: 450_000_000)
-            guard !Task.isCancelled else { return }
-            if let fresh = await takeSnapshot(), !Task.isCancelled {
-                snapshot = fresh
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var cardFace: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        Color.clear
-            .aspectRatio(aspect, contentMode: .fit)
-            .overlay {
-                GeometryReader { geo in
-                    thumbnail
-                        .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
-                        .clipped()
-                }
-            }
-            .clipShape(shape)
-            .overlay {
-                shape
-                    .strokeBorder(
-                        isActive ? palette.accent : palette.cardStroke,
-                        lineWidth: isActive ? 2.4 : 0.6
-                    )
-                    .allowsHitTesting(false)
-            }
-    }
-
-    @ViewBuilder
-    private var thumbnail: some View {
-        let currentSnapshot = resolvedSnapshot
-        ZStack {
-            if !tab.isHome, let currentSnapshot {
-                Image(uiImage: currentSnapshot)
-                    .resizable()
-                    .scaledToFill()
-                    .blur(radius: blurPreview ? Self.previewBlurRadius : (tab.isLoading ? 10 : 0))
-                    .overlay {
-                        if tab.isLoading && !blurPreview {
-                            TabCardShimmerOverlay(reduceMotion: reduceMotion)
-                        }
-                    }
-                    .transition(.opacity)
-            } else if tab.isHome, let homePreview {
-                Image(uiImage: homePreview)
-                    .resizable()
-                    .scaledToFill()
-                    .blur(radius: blurPreview ? Self.previewBlurRadius : 0)
-            } else if tab.isHome {
-                HomeTabPlaceholder(isPrivate: tab.privacyMode == .private)
-            } else {
-                TabCardLoadingPlaceholder(reduceMotion: reduceMotion)
-                    .transition(.opacity)
-            }
-        }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: currentSnapshot != nil)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: tab.isLoading)
-    }
 
     static let previewBlurRadius: CGFloat = 30
-
-    private func takeSnapshot() async -> UIImage? {
-        guard let webView = env.tabManager.webView(for: tab.id),
-              webView.window != nil else {
-            return await env.tabManager.previewImage(for: tab.id)
-        }
-        let fresh: UIImage? = await withCheckedContinuation { continuation in
-            let config = WKSnapshotConfiguration()
-            config.snapshotWidth = 480
-            webView.takeSnapshot(with: config) { image, _ in
-                continuation.resume(returning: image)
-            }
-        }
-        if let fresh {
-            env.tabManager.storePreview(fresh, for: tab.id)
-            return fresh
-        }
-        return await env.tabManager.previewImage(for: tab.id)
-    }
 }
 
 // MARK: - Blurred Shimmer Loading Placeholder
@@ -1295,16 +1728,18 @@ private struct TabActionMenu: View {
     var body: some View {
         VStack(spacing: 0) {
             row(
-                tab.pinned ? "取消固定" : "固定标签页",
+                tab.pinned
+                    ? String(localized: "取消固定", locale: AppLocalization.currentLocale)
+                    : String(localized: "固定标签页", locale: AppLocalization.currentLocale),
                 tab.pinned ? "pin.slash" : "pin",
                 action: onTogglePin
             )
             if let onCopyLink {
                 hairline
-                row(String(localized: "复制链接"), "doc.on.doc", action: onCopyLink)
+                row(String(localized: "复制链接", locale: AppLocalization.currentLocale), "doc.on.doc", action: onCopyLink)
             }
             hairline
-            row(String(localized: "关闭标签页"), "trash", tint: .red, action: onCloseTab)
+            row(String(localized: "关闭标签页", locale: AppLocalization.currentLocale), "trash", tint: .red, action: onCloseTab)
         }
         .frame(width: 186)
         .browserCard(radius: 14, elevation: .floating)
@@ -1386,7 +1821,7 @@ private struct PrivateUnlockSheet: View {
                     .font(BrowserTypography.title)
                     .foregroundStyle(palette.primaryText)
                     .accessibilityAddTraits(.isHeader)
-                Text(errorMessage ?? String(localized: "验证后可查看无痕标签页。"))
+                Text(errorMessage ?? String(localized: "验证后可查看无痕标签页。", locale: AppLocalization.currentLocale))
                     .font(BrowserTypography.subheadline)
                     .foregroundStyle(palette.secondaryText)
                     .multilineTextAlignment(.center)
@@ -1399,7 +1834,9 @@ private struct PrivateUnlockSheet: View {
                             ProgressView().tint(palette.onAccent)
                                 .accessibilityHidden(true)
                         }
-                        Text(isVerifying ? String(localized: "验证中…") : String(localized: "解锁"))
+                        Text(isVerifying
+                             ? String(localized: "验证中…", locale: AppLocalization.currentLocale)
+                             : String(localized: "解锁", locale: AppLocalization.currentLocale))
                     }
                     .frame(maxWidth: .infinity, minHeight: BrowserControlSize.touchTarget)
                 }
@@ -1427,16 +1864,16 @@ private struct PrivateUnlockSheet: View {
         isVerifying = true
         defer { isVerifying = false }
 
-        switch await env.requestPrivateAccess(reason: String(localized: "查看无痕标签页")) {
+        switch await env.requestPrivateAccess(reason: String(localized: "查看无痕标签页", locale: AppLocalization.currentLocale)) {
         case .granted:
             errorMessage = nil
             onUnlock()
         case .unavailable:
-            errorMessage = String(localized: "此设备未设置密码或生物识别，无法验证身份。")
+            errorMessage = String(localized: "此设备未设置密码或生物识别，无法验证身份。", locale: AppLocalization.currentLocale)
         case .cancelled:
-            errorMessage = String(localized: "验证已取消。可以重试，或退出无痕标签页。")
+            errorMessage = String(localized: "验证已取消。可以重试，或退出无痕标签页。", locale: AppLocalization.currentLocale)
         case .failed:
-            errorMessage = String(localized: "验证未通过。")
+            errorMessage = String(localized: "验证未通过。", locale: AppLocalization.currentLocale)
         }
     }
 }
@@ -1497,7 +1934,9 @@ private struct HomeTabPlaceholder: View {
                         (isPrivate ? BrowserFeedbackStyle.privateBadge : palette.accent).opacity(0.14),
                         in: Circle()
                     )
-                Text(isPrivate ? String(localized: "无痕主页") : String(localized: "主页"))
+                Text(isPrivate
+                     ? String(localized: "无痕主页", locale: AppLocalization.currentLocale)
+                     : String(localized: "主页", locale: AppLocalization.currentLocale))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(palette.secondaryText)
             }

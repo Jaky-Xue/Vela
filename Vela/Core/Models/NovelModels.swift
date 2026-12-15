@@ -185,9 +185,9 @@ public enum NovelPageMode: String, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .scroll: return String(localized: "上下滚动")
-        case .slide: return String(localized: "平移翻页")
-        case .curl: return String(localized: "仿真翻页")
+        case .scroll: return String(localized: "上下滚动", locale: AppLocalization.currentLocale)
+        case .slide: return String(localized: "平移翻页", locale: AppLocalization.currentLocale)
+        case .curl: return String(localized: "仿真翻页", locale: AppLocalization.currentLocale)
         }
     }
 

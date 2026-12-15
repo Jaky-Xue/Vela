@@ -250,4 +250,47 @@ final class TabOverviewMetricsTests: XCTestCase {
             TabOverviewMetrics.dismissFlyOutDuration(velocityY: -300)
         )
     }
+
+    func testNextCenteredTabIDPrefersRightAdjacentAndFallsBackLeft() {
+        let ids = ["newest", "second", "third", "oldest"]
+
+        // Closing a middle card advances to its right-hand (older) neighbour, never jumping to "newest".
+        XCTAssertEqual(
+            TabOverviewMetrics.nextCenteredTabID(afterClosing: "second", in: ids),
+            "third"
+        )
+        // Closing the newest (leftmost) card advances to the next card.
+        XCTAssertEqual(
+            TabOverviewMetrics.nextCenteredTabID(afterClosing: "newest", in: ids),
+            "second"
+        )
+        // Closing the rightmost (oldest) card falls back to its left-hand neighbour.
+        XCTAssertEqual(
+            TabOverviewMetrics.nextCenteredTabID(afterClosing: "oldest", in: ids),
+            "third"
+        )
+        // Closing the last remaining card yields nil.
+        XCTAssertNil(
+            TabOverviewMetrics.nextCenteredTabID(afterClosing: "only", in: ["only"])
+        )
+    }
+
+    func testMiniWindowViewportTransformPreservesViewportWidthAndAspect() {
+        let phone = TabOverviewMetrics.miniWindowViewportTransform(
+            cardFaceSize: CGSize(width: 280, height: 480),
+            viewportSize: CGSize(width: 393, height: 852)
+        )
+        XCTAssertEqual(phone.scale, 280.0 / 393.0, accuracy: 0.0001)
+        XCTAssertEqual(phone.logicalSize.width, 393.0, accuracy: 0.01)
+        XCTAssertEqual(phone.logicalSize.width * phone.scale, 280.0, accuracy: 0.01)
+        XCTAssertEqual(phone.logicalSize.height * phone.scale, 480.0, accuracy: 0.01)
+
+        let pad = TabOverviewMetrics.miniWindowViewportTransform(
+            cardFaceSize: CGSize(width: 500, height: 380),
+            viewportSize: CGSize(width: 1194, height: 834)
+        )
+        XCTAssertEqual(pad.scale, 500.0 / 1194.0, accuracy: 0.0001)
+        XCTAssertEqual(pad.logicalSize.width, 1194.0, accuracy: 0.01)
+        XCTAssertEqual(pad.logicalSize.height * pad.scale, 380.0, accuracy: 0.01)
+    }
 }

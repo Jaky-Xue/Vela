@@ -93,8 +93,7 @@ struct MenuPanelView: View {
     private var rowSpacing: CGFloat { BrowserSpacing.regular + 2 }
     private var minimumCellWidth: CGFloat {
         if dynamicTypeSize.isAccessibilitySize { return 120 }
-        let language = Bundle.main.preferredLocalizations.first?.split(separator: "-").first
-        return language == "zh" || language == "ja" || language == "ko" ? 58 : 76
+        return settings.appLanguage.isCompactCJK() ? 58 : 76
     }
 
     /// The grid's cell geometry, derived from the width it was laid out at.
@@ -290,7 +289,7 @@ struct MenuPanelView: View {
                     Image(systemName: canActOnPage ? "globe" : "square.grid.2x2")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(palette.accent)
-                    Text(pageTitle.isEmpty ? String(localized: "菜单") : pageTitle)
+                    Text(pageTitle.isEmpty ? String(localized: "菜单", locale: AppLocalization.currentLocale) : pageTitle)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(palette.primaryText)
                         .lineLimit(1)
@@ -410,7 +409,7 @@ struct MenuPanelView: View {
                 Button("跟随系统外观", systemImage: "circle.lefthalf.filled") {
                     BrowserHaptics.selection()
                     settings.setAppearanceMode(.system)
-                    showToggleNotice(String(localized: "外观已跟随系统"))
+                    showToggleNotice(String(localized: "外观已跟随系统", locale: AppLocalization.currentLocale))
                 }
             }
             if let action = tile.action,
@@ -423,11 +422,11 @@ struct MenuPanelView: View {
         }
         .accessibilityLabel(tile.title)
         .accessibilityValue(
-            !enabled ? String(localized: "不可用") : (tile.action?.isSwitch == true)
-                ? (modeIsOn(tile) ? String(localized: "已开启") : String(localized: "已关闭"))
+            !enabled ? String(localized: "不可用", locale: AppLocalization.currentLocale) : (tile.action?.isSwitch == true)
+                ? (modeIsOn(tile) ? String(localized: "已开启", locale: AppLocalization.currentLocale) : String(localized: "已关闭", locale: AppLocalization.currentLocale))
                 : ""
         )
-        .accessibilityHint(draggingTileID == nil ? String(localized: "长按并拖动可排序") : "")
+        .accessibilityHint(draggingTileID == nil ? String(localized: "长按并拖动可排序", locale: AppLocalization.currentLocale) : "")
     }
 
     /// The tile itself, without the button or the gesture: the grid draws it
@@ -561,9 +560,9 @@ struct MenuPanelView: View {
         let message: String
         switch action {
         case .darkMode:
-            message = turnedOn ? String(localized: "已切换 · 深色模式") : String(localized: "已切换 · 浅色模式")
+            message = turnedOn ? String(localized: "已切换 · 深色模式", locale: AppLocalization.currentLocale) : String(localized: "已切换 · 浅色模式", locale: AppLocalization.currentLocale)
         case .secureDns:
-            message = turnedOn ? String(localized: "已开启 · 安全 DNS") : String(localized: "已关闭 · 安全 DNS")
+            message = turnedOn ? String(localized: "已开启 · 安全 DNS", locale: AppLocalization.currentLocale) : String(localized: "已关闭 · 安全 DNS", locale: AppLocalization.currentLocale)
         default:
             message = "\(turnedOn ? "已开启" : "已关闭") · \(action.title)"
         }

@@ -35,7 +35,7 @@ extension BrowserShellView {
             )
             switch result {
             case .success:
-                offlineNotice = String(localized: "页面已保存，可以在离线页面中打开。")
+                offlineNotice = String(localized: "页面已保存，可以在离线页面中打开。", locale: AppLocalization.currentLocale)
             case let .failure(error):
                 offlineNotice = error.localizedDescription
             }
@@ -50,12 +50,12 @@ extension BrowserShellView {
     func openOfflinePage(_ page: OfflinePageRecord) {
         showOfflinePages = false
         guard let url = URL(string: page.originalUrl) else {
-            offlineNotice = String(localized: "离线文件已丢失，请重新保存这个页面。")
+            offlineNotice = String(localized: "离线文件已丢失，请重新保存这个页面。", locale: AppLocalization.currentLocale)
             return
         }
         Task { @MainActor in
             guard let data = await env.offlinePages.archiveData(for: page) else {
-                offlineNotice = String(localized: "离线文件已丢失，请重新保存这个页面。")
+                offlineNotice = String(localized: "离线文件已丢失，请重新保存这个页面。", locale: AppLocalization.currentLocale)
                 return
             }
             let tab = tabManager.createTab(openSource: .user)

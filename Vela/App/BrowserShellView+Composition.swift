@@ -249,7 +249,7 @@ extension BrowserShellView {
         shellPersistenceNotice
 
         .alert(
-            String(localized: "无法进入小说模式"),
+            String(localized: "无法进入小说模式", locale: AppLocalization.currentLocale),
             isPresented: Binding(
                 get: { novelNotice != nil },
                 set: { if !$0 { novelNotice = nil } }
@@ -261,7 +261,7 @@ extension BrowserShellView {
             Text(message)
         }
         .alert(
-            String(localized: "无法进入无痕模式"),
+            String(localized: "无法进入无痕模式", locale: AppLocalization.currentLocale),
             isPresented: Binding(
                 get: { env.privateAccessNotice != nil },
                 set: { if !$0 { env.privateAccessNotice = nil } }
@@ -273,7 +273,7 @@ extension BrowserShellView {
             Text(message)
         }
         .alert(
-            String(localized: "下载文件？"),
+            String(localized: "下载文件？", locale: AppLocalization.currentLocale),
             isPresented: Binding(
                 get: { env.downloads.pendingPrompt(windowId: env.windowId) != nil },
                 set: { if !$0 { env.downloads.dismissPendingPrompt(windowId: env.windowId) } }
@@ -286,7 +286,7 @@ extension BrowserShellView {
             Text("\(task.displayName)\n\(task.displaySize)")
         }
         .alert(
-            String(localized: "无法识别为网址"),
+            String(localized: "无法识别为网址", locale: AppLocalization.currentLocale),
             isPresented: Binding(
                 get: { qrCopyNotice != nil },
                 set: { if !$0 { qrCopyNotice = nil } }

@@ -144,7 +144,7 @@ struct PasswordVaultView: View {
                     } else {
                         Image(systemName: "faceid")
                     }
-                    Text(isUnlocking ? String(localized: "验证中…") : String(localized: "解锁保险箱"))
+                    Text(isUnlocking ? String(localized: "验证中…", locale: AppLocalization.currentLocale) : String(localized: "解锁保险箱", locale: AppLocalization.currentLocale))
                 }
                 .font(.system(size: 15, weight: .semibold))
                 .frame(maxWidth: 260, minHeight: 46)
@@ -177,9 +177,9 @@ struct PasswordVaultView: View {
             if credentials.isEmpty {
                 EmptyState(
                     systemImage: "key",
-                    title: String(localized: "还没有保存密码"),
-                    message: String(localized: "点右上角的加号新建一条，或在网页登录后打开这里保存当前登录信息。"),
-                    actionTitle: String(localized: "添加密码"),
+                    title: String(localized: "还没有保存密码", locale: AppLocalization.currentLocale),
+                    message: String(localized: "点右上角的加号新建一条，或在网页登录后打开这里保存当前登录信息。", locale: AppLocalization.currentLocale),
+                    actionTitle: String(localized: "添加密码", locale: AppLocalization.currentLocale),
                     action: { startNewCredential() }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -409,8 +409,8 @@ struct PasswordDetailView: View {
         NavigationStack {
             List {
                 Section {
-                    detailRow(label: String(localized: "用户名"), value: record.username.isEmpty ? "—" : record.username) {
-                        copy(record.username, message: String(localized: "用户名已复制"))
+                    detailRow(label: String(localized: "用户名", locale: AppLocalization.currentLocale), value: record.username.isEmpty ? "—" : record.username) {
+                        copy(record.username, message: String(localized: "用户名已复制", locale: AppLocalization.currentLocale))
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
@@ -426,10 +426,10 @@ struct PasswordDetailView: View {
                             }
                             .buttonStyle(.plain)
                             .foregroundStyle(palette.secondaryText)
-                            .accessibilityLabel(revealed ? String(localized: "隐藏密码") : String(localized: "显示密码"))
+                            .accessibilityLabel(revealed ? String(localized: "隐藏密码", locale: AppLocalization.currentLocale) : String(localized: "显示密码", locale: AppLocalization.currentLocale))
 
                             Button {
-                                copy(record.password, message: String(localized: "密码已复制"))
+                                copy(record.password, message: String(localized: "密码已复制", locale: AppLocalization.currentLocale))
                             } label: {
                                 Image(systemName: "doc.on.doc")
                             }
@@ -444,8 +444,8 @@ struct PasswordDetailView: View {
                     }
                     .padding(.vertical, 4)
 
-                    detailRow(label: String(localized: "网站"), value: record.host) {
-                        copy(record.host, message: String(localized: "网站地址已复制"))
+                    detailRow(label: String(localized: "网站", locale: AppLocalization.currentLocale), value: record.host) {
+                        copy(record.host, message: String(localized: "网站地址已复制", locale: AppLocalization.currentLocale))
                     }
                 }
 
@@ -603,7 +603,7 @@ struct PasswordEditorView: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(palette.secondaryText)
-                        .accessibilityLabel(revealed ? String(localized: "隐藏密码") : String(localized: "显示密码"))
+                        .accessibilityLabel(revealed ? String(localized: "隐藏密码", locale: AppLocalization.currentLocale) : String(localized: "显示密码", locale: AppLocalization.currentLocale))
                     }
 
                     Button {
@@ -621,7 +621,7 @@ struct PasswordEditorView: View {
                         .lineLimit(2...5)
                 }
             }
-            .navigationTitle(existing ? String(localized: "编辑密码") : String(localized: "新建密码"))
+            .navigationTitle(existing ? String(localized: "编辑密码", locale: AppLocalization.currentLocale) : String(localized: "新建密码", locale: AppLocalization.currentLocale))
             .navigationBarTitleDisplayMode(.inline)
             .browserListSurface()
             .scrollDismissesKeyboard(.interactively)
@@ -649,11 +649,11 @@ struct PasswordEditorView: View {
     private func save() {
         let host = VaultCredential.normalizeHost(record.host)
         guard !host.isEmpty else {
-            errorMessage = String(localized: "请填写网站地址。")
+            errorMessage = String(localized: "请填写网站地址。", locale: AppLocalization.currentLocale)
             return
         }
         guard !record.password.isEmpty else {
-            errorMessage = String(localized: "密码不能为空。")
+            errorMessage = String(localized: "密码不能为空。", locale: AppLocalization.currentLocale)
             return
         }
 

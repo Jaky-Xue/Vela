@@ -34,16 +34,16 @@ public enum HistoryTransition: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .link: return String(localized: "链接")
-        case .typed: return String(localized: "地址栏")
-        case .autoBookmark: return String(localized: "书签")
-        case .autoSubframe, .manualSubframe: return String(localized: "子框架")
-        case .generated: return String(localized: "生成")
-        case .autoToplevel: return String(localized: "自动跳转")
-        case .formSubmit: return String(localized: "表单提交")
-        case .reload: return String(localized: "刷新")
-        case .keyword, .keywordGenerated: return String(localized: "关键词")
-        case .restore: return String(localized: "会话恢复")
+        case .link: return String(localized: "链接", locale: AppLocalization.currentLocale)
+        case .typed: return String(localized: "地址栏", locale: AppLocalization.currentLocale)
+        case .autoBookmark: return String(localized: "书签", locale: AppLocalization.currentLocale)
+        case .autoSubframe, .manualSubframe: return String(localized: "子框架", locale: AppLocalization.currentLocale)
+        case .generated: return String(localized: "生成", locale: AppLocalization.currentLocale)
+        case .autoToplevel: return String(localized: "自动跳转", locale: AppLocalization.currentLocale)
+        case .formSubmit: return String(localized: "表单提交", locale: AppLocalization.currentLocale)
+        case .reload: return String(localized: "刷新", locale: AppLocalization.currentLocale)
+        case .keyword, .keywordGenerated: return String(localized: "关键词", locale: AppLocalization.currentLocale)
+        case .restore: return String(localized: "会话恢复", locale: AppLocalization.currentLocale)
         }
     }
 

@@ -87,7 +87,7 @@ struct PageToolsView: View {
                                 symbol: decision == .proxy ? "network.slash" : "network",
                                 topHex: decision == .proxy ? 0x64748B : 0x4F46E5,
                                 bottomHex: decision == .proxy ? 0x475569 : 0x3730A3,
-                                detail: decision == .proxy ? String(localized: "当前走代理") : String(localized: "当前直连")
+                                detail: decision == .proxy ? String(localized: "当前走代理", locale: AppLocalization.currentLocale) : String(localized: "当前直连", locale: AppLocalization.currentLocale)
                             )
                         }
                         .buttonStyle(.plain)

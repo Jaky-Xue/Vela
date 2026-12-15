@@ -26,6 +26,7 @@ public final class SettingsService {
         static let userScripts = "org.vela.browser.userscripts"
         static let manualElementHide = "org.vela.browser.manual-element-hide"
         static let appearanceMode = "org.vela.browser.appearance-mode"
+        static let appLanguage = "org.vela.browser.app-language"
         static let siteDisplay = "org.vela.browser.site-display"
         static let contentBlocker = "org.vela.browser.content-blocker"
         static let proxySettings = "org.vela.browser.proxy-settings"
@@ -50,6 +51,16 @@ public final class SettingsService {
     /// launch.
     public private(set) var appearanceMode: AppearanceMode {
         didSet { defaults.set(appearanceMode.rawValue, forKey: Key.appearanceMode) }
+    }
+
+    /// In-app language override (`.system` or one of the 16 bundled languages).
+    /// Stored in its own UserDefaults key for the same decode-safety reason as
+    /// `appearanceMode`, and mirrored to `AppleLanguages` on every change.
+    public private(set) var appLanguage: AppLanguage {
+        didSet {
+            defaults.set(appLanguage.rawValue, forKey: Key.appLanguage)
+            AppLocalization.apply(appLanguage, to: defaults)
+        }
     }
 
     public private(set) var downloadSettings: DownloadSettings {
@@ -139,6 +150,15 @@ public final class SettingsService {
         // default that cannot surprise someone who never opens the setting.
         self.appearanceMode = defaults.string(forKey: Key.appearanceMode)
             .flatMap(AppearanceMode.init(rawValue:)) ?? .system
+        self.appLanguage = defaults.string(forKey: Key.appLanguage)
+            .flatMap(AppLanguage.init(rawValue:)) ?? .system
+        // Apply immediately at boot (without mutating `AppleLanguages` during
+        // isolated test suites that pass an ephemeral UserDefaults).
+        AppLocalization.apply(
+            self.appLanguage,
+            to: defaults,
+            syncAppleLanguages: defaults === UserDefaults.standard
+        )
 
         // 联网搜索推荐 had no switch before 3.9.9, so a stored `false` can only
         // be the old shipped default. Turn it on once; from then on the switch
@@ -346,6 +366,15 @@ public final class SettingsService {
     public func setAppearanceMode(_ mode: AppearanceMode) {
         guard mode != appearanceMode else { return }
         appearanceMode = mode
+    }
+
+    public func setAppLanguage(_ language: AppLanguage) {
+        guard language != appLanguage else { return }
+        appLanguage = language
+    }
+
+    public var resolvedLocale: Locale {
+        appLanguage.resolvedLocale(using: defaults)
     }
 
     /// The global background style, resolved from its stored raw value.
@@ -664,5 +693,6 @@ public final class SettingsService {
         downloadSettings = .default
         manualElementHide = .default
         appearanceMode = .system
+        appLanguage = .system
     }
 }

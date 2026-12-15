@@ -365,6 +365,6 @@ struct CollapsibleSectionHeader: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(count.map { "\(title)，\($0) 项" } ?? title)
-        .accessibilityHint(isExpanded ? String(localized: "折叠") : String(localized: "展开"))
+        .accessibilityHint(isExpanded ? String(localized: "折叠", locale: AppLocalization.currentLocale) : String(localized: "展开", locale: AppLocalization.currentLocale))
     }
 }

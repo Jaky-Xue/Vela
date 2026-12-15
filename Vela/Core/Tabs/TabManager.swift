@@ -609,6 +609,25 @@ public final class TabManager {
         return tab.committedUrl.isEmpty
     }
 
+    /// Materialises and loads a cold tab's web view for live mini-window
+    /// rendering inside the tab overview without changing `activeTabId`.
+    @discardableResult
+    public func wakeWebViewForMiniWindow(tabId: String) -> WKWebView? {
+        guard let tab = tab(id: tabId), !tab.isHome else { return nil }
+        let webView = ensureWebView(for: tab)
+        if shouldFetchPage(for: tab, webView: webView) {
+            if let url = URL(string: tab.url) {
+                load(url: url, in: tab)
+            } else {
+                tab.isHome = true
+                tab.loadState = .idle
+            }
+        }
+        touchActivationOrder(tabId)
+        enforceLiveWebViewCap(keepingTabId: tabId)
+        return webView
+    }
+
     /// Moves the active tab by `offset` in the strip.
     public func switchTab(by offset: Int) {
         guard tabs.count > 1, let index = tabs.firstIndex(where: { $0.id == activeTabId }) else { return }
@@ -650,10 +669,14 @@ public final class TabManager {
     /// real tab — or the home tab when it is already the only one — leaves
     /// exactly one home tab, activated, which is the surface an emptied strip
     /// shows.
-    public func closeTab(id: String) {
+    public func closeTab(id: String, preferAdjacent: Bool = false) {
         guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
         let closing = tabs[index]
         let mode = closing.privacyMode
+        let modeRealIdsBeforeClose = tabs
+            .filter { $0.privacyMode == mode && !$0.isHome }
+            .map(\.id)
+        let closingModeRealIndex = modeRealIdsBeforeClose.firstIndex(of: id)
         onWillCloseTab?(closing)
 
         // 不保留标签页 means a closed tab leaves no trace either: recording it
@@ -678,14 +701,21 @@ public final class TabManager {
         destroyWebView(for: id)
         tabs.remove(at: index)
 
-        if tabs.contains(where: { $0.privacyMode == mode && !$0.isHome }) {
+        let remainingModeRealTabs = tabs.filter { $0.privacyMode == mode && !$0.isHome }
+        if !remainingModeRealTabs.isEmpty {
             if activeTabId == id {
-                // Prefer the tab that was opened by the one being closed, else
-                // the neighbour.
-                let parentId = closing.openerTabId
-                let nextId = tabs.contains(where: { $0.id == parentId })
-                    ? parentId
-                    : tabs[min(index, tabs.count - 1)].id
+                let nextId: String
+                if preferAdjacent, let relativeIndex = closingModeRealIndex {
+                    let targetIndex = min(relativeIndex, remainingModeRealTabs.count - 1)
+                    nextId = remainingModeRealTabs[targetIndex].id
+                } else {
+                    // Prefer the tab that was opened by the one being closed, else
+                    // the neighbour.
+                    let parentId = closing.openerTabId
+                    nextId = tabs.contains(where: { $0.id == parentId })
+                        ? parentId
+                        : tabs[min(index, tabs.count - 1)].id
+                }
                 activateTab(id: nextId)
             }
         } else {

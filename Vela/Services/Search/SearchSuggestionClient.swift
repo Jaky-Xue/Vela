@@ -306,7 +306,10 @@ final class SearchSuggestionClient: SearchSuggestionProviding {
         request.httpMethod = "GET"
         request.timeoutInterval = 1.6
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("zh-CN,zh;q=0.9,en;q=0.8", forHTTPHeaderField: "Accept-Language")
+        request.setValue(
+            AppLocalization.currentLanguage.acceptLanguageHeader(),
+            forHTTPHeaderField: "Accept-Language"
+        )
         request.setValue(
             "application/json, text/javascript, */*; q=0.01",
             forHTTPHeaderField: "Accept"

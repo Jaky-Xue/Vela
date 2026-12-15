@@ -144,6 +144,7 @@ struct BrowserShellView: View {
     }
 
     var body: some View {
+        let _ = env.settings.appLanguage
         presentations()
     }
 }

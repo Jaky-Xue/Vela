@@ -18,7 +18,7 @@ extension BrowserShellView {
     }
 
     var omniboxPlaceholder: String {
-        String(localized: "搜索或输入网址")
+        String(localized: "搜索或输入网址", locale: AppLocalization.currentLocale)
     }
 
     var displayUrl: String {
@@ -115,11 +115,11 @@ extension BrowserShellView {
     static func message(for reason: AddressBarRejection, input: String) -> String {
         switch reason {
         case .empty:
-            return String(localized: "请输入网址或搜索内容。")
+            return String(localized: "请输入网址或搜索内容。", locale: AppLocalization.currentLocale)
         case let .unsupportedScheme(scheme):
             return "Vela 无法打开 \(scheme): 开头的地址。"
         case .noUsableSearchEngine:
-            return String(localized: "当前搜索引擎没有配置搜索地址模板，无法搜索。")
+            return String(localized: "当前搜索引擎没有配置搜索地址模板，无法搜索。", locale: AppLocalization.currentLocale)
         }
     }
 

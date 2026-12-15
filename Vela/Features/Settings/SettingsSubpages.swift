@@ -27,7 +27,7 @@ struct ElementHideSettingsView: View {
                 Section {
                     SettingsEmptyStateView(
                         symbol: "eye.slash",
-                        title: String(localized: "暂无隐藏规则")
+                        title: String(localized: "暂无隐藏规则", locale: AppLocalization.currentLocale)
                     )
                 }
             } else {
@@ -101,7 +101,7 @@ struct ExternalNavigationSettingsView: View {
             }
 
             Section {
-                SettingsInputRow(title: String(localized: "网站域名"), prompt: "example.com", text: $newHost, keyboard: .URL)
+                SettingsInputRow(title: String(localized: "网站域名", locale: AppLocalization.currentLocale), prompt: "example.com", text: $newHost, keyboard: .URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
@@ -114,7 +114,7 @@ struct ExternalNavigationSettingsView: View {
                 .pickerStyle(.segmented)
 
                 SettingsSolidButton(
-                    title: String(localized: "添加例外规则"),
+                    title: String(localized: "添加例外规则", locale: AppLocalization.currentLocale),
                     symbol: "plus",
                     tone: .tinted,
                     compact: true,
@@ -200,7 +200,7 @@ struct ExternalNavigationSettingsView: View {
                     Button(role: .destructive) {
                         confirmClearingAudit = true
                     } label: {
-                        SettingsActionLabel(title: String(localized: "清除跳转记录"), systemImage: "trash", isDestructive: true)
+                        SettingsActionLabel(title: String(localized: "清除跳转记录", locale: AppLocalization.currentLocale), systemImage: "trash", isDestructive: true)
                     }
                 }
             } header: {
@@ -318,9 +318,9 @@ struct ClearDataView: View {
             // MARK: Unified Current Data Strip
             Section {
                 SettingsMetricStrip(items: [
-                    SettingsMetricItem(title: String(localized: "历史记录"), value: "\(env.history.entryCount)"),
-                    SettingsMetricItem(title: String(localized: "书签"), value: "\(env.bookmarks.allBookmarks.count)"),
-                    SettingsMetricItem(title: String(localized: "下载记录"), value: "\(env.downloads.tasks.count)")
+                    SettingsMetricItem(title: String(localized: "历史记录", locale: AppLocalization.currentLocale), value: "\(env.history.entryCount)"),
+                    SettingsMetricItem(title: String(localized: "书签", locale: AppLocalization.currentLocale), value: "\(env.bookmarks.allBookmarks.count)"),
+                    SettingsMetricItem(title: String(localized: "下载记录", locale: AppLocalization.currentLocale), value: "\(env.downloads.tasks.count)")
                 ])
                 .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                 .listRowBackground(Color.clear)
@@ -332,7 +332,7 @@ struct ClearDataView: View {
             // MARK: Native Selectable Checklist with Live Counts
             Section {
                 clearOptionRow(
-                    title: String(localized: "历史与搜索记录"),
+                    title: String(localized: "历史与搜索记录", locale: AppLocalization.currentLocale),
                     countText: "\(env.history.entryCount) 条",
                     symbol: "clock.arrow.circlepath",
                     tint: palette.accent,
@@ -340,7 +340,7 @@ struct ClearDataView: View {
                 )
 
                 clearOptionRow(
-                    title: String(localized: "Cookie 与网站数据"),
+                    title: String(localized: "Cookie 与网站数据", locale: AppLocalization.currentLocale),
                     countText: nil,
                     symbol: "cylinder.split.1x2.fill",
                     tint: Color(uiColor: .systemOrange),
@@ -348,7 +348,7 @@ struct ClearDataView: View {
                 )
 
                 clearOptionRow(
-                    title: String(localized: "网页缓存"),
+                    title: String(localized: "网页缓存", locale: AppLocalization.currentLocale),
                     countText: nil,
                     symbol: "internaldrive.fill",
                     tint: Color(uiColor: .systemIndigo),
@@ -356,7 +356,7 @@ struct ClearDataView: View {
                 )
 
                 clearOptionRow(
-                    title: String(localized: "全部书签"),
+                    title: String(localized: "全部书签", locale: AppLocalization.currentLocale),
                     countText: "\(env.bookmarks.allBookmarks.count) 项",
                     symbol: "bookmark.slash.fill",
                     tint: Color(uiColor: .systemRed),
@@ -371,7 +371,7 @@ struct ClearDataView: View {
             Section {
                 VStack(spacing: 10) {
                     SettingsSolidButton(
-                        title: isClearing ? String(localized: "正在清除…") : String(localized: "立即清除所选数据"),
+                        title: isClearing ? String(localized: "正在清除…", locale: AppLocalization.currentLocale) : String(localized: "立即清除所选数据", locale: AppLocalization.currentLocale),
                         symbol: "trash",
                         tone: .destructive,
                         isLoading: isClearing
@@ -509,7 +509,7 @@ struct DownloadSettingsView: View {
 
             Section {
                 SettingsToggleRow(
-                    title: String(localized: "下载前询问"),
+                    title: String(localized: "下载前询问", locale: AppLocalization.currentLocale),
                     symbol: "questionmark.app.fill",
                     isOn: Binding(
                         get: { env.settings.downloadSettings.confirmBeforeDownload },
@@ -518,7 +518,7 @@ struct DownloadSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "完成后移除"),
+                    title: String(localized: "完成后移除", locale: AppLocalization.currentLocale),
                     symbol: "checkmark.circle.fill",
                     tint: Color(uiColor: .systemGreen),
                     isOn: Binding(
@@ -532,7 +532,7 @@ struct DownloadSettingsView: View {
 
             Section {
                 SettingsToggleRow(
-                    title: String(localized: "分片多连接下载"),
+                    title: String(localized: "分片多连接下载", locale: AppLocalization.currentLocale),
                     symbol: "bolt.horizontal.fill",
                     tint: Color(uiColor: .systemBlue),
                     isOn: Binding(
@@ -544,7 +544,7 @@ struct DownloadSettingsView: View {
                 )
 
                 SettingsPickerRow(
-                    title: String(localized: "单文件分片数"),
+                    title: String(localized: "单文件分片数", locale: AppLocalization.currentLocale),
                     symbol: "square.split.2x2",
                     tint: Color(uiColor: .systemIndigo),
                     selection: Binding(
@@ -561,7 +561,7 @@ struct DownloadSettingsView: View {
                 }
 
                 SettingsPickerRow(
-                    title: String(localized: "同时下载数"),
+                    title: String(localized: "同时下载数", locale: AppLocalization.currentLocale),
                     symbol: "arrow.down.to.line.compact",
                     tint: Color(uiColor: .systemTeal),
                     selection: Binding(

@@ -21,9 +21,9 @@ struct DownloadsView: View {
 
         var title: String {
             switch self {
-            case .all: return String(localized: "全部")
-            case .active: return String(localized: "进行中")
-            case .completed: return String(localized: "已完成")
+            case .all: return String(localized: "全部", locale: AppLocalization.currentLocale)
+            case .active: return String(localized: "进行中", locale: AppLocalization.currentLocale)
+            case .completed: return String(localized: "已完成", locale: AppLocalization.currentLocale)
             }
         }
     }
@@ -295,7 +295,7 @@ struct DownloadsView: View {
                     },
                     onCopyURL: {
                         UIPasteboard.general.string = task.finalUrl.isEmpty ? task.requestUrl : task.finalUrl
-                        toastMessage = String(localized: "已复制下载地址")
+                        toastMessage = String(localized: "已复制下载地址", locale: AppLocalization.currentLocale)
                     }
                 )
             }
@@ -429,22 +429,22 @@ struct DownloadsView: View {
 
     private var emptyTitle: String {
         if !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return String(localized: "没有匹配的下载")
+            return String(localized: "没有匹配的下载", locale: AppLocalization.currentLocale)
         }
         switch filter {
-        case .all: return String(localized: "没有下载")
-        case .active: return String(localized: "没有进行中的下载")
-        case .completed: return String(localized: "没有已完成的下载")
+        case .all: return String(localized: "没有下载", locale: AppLocalization.currentLocale)
+        case .active: return String(localized: "没有进行中的下载", locale: AppLocalization.currentLocale)
+        case .completed: return String(localized: "没有已完成的下载", locale: AppLocalization.currentLocale)
         }
     }
 
     private var emptyMessage: String {
         if !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return String(localized: "尝试更换关键词搜索。")
+            return String(localized: "尝试更换关键词搜索。", locale: AppLocalization.currentLocale)
         }
         return showPrivate
-            ? String(localized: "无痕模式下的下载会显示在这里，退出无痕后自动清理。")
-            : String(localized: "下载的文件会保存在 Vela 下载文件夹中，可在「文件」App 或此处直接打开。")
+            ? String(localized: "无痕模式下的下载会显示在这里，退出无痕后自动清理。", locale: AppLocalization.currentLocale)
+            : String(localized: "下载的文件会保存在 Vela 下载文件夹中，可在「文件」App 或此处直接打开。", locale: AppLocalization.currentLocale)
     }
 
     // MARK: - Row
@@ -704,7 +704,7 @@ struct DownloadsView: View {
         }
         Button("拷贝下载地址", systemImage: "doc.on.doc") {
             UIPasteboard.general.string = task.finalUrl.isEmpty ? task.requestUrl : task.finalUrl
-            toastMessage = String(localized: "已复制下载地址")
+            toastMessage = String(localized: "已复制下载地址", locale: AppLocalization.currentLocale)
         }
         Divider()
         Button("删除", systemImage: "trash", role: .destructive) {
@@ -729,7 +729,7 @@ struct DownloadsView: View {
 
     private func openFile(task: DownloadTask, preferExternal: Bool) {
         guard let url = task.destinationUrl, task.fileExistsOnDisk else {
-            toastMessage = String(localized: "本地文件已被移动或删除")
+            toastMessage = String(localized: "本地文件已被移动或删除", locale: AppLocalization.currentLocale)
             return
         }
         if preferExternal {
@@ -880,33 +880,33 @@ private struct DownloadDetailSheet: View {
                     Button {
                         onPreview(url)
                     } label: {
-                        SettingsActionLabel(title: String(localized: "快速预览文件内容"), systemImage: "eye")
+                        SettingsActionLabel(title: String(localized: "快速预览文件内容", locale: AppLocalization.currentLocale), systemImage: "eye")
                     }
 
                     Button {
                         onOpenInOtherApp(url)
                     } label: {
-                        SettingsActionLabel(title: String(localized: "用其他应用打开…"), systemImage: "arrow.up.forward.app")
+                        SettingsActionLabel(title: String(localized: "用其他应用打开…", locale: AppLocalization.currentLocale), systemImage: "arrow.up.forward.app")
                     }
 
                     Button {
                         onShare(url)
                     } label: {
-                        SettingsActionLabel(title: String(localized: "分享 / 存储到「文件」"), systemImage: "square.and.arrow.up")
+                        SettingsActionLabel(title: String(localized: "分享 / 存储到「文件」", locale: AppLocalization.currentLocale), systemImage: "square.and.arrow.up")
                     }
 
                     if task.fileKind.canOpenInBrowserTab, let onOpenInBrowser {
                         Button {
                             onOpenInBrowser(url)
                         } label: {
-                            SettingsActionLabel(title: String(localized: "在浏览器标签页中打开"), systemImage: "safari")
+                            SettingsActionLabel(title: String(localized: "在浏览器标签页中打开", locale: AppLocalization.currentLocale), systemImage: "safari")
                         }
                     }
 
                     Button {
                         onRevealInFiles()
                     } label: {
-                        SettingsActionLabel(title: String(localized: "在「文件」App 中查看下载文件夹"), systemImage: "folder")
+                        SettingsActionLabel(title: String(localized: "在「文件」App 中查看下载文件夹", locale: AppLocalization.currentLocale), systemImage: "folder")
                     }
                 }
             }
@@ -920,7 +920,7 @@ private struct DownloadDetailSheet: View {
                     LabeledContent("来源网站", value: task.sourceHost)
                 }
                 LabeledContent(
-                    String(localized: "时间"),
+                    String(localized: "时间", locale: AppLocalization.currentLocale),
                     value: (task.completedAt ?? task.createdAt).formatted(date: .abbreviated, time: .shortened)
                 )
                 if !task.destinationPath.isEmpty {
@@ -939,7 +939,7 @@ private struct DownloadDetailSheet: View {
                     Button {
                         onCopyURL()
                     } label: {
-                        SettingsActionLabel(title: String(localized: "拷贝下载地址"), systemImage: "doc.on.doc")
+                        SettingsActionLabel(title: String(localized: "拷贝下载地址", locale: AppLocalization.currentLocale), systemImage: "doc.on.doc")
                     }
 
                     if let sourceURL = URL(string: rawURL),
@@ -948,7 +948,7 @@ private struct DownloadDetailSheet: View {
                         Button {
                             onOpenSourcePage(sourceURL)
                         } label: {
-                            SettingsActionLabel(title: String(localized: "在浏览器中访问原链接"), systemImage: "globe")
+                            SettingsActionLabel(title: String(localized: "在浏览器中访问原链接", locale: AppLocalization.currentLocale), systemImage: "globe")
                         }
                     }
                 }

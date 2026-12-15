@@ -232,6 +232,8 @@ private struct BrowserWindowRoot: View {
             }
         }
             .environment(environment)
+            .environment(\.locale, environment.settings.resolvedLocale)
+            .environment(\.layoutDirection, environment.settings.appLanguage.resolvedLayoutDirection())
             // The palette's accent is a dynamic colour, so it re-resolves
             // in both appearances; that is why the tint is read from the
             // palette rather than from a fixed constant.
@@ -269,13 +271,13 @@ private struct BrowserWindowRoot: View {
                 // content, so it passes the same check the in-app switch does.
                 let env = environment
                 Task { @MainActor in
-                    switch await env.requestPrivateAccess(reason: String(localized: "打开无痕标签页")) {
+                    switch await env.requestPrivateAccess(reason: String(localized: "打开无痕标签页", locale: AppLocalization.currentLocale)) {
                     case .granted:
                         env.tabManager.createTab(privacyMode: .private, openSource: .user)
                     case .unavailable:
-                        env.privateAccessNotice = String(localized: "此设备未设置密码或面容 ID / 触控 ID，无法验证身份并打开无痕标签页。")
+                        env.privateAccessNotice = String(localized: "此设备未设置密码或面容 ID / 触控 ID，无法验证身份并打开无痕标签页。", locale: AppLocalization.currentLocale)
                     case .failed:
-                        env.privateAccessNotice = String(localized: "验证未通过，没有打开无痕标签页。")
+                        env.privateAccessNotice = String(localized: "验证未通过，没有打开无痕标签页。", locale: AppLocalization.currentLocale)
                     case .cancelled:
                         break
                     }
