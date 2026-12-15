@@ -233,9 +233,6 @@ final class ShellState {
     /// `ShellOverlay`: both enums have cases called `menu` and `bookshelf`, and
     /// an unlabelled overload would make every one of those calls ambiguous.
     func dismiss(kind: ShellOverlay.Kind) {
-        if kind == .tabsOverview {
-            MiniWindowWebContainerView.releaseAllActiveHosts()
-        }
         overlays = Set(overlays.filter { $0.kind != kind })
     }
 

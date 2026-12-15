@@ -199,7 +199,6 @@ extension BrowserShellView {
                             shellRef?.isPresented(kind: .tabsOverview) == true
                         },
                         onClose: {
-                            MiniWindowWebContainerView.releaseAllActiveHosts()
                             showTabsOverview = false
                             homePreview = nil
                             homePreviewTabId = nil

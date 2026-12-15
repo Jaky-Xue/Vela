@@ -109,6 +109,7 @@ struct WebViewHost: UIViewRepresentable {
     /// the top inset here is owned by the container (`updateTopLayout`), which
     /// would fight it on every layout pass.
     var onPullToRefresh: (() -> Void)? = nil
+    var canHostWebView: @MainActor () -> Bool = { true }
 
     func makeUIView(context: Context) -> WebViewContainerView {
         let container = WebViewContainerView()
@@ -117,6 +118,8 @@ struct WebViewHost: UIViewRepresentable {
     }
 
     func updateUIView(_ container: WebViewContainerView, context: Context) {
+        container.canHostWebView = canHostWebView
+        guard canHostWebView() else { return }
         // Restart the observation whenever the hosted web view changes, which
         // happens when a tab is discarded and rebuilt.
         if context.coordinator.observedWebView !== webView {
@@ -494,6 +497,7 @@ final class WebViewContainerView: UIView {
     private var keyboardBottomInset: CGFloat = 0
 
     private var pendingRestoredDocumentOffsetY: CGFloat?
+    var canHostWebView: @MainActor () -> Bool = { true }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -510,6 +514,7 @@ final class WebViewContainerView: UIView {
             removeKeyboardObservers()
             lastKeyboardFrameOnScreen = nil
         }
+        guard canHostWebView() else { return }
         updateTopLayout()
         applyKeyboardBottomInset(animatedDuration: 0)
         restorePendingDocumentOffsetIfReady()
@@ -526,6 +531,7 @@ final class WebViewContainerView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        guard canHostWebView() else { return }
         // The container's position and the window's safe area can change
         // without a window change: rotation, a call banner, the status bar
         // coming back from a fullscreen video, a Stage Manager resize.
@@ -596,6 +602,7 @@ final class WebViewContainerView: UIView {
     /// Re-adding the same instance when it is already a subview would reset its
     /// frame and, on a web view mid-load, can drop the current input connection.
     func attach(_ webView: WKWebView) {
+        guard canHostWebView() else { return }
         if attachedWebView === webView, webView.superview === self {
             return
         }
@@ -606,9 +613,8 @@ final class WebViewContainerView: UIView {
             detachWebView()
         }
 
-        if let savedOffset = MiniWindowWebContainerView.consumeSavedDocumentOffset(for: webView) {
-            pendingRestoredDocumentOffsetY = savedOffset
-        }
+        (webView.superview as? MiniWindowWebContainerView)?.detachWebView()
+        pendingRestoredDocumentOffsetY = MiniWindowWebContainerView.consumeSavedDocumentOffset(for: webView)
 
         webView.removeFromSuperview()
         webView.isHidden = false
@@ -616,11 +622,6 @@ final class WebViewContainerView: UIView {
         webView.transform = .identity
         webView.isUserInteractionEnabled = true
         webView.autoresizingMask = []
-        if abs(webView.scrollView.zoomScale - 1.0) > 0.001 {
-            if webView.scrollView.maximumZoomScale < 1.0 { webView.scrollView.maximumZoomScale = 1.0 }
-            if webView.scrollView.minimumZoomScale > 1.0 { webView.scrollView.minimumZoomScale = 1.0 }
-            webView.scrollView.setZoomScale(1.0, animated: false)
-        }
         webView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(webView)
         let top = webView.topAnchor.constraint(equalTo: topAnchor, constant: reservedTop)
@@ -637,7 +638,7 @@ final class WebViewContainerView: UIView {
         // any active docked keyboard scroll inset (without shrinking viewport).
         updateTopLayout()
         applyKeyboardBottomInset(animatedDuration: 0)
-        restorePendingDocumentOffsetIfReady()
+        setNeedsLayout()
     }
 
     private func healDetachedWebViewIfNeeded() {
@@ -731,7 +732,8 @@ final class WebViewContainerView: UIView {
         }
 
         keyboardBottomInset = inset
-        guard let scrollView = attachedWebView?.scrollView else { return }
+        guard let webView = attachedWebView, webView.superview === self else { return }
+        let scrollView = webView.scrollView
         guard abs(scrollView.contentInset.bottom - inset) > 0.5
                 || abs(scrollView.verticalScrollIndicatorInsets.bottom - inset) > 0.5 else {
             return

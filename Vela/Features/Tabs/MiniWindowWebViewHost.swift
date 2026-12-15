@@ -15,9 +15,7 @@
 //    transform paints 100% of the card cleanly, and non-responsive wide pages
 //    are fitted via `UIScrollView` visual zoom (`setZoomScale`), which works on
 //    both mobile and desktop viewports.
-//  - `releaseAllActiveHosts()` detaches every preview synchronously on frame 0
-//    of any overview dismissal so a dying SwiftUI exit transition can never
-//    steal the `WKWebView` back from fullscreen `WebViewHost`.
+//  - The shell's overlay state gates ownership through the SwiftUI transition.
 //
 
 import SwiftUI
@@ -35,7 +33,6 @@ struct MiniWindowWebViewHost: UIViewRepresentable {
         container.backgroundColor = .clear
         container.clipsToBounds = true
         container.isUserInteractionEnabled = false
-        MiniWindowWebContainerView.register(container)
         return container
     }
 
@@ -72,7 +69,6 @@ struct MiniWindowWebViewHost: UIViewRepresentable {
 
     static func dismantleUIView(_ container: MiniWindowWebContainerView, coordinator: Coordinator) {
         container.detachWebView()
-        MiniWindowWebContainerView.unregister(container)
         coordinator.stopObserving()
     }
 
@@ -119,25 +115,7 @@ struct MiniWindowWebViewHost: UIViewRepresentable {
 
 @MainActor
 final class MiniWindowWebContainerView: UIView {
-    private static let activeHosts = NSHashTable<MiniWindowWebContainerView>.weakObjects()
     private static let savedScrollOffsets = NSMapTable<WKWebView, NSNumber>.weakToStrongObjects()
-
-    static func register(_ host: MiniWindowWebContainerView) {
-        activeHosts.add(host)
-    }
-
-    static func unregister(_ host: MiniWindowWebContainerView) {
-        activeHosts.remove(host)
-    }
-
-    /// Synchronously releases every live `WKWebView` held by an overview card
-    /// before fullscreen `WebViewHost` mounts or reclaims it.
-    static func releaseAllActiveHosts() {
-        for host in activeHosts.allObjects {
-            host.canHostWebView = { false }
-            host.detachWebView()
-        }
-    }
 
     /// Consumes the normalized document scroll offset captured before entering
     /// the overview so fullscreen `WebViewContainerView` restores the exact
@@ -151,7 +129,7 @@ final class MiniWindowWebContainerView: UIView {
     var canHostWebView: @MainActor () -> Bool = { true }
 
     private weak var attachedWebView: WKWebView?
-    private var savedZoomBounds: (min: CGFloat, max: CGFloat)?
+    private var savedZoom: (scale: CGFloat, min: CGFloat, max: CGFloat)?
     private var didApplyFitZoom = false
 
     override init(frame: CGRect) {
@@ -188,6 +166,7 @@ final class MiniWindowWebContainerView: UIView {
         let needsAttach = attachedWebView !== webView || webView.superview !== self
         if needsAttach {
             detachWebView()
+            (webView.superview as? MiniWindowWebContainerView)?.detachWebView()
 
             let scrollView = webView.scrollView
             if Self.savedScrollOffsets.object(forKey: webView) == nil {
@@ -204,7 +183,7 @@ final class MiniWindowWebContainerView: UIView {
             webView.translatesAutoresizingMaskIntoConstraints = true
             webView.autoresizingMask = []
 
-            savedZoomBounds = (scrollView.minimumZoomScale, scrollView.maximumZoomScale)
+            savedZoom = (scrollView.zoomScale, scrollView.minimumZoomScale, scrollView.maximumZoomScale)
             didApplyFitZoom = false
             scrollView.contentInset = .zero
             scrollView.verticalScrollIndicatorInsets = .zero
@@ -225,39 +204,27 @@ final class MiniWindowWebContainerView: UIView {
     func detachWebView() {
         guard let webView = attachedWebView else { return }
         attachedWebView = nil
-
-        if didApplyFitZoom {
-            let scrollView = webView.scrollView
-            if let original = savedZoomBounds {
-                if scrollView.maximumZoomScale < 1.0 {
-                    scrollView.maximumZoomScale = max(1.0, original.max)
-                }
-                if scrollView.minimumZoomScale > 1.0 {
-                    scrollView.minimumZoomScale = min(1.0, original.min)
-                }
-                scrollView.setZoomScale(1.0, animated: false)
-                scrollView.minimumZoomScale = original.min
-                scrollView.maximumZoomScale = original.max
-            } else {
-                if scrollView.maximumZoomScale < 1.0 { scrollView.maximumZoomScale = 1.0 }
-                if scrollView.minimumZoomScale > 1.0 { scrollView.minimumZoomScale = 1.0 }
-                scrollView.setZoomScale(1.0, animated: false)
-            }
-        }
-        savedZoomBounds = nil
+        let originalZoom = savedZoom
+        let restoreZoom = didApplyFitZoom
+        savedZoom = nil
         didApplyFitZoom = false
+        guard webView.superview === self else { return }
 
-        if webView.superview === self {
-            webView.isHidden = false
-            webView.alpha = 1
-            webView.transform = .identity
-            webView.isUserInteractionEnabled = true
-            webView.removeFromSuperview()
+        if restoreZoom, let originalZoom {
+            let scrollView = webView.scrollView
+            scrollView.maximumZoomScale = max(scrollView.maximumZoomScale, originalZoom.max)
+            scrollView.minimumZoomScale = min(scrollView.minimumZoomScale, originalZoom.min)
+            scrollView.setZoomScale(originalZoom.scale, animated: false)
+            scrollView.minimumZoomScale = originalZoom.min
+            scrollView.maximumZoomScale = originalZoom.max
         }
+        webView.isUserInteractionEnabled = true
+        webView.removeFromSuperview()
     }
 
     private func applyDirectCardLayout() {
-        guard bounds.width > 1, bounds.height > 1, let webView = attachedWebView else { return }
+        guard bounds.width > 1, bounds.height > 1,
+              let webView = attachedWebView, webView.superview === self else { return }
         let targetFrame = CGRect(origin: .zero, size: bounds.size)
         if webView.frame != targetFrame {
             webView.frame = targetFrame
@@ -275,9 +242,6 @@ final class MiniWindowWebContainerView: UIView {
         if contentWidth > bounds.width + 6 {
             let fitScale = max(0.35, min(1.0, bounds.width / contentWidth))
             if abs(scrollView.zoomScale - fitScale) > 0.01 {
-                if savedZoomBounds == nil {
-                    savedZoomBounds = (scrollView.minimumZoomScale, scrollView.maximumZoomScale)
-                }
                 if scrollView.maximumZoomScale < fitScale {
                     scrollView.maximumZoomScale = fitScale
                 }

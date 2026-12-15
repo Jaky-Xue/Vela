@@ -55,20 +55,16 @@ final class TabOverviewLiveHandoffTests: XCTestCase {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         let size = isPad ? CGSize(width: 820, height: 940) : CGSize(width: 393, height: 852)
 
+        let server = try LocalHTTPServer(routes: ["/article": .html(Self.tallFixtureHTML)])
+        let fixtureURL = try await server.start().appendingPathComponent("article")
+        defer { server.stop() }
+
         let env = AppEnvironment(services: AppServices(), windowId: "LiveHandoff-" + UUID().uuidString)
         let window = UIWindow(frame: CGRect(origin: .zero, size: size))
         window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         window.frame = CGRect(origin: .zero, size: size)
 
         let tab = env.tabManager.createTab(privacyMode: .regular, activate: true)
-        tab.isHome = false
-        tab.url = "https://handoff.vela.app/article"
-        tab.title = "Live Handoff Fixture"
-        let webView = env.tabManager.ensureWebView(for: tab)
-        webView.loadHTMLString(Self.tallFixtureHTML, baseURL: URL(string: tab.url))
-        tab.committedUrl = tab.url
-        tab.loadState = .finished
-        tab.isLoading = false
 
         let shell = ShellState()
         let hosting = UIHostingController(
@@ -81,7 +77,6 @@ final class TabOverviewLiveHandoffTests: XCTestCase {
         window.makeKeyAndVisible()
 
         defer {
-            MiniWindowWebContainerView.releaseAllActiveHosts()
             window.rootViewController = nil
             window.isHidden = true
             for openTab in Array(env.tabManager.tabs) {
@@ -89,11 +84,12 @@ final class TabOverviewLiveHandoffTests: XCTestCase {
             }
         }
 
-        // Wait for initial fullscreen attachment and HTML document layout.
-        let loadDeadline = Date().addingTimeInterval(5.0)
-        while Date() < loadDeadline {
+        let webView = env.tabManager.load(url: fixtureURL, in: tab)
+        let loadDeadline = ContinuousClock.now + .seconds(12)
+        while ContinuousClock.now < loadDeadline {
             window.layoutIfNeeded()
             if webView.superview is WebViewContainerView,
+               tab.loadState == .finished,
                webView.scrollView.contentSize.height >= 2000 {
                 break
             }
@@ -104,10 +100,13 @@ final class TabOverviewLiveHandoffTests: XCTestCase {
         XCTAssertTrue(webView.superview is WebViewContainerView, "Expected fullscreen WebViewContainerView before opening overview")
         XCTAssertEqual(webView.window, window)
         XCTAssertTrue(webView.isUserInteractionEnabled)
+        XCTAssertEqual(tab.loadState, .finished)
+        XCTAssertGreaterThanOrEqual(webView.scrollView.contentSize.height, 2000)
 
         // Scroll down 180 pt in document coordinates before opening overview.
         let initialInsetTop = webView.scrollView.contentInset.top
         webView.scrollView.setContentOffset(CGPoint(x: 0, y: 180 - initialInsetTop), animated: false)
+        XCTAssertEqual(webView.scrollView.contentOffset.y + initialInsetTop, 180, accuracy: 0.5)
 
         // Open Tabs Overview with real animated presentation.
         withAnimation(BrowserMotion.overview(false)) {
@@ -118,14 +117,13 @@ final class TabOverviewLiveHandoffTests: XCTestCase {
 
         // Verify the centered card hosts the live WKWebView with exact card bounds
         // and `.identity` transforms up its entire ancestor chain (no tile clipping).
-        XCTAssertTrue(
-            webView.superview is MiniWindowWebContainerView,
-            "Expected centered overview card to host live WKWebView, got \(String(describing: webView.superview))"
+        let card = try XCTUnwrap(
+            webView.superview as? MiniWindowWebContainerView,
+            "Expected centered overview card to host live WKWebView"
         )
         XCTAssertEqual(webView.window, window)
         XCTAssertFalse(webView.isUserInteractionEnabled, "Overview preview must be read-only so card gestures do not conflict")
-        XCTAssertEqual(webView.frame.origin.x, 0, accuracy: 0.5)
-        XCTAssertEqual(webView.frame.origin.y, 0, accuracy: 0.5)
+        XCTAssertEqual(webView.frame, card.bounds)
         XCTAssertGreaterThan(webView.bounds.width, 160)
         XCTAssertLessThan(webView.bounds.width, size.width)
         XCTAssertGreaterThan(webView.bounds.height, 200)
@@ -179,7 +177,14 @@ final class TabOverviewLiveHandoffTests: XCTestCase {
         webView.removeFromSuperview()
         XCTAssertNil(webView.superview)
 
-        // Next layout pass on the fullscreen container must self-heal immediately.
+        // An outgoing fullscreen host must not reclaim a detached web view.
+        container.canHostWebView = { false }
+        container.setNeedsLayout()
+        container.layoutIfNeeded()
+        XCTAssertNil(webView.superview)
+
+        // The current fullscreen host self-heals on its next layout pass.
+        container.canHostWebView = { true }
         container.setNeedsLayout()
         container.layoutIfNeeded()
         XCTAssertTrue(webView.superview === container)

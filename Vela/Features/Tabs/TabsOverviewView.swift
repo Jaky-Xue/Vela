@@ -398,7 +398,6 @@ struct TabsOverviewView: View {
     @ViewBuilder
     private var overflowMenuContent: some View {
         Button {
-            MiniWindowWebContainerView.releaseAllActiveHosts()
             if tabManager.reopenLastClosedTab(privacyMode: currentMode) != nil {
                 onClose()
             }
@@ -617,6 +616,7 @@ struct TabsOverviewView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: sizing.cardSpacing) {
                     ForEach(unpinnedTabs) { tab in
+                        let isCentered = tab.id == activeCenteredID
                         TabOverviewCardItem(
                             tab: tab,
                             cardWidth: sizing.cardWidth,
@@ -626,7 +626,7 @@ struct TabsOverviewView: View {
                             aspectBucket: bucket,
                             cornerRadius: isRegularWidth ? 22 : 20,
                             isActive: tab.id == tabManager.activeTabId,
-                            isCentered: tab.id == activeCenteredID,
+                            isCentered: isCentered,
                             blurPreview: tab.privacyMode == .private && env.settings.preferences.blurPrivateTabPreviews,
                             homePreview: tab.id == homePreviewTabId ? homePreview : nil,
                             isSwipeUpEnabled: menuTabID == nil,
@@ -642,7 +642,7 @@ struct TabsOverviewView: View {
                             let distance = abs(frame.midX - viewportWidth / 2) / max(viewportWidth, 1)
                             // Keep the centered card at exact 1.0 identity scale so a
                             // live `WKWebView` never sits under a scaled ancestor.
-                            let scale: CGFloat = (isMotionReduced || distance < 0.035)
+                            let scale: CGFloat = (isCentered || isMotionReduced || distance < 0.035)
                                 ? 1.0
                                 : max(0.92, 1.0 - distance * 0.11)
                             let opacity: Double = (isMotionReduced || distance < 0.035)
@@ -816,7 +816,6 @@ struct TabsOverviewView: View {
 
     private func activate(_ tab: BrowserTabState) {
         closeTabMenu()
-        MiniWindowWebContainerView.releaseAllActiveHosts()
         tabManager.activateTab(id: tab.id)
         onClose()
     }
@@ -824,7 +823,6 @@ struct TabsOverviewView: View {
     /// Tapping "完成" enters whichever tab card is currently centered.
     private func finishOverview() {
         closeTabMenu()
-        MiniWindowWebContainerView.releaseAllActiveHosts()
         if let centeredID = centeredDeckTabID,
            let centeredTab = unpinnedTabs.first(where: { $0.id == centeredID }) {
             tabManager.activateTab(id: centeredTab.id)
@@ -856,7 +854,6 @@ struct TabsOverviewView: View {
 
     private func addTab() {
         closeTabMenu()
-        MiniWindowWebContainerView.releaseAllActiveHosts()
         let tab = tabManager.createTab(
             privacyMode: currentMode,
             openSource: .user
