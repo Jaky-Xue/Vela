@@ -27,11 +27,11 @@ private final class MiniWindowStubProvider: BrowserWebViewConfigurationProviding
 
 @MainActor
 final class AppLanguageTests: XCTestCase {
-    private func makeIsolatedDefaults() -> UserDefaults {
+    private func makeIsolatedDefaults() -> (UserDefaults, String) {
         let suiteName = "org.vela.browser.tests.language.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
-        return defaults
+        return (defaults, suiteName)
     }
 
     override func tearDown() {
@@ -49,7 +49,7 @@ final class AppLanguageTests: XCTestCase {
     }
 
     func testSettingAppLanguageUpdatesRuntimeLocaleAndAppleLanguages() {
-        let defaults = makeIsolatedDefaults()
+        let (defaults, suiteName) = makeIsolatedDefaults()
         let settings = SettingsService(defaults: defaults)
         XCTAssertEqual(settings.appLanguage, .system)
 
@@ -64,10 +64,11 @@ final class AppLanguageTests: XCTestCase {
         XCTAssertEqual(settings.appLanguage.resolvedLayoutDirection(using: defaults), .rightToLeft)
         XCTAssertEqual(defaults.stringArray(forKey: "AppleLanguages"), ["ar"])
 
-        // Returning to system clears the AppleLanguages override.
+        // Returning to system clears the suite-level AppleLanguages override so
+        // UserDefaults falls back to NSGlobalDomain's system languages.
         settings.setAppLanguage(.system)
         XCTAssertEqual(AppLocalization.currentLanguage, .system)
-        XCTAssertNil(defaults.object(forKey: "AppleLanguages"))
+        XCTAssertNil(defaults.persistentDomain(forName: suiteName)?["AppleLanguages"])
     }
 
     func testCloseTabWithPreferAdjacentSelectsNeighbourInsteadOfOpener() {
