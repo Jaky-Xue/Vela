@@ -107,7 +107,7 @@ struct MenuSettingsView: View {
                 Button {
                     env.settings.menuLayout = layout.reset()
                 } label: {
-                    SettingsActionLabel(title: String(localized: "恢复默认菜单", locale: AppLocalization.currentLocale), systemImage: "arrow.counterclockwise")
+                    SettingsActionLabel(title: String(localized: "恢复默认菜单", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), systemImage: "arrow.counterclockwise")
                 }
             }
         }
@@ -216,8 +216,8 @@ struct MenuShortcutEditorView: View {
         NavigationStack {
             Form {
                 Section {
-                    SettingsInputRow(title: String(localized: "名称", locale: AppLocalization.currentLocale), prompt: String(localized: "工作台", locale: AppLocalization.currentLocale), text: $title)
-                    SettingsInputRow(title: String(localized: "网址", locale: AppLocalization.currentLocale), prompt: "https://example.com", text: $url, keyboard: .URL)
+                    SettingsInputRow(title: String(localized: "名称", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), prompt: String(localized: "工作台", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), text: $title)
+                    SettingsInputRow(title: String(localized: "网址", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), prompt: "https://example.com", text: $url, keyboard: .URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
@@ -290,12 +290,12 @@ struct MenuShortcutEditorView: View {
 
     private func save() {
         guard let normalizedURL else {
-            errorMessage = String(localized: "请填写一个 http 或 https 网址。", locale: AppLocalization.currentLocale)
+            errorMessage = String(localized: "请填写一个 http 或 https 网址。", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
             return
         }
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTitle.isEmpty else {
-            errorMessage = String(localized: "请填写名称。", locale: AppLocalization.currentLocale)
+            errorMessage = String(localized: "请填写名称。", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
             return
         }
         onFinish(

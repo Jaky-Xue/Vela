@@ -72,7 +72,7 @@ struct CustomHomeSettingsView: View {
 
                     HStack(spacing: 10) {
                         SettingsSolidButton(
-                            title: String(localized: "导入 HTML", locale: AppLocalization.currentLocale),
+                            title: String(localized: "导入 HTML", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                             symbol: "doc.badge.plus",
                             tone: .accent,
                             compact: true
@@ -81,7 +81,7 @@ struct CustomHomeSettingsView: View {
                         }
 
                         SettingsSolidButton(
-                            title: String(localized: "编辑代码", locale: AppLocalization.currentLocale),
+                            title: String(localized: "编辑代码", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                             symbol: "chevron.left.forwardslash.chevron.right",
                             tone: .tinted,
                             compact: true
@@ -94,14 +94,14 @@ struct CustomHomeSettingsView: View {
                     Button {
                         restoreTemplate()
                     } label: {
-                        SettingsActionLabel(title: String(localized: "恢复内置示例模板", locale: AppLocalization.currentLocale), systemImage: "arrow.counterclockwise")
+                        SettingsActionLabel(title: String(localized: "恢复内置示例模板", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), systemImage: "arrow.counterclockwise")
                     }
 
                     if store.hasSavedHTML {
                         Button(role: .destructive) {
                             clearSavedHTML()
                         } label: {
-                            SettingsActionLabel(title: String(localized: "清除已保存的 HTML", locale: AppLocalization.currentLocale), systemImage: "trash", isDestructive: true)
+                            SettingsActionLabel(title: String(localized: "清除已保存的 HTML", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), systemImage: "trash", isDestructive: true)
                         }
                     }
                 } header: {
@@ -118,7 +118,7 @@ struct CustomHomeSettingsView: View {
                         .autocorrectionDisabled()
 
                     SettingsSolidButton(
-                        title: String(localized: "保存主页网址", locale: AppLocalization.currentLocale),
+                        title: String(localized: "保存主页网址", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "checkmark.circle",
                         tone: .accent,
                         compact: true
@@ -134,7 +134,7 @@ struct CustomHomeSettingsView: View {
             if customHome.mode != .native {
                 Section {
                     SettingsToggleRow(
-                        title: String(localized: "透明背景", locale: AppLocalization.currentLocale),
+                        title: String(localized: "透明背景", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "sparkles",
                         tint: Color(uiColor: .systemPurple),
                         isOn: Binding(
@@ -146,7 +146,7 @@ struct CustomHomeSettingsView: View {
                     )
 
                     SettingsToggleRow(
-                        title: String(localized: "应用于无痕页", locale: AppLocalization.currentLocale),
+                        title: String(localized: "应用于无痕页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "eyeglasses",
                         tint: Color(uiColor: .systemIndigo),
                         isOn: Binding(

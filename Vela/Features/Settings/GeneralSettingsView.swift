@@ -18,12 +18,12 @@ struct GeneralSettingsView: View {
 
     private var retentionChoices: [(String, Int)] {
         [
-            (String(localized: "不清理", locale: AppLocalization.currentLocale), 0),
-            (String(localized: "7 天", locale: AppLocalization.currentLocale), 7),
-            (String(localized: "30 天", locale: AppLocalization.currentLocale), 30),
-            (String(localized: "90 天", locale: AppLocalization.currentLocale), 90),
-            (String(localized: "180 天", locale: AppLocalization.currentLocale), 180),
-            (String(localized: "1 年", locale: AppLocalization.currentLocale), 365)
+            (String(localized: "不清理", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), 0),
+            (String(localized: "7 天", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), 7),
+            (String(localized: "30 天", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), 30),
+            (String(localized: "90 天", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), 90),
+            (String(localized: "180 天", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), 180),
+            (String(localized: "1 年", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), 365)
         ]
     }
 
@@ -85,7 +85,7 @@ struct GeneralSettingsView: View {
             // MARK: 标签与记录
             Section {
                 SettingsToggleRow(
-                    title: String(localized: "不保留标签页", locale: AppLocalization.currentLocale),
+                    title: String(localized: "不保留标签页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "1.square.fill",
                     tint: Color(uiColor: .systemOrange),
                     isOn: Binding(
@@ -95,7 +95,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "切后台清空", locale: AppLocalization.currentLocale),
+                    title: String(localized: "切后台清空", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "flame.fill",
                     tint: Color(uiColor: .systemRed),
                     isOn: Binding(
@@ -105,7 +105,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "启动恢复标签", locale: AppLocalization.currentLocale),
+                    title: String(localized: "启动恢复标签", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "arrow.counterclockwise",
                     isOn: Binding(
                         get: { env.settings.preferences.restoreTabsOnLaunch },
@@ -115,7 +115,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "后台开新标签", locale: AppLocalization.currentLocale),
+                    title: String(localized: "后台开新标签", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "rectangle.stack.badge.plus",
                     isOn: Binding(
                         get: { env.settings.preferences.openNewTabsInBackground },
@@ -125,7 +125,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "记录最近关闭", locale: AppLocalization.currentLocale),
+                    title: String(localized: "记录最近关闭", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "clock.arrow.circlepath",
                     isOn: Binding(
                         get: { env.settings.preferences.recentlyClosedKept },
@@ -135,7 +135,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "不保留历史", locale: AppLocalization.currentLocale),
+                    title: String(localized: "不保留历史", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "eye.slash.fill",
                     tint: Color(uiColor: .systemIndigo),
                     isOn: Binding(
@@ -170,7 +170,7 @@ struct GeneralSettingsView: View {
             // MARK: 网页与手势
             Section {
                 SettingsToggleRow(
-                    title: String(localized: "双指缩放", locale: AppLocalization.currentLocale),
+                    title: String(localized: "双指缩放", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "arrow.up.left.and.arrow.down.right",
                     isOn: Binding(
                         get: { env.settings.preferences.allowsPinchZoom },
@@ -182,7 +182,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "避开状态栏", locale: AppLocalization.currentLocale),
+                    title: String(localized: "避开状态栏", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "rectangle.topthird.inset.filled",
                     isOn: Binding(
                         get: { env.settings.preferences.topProtectionEnabled },
@@ -191,7 +191,7 @@ struct GeneralSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "下拉刷新", locale: AppLocalization.currentLocale),
+                    title: String(localized: "下拉刷新", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "arrow.clockwise",
                     isOn: Binding(
                         get: { env.settings.preferences.pullsToRefresh },
@@ -202,7 +202,9 @@ struct GeneralSettingsView: View {
                 Text("网页与手势")
             }
         }
-        .navigationTitle("通用")
+        .navigationTitle(
+            String(localized: "通用", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        )
         .navigationBarTitleDisplayMode(.inline)
         .settingsList()
     }

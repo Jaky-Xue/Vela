@@ -93,7 +93,9 @@ struct SettingsView: View {
         // controllers (`AppearanceMode.applyToAllWindows`), so this sheet —
         // including the Appearance screen pushed from it — re-resolves its
         // colours without a per-sheet preference pin.
-        .navigationTitle("设置")
+        .navigationTitle(
+            String(localized: "设置", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        )
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
@@ -127,19 +129,19 @@ struct SettingsView: View {
             if !first.label.isEmpty { return first.label }
             return maskedAddress(first.email)
         }
-        return signedInProviders.isEmpty ? String(localized: "用户登录", locale: AppLocalization.currentLocale) : String(localized: "已登录账号", locale: AppLocalization.currentLocale)
+        return signedInProviders.isEmpty ? String(localized: "用户登录", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "已登录账号", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
     }
 
     private var accountSubtitle: String {
         let signed = signedInProviders.map(\.displayName)
         if signed.count == WebAccountProvider.allCases.count {
-            return String(localized: "Google · Apple 已登录", locale: AppLocalization.currentLocale)
+            return String(localized: "Google · Apple 已登录", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
         if signed.count == 1 {
-            return String(localized: "\(signed[0]) 已登录", locale: AppLocalization.currentLocale)
+            return String(localized: "\(signed[0]) 已登录", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
         if !savedAccounts.isEmpty {
-            return String(localized: "\(savedAccounts.count) 个本机账号", locale: AppLocalization.currentLocale)
+            return String(localized: "\(savedAccounts.count) 个本机账号", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
         return "Google · Apple"
     }
@@ -191,8 +193,8 @@ struct SettingsView: View {
         let scriptsOn = env.settings.preferences.userScriptsEnabled
         let enabledScriptCount = env.userScripts.scripts.filter(\.enabled).count
         let scriptDetail: String = {
-            guard scriptsOn else { return String(localized: "已关闭", locale: AppLocalization.currentLocale) }
-            return enabledScriptCount > 0 ? String(localized: "\(enabledScriptCount) 个启用", locale: AppLocalization.currentLocale) : String(localized: "已开启", locale: AppLocalization.currentLocale)
+            guard scriptsOn else { return String(localized: "已关闭", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) }
+            return enabledScriptCount > 0 ? String(localized: "\(enabledScriptCount) 个启用", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "已开启", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }()
         let hiddenRuleCount = env.settings.manualElementHide.sites.reduce(0) { $0 + $1.rules.count }
         let sitePermissionCount = env.settings.preferences.sitePermissionRules?.count ?? 0
@@ -203,7 +205,7 @@ struct SettingsView: View {
         let syncOn = env.webdavSync.syncSettings.enabled
 
         return [
-            SettingsSectionSpec(title: String(localized: "常规与外观", locale: AppLocalization.currentLocale), rows: [
+            SettingsSectionSpec(title: String(localized: "常规与外观", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), rows: [
                 SettingsRowSpec(
                     destination: .general,
                     detail: env.settings.interfaceLayout == .automatic ? "" : env.settings.interfaceLayout.displayName
@@ -212,30 +214,30 @@ struct SettingsView: View {
                 SettingsRowSpec(destination: .toolbar),
                 SettingsRowSpec(
                     destination: .menuPanel,
-                    detail: String(localized: "\(env.settings.menuLayout.visibleTiles.count) 项", locale: AppLocalization.currentLocale)
+                    detail: String(localized: "\(env.settings.menuLayout.visibleTiles.count) 项", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
                 )
             ]),
-            SettingsSectionSpec(title: String(localized: "浏览与内容", locale: AppLocalization.currentLocale), rows: [
+            SettingsSectionSpec(title: String(localized: "浏览与内容", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), rows: [
                 SettingsRowSpec(destination: .searchEngine, detail: env.settings.preferences.searchEngine.activeEngine.name),
                 SettingsRowSpec(destination: .userAgent, detail: userAgentSummary),
                 SettingsRowSpec(
                     destination: .contentBlocker,
-                    detail: adBlockOn ? String(localized: "已开启", locale: AppLocalization.currentLocale) : String(localized: "已关闭", locale: AppLocalization.currentLocale),
+                    detail: adBlockOn ? String(localized: "已开启", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "已关闭", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     statusColor: adBlockOn ? Color(uiColor: .systemGreen) : nil
                 ),
                 SettingsRowSpec(
                     destination: .elementHide,
-                    detail: hiddenRuleCount > 0 ? String(localized: "\(hiddenRuleCount) 条", locale: AppLocalization.currentLocale) : ""
+                    detail: hiddenRuleCount > 0 ? String(localized: "\(hiddenRuleCount) 条", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : ""
                 ),
                 SettingsRowSpec(
                     destination: .userScripts,
                     detail: scriptDetail
                 )
             ]),
-            SettingsSectionSpec(title: String(localized: "隐私与安全", locale: AppLocalization.currentLocale), rows: [
+            SettingsSectionSpec(title: String(localized: "隐私与安全", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), rows: [
                 SettingsRowSpec(
                     destination: .privateBrowsing,
-                    detail: privateOn ? String(localized: "已开启", locale: AppLocalization.currentLocale) : "",
+                    detail: privateOn ? String(localized: "已开启", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : "",
                     statusColor: privateOn ? Color(velaHex: 0x6E56CF) : nil
                 ),
                 SettingsRowSpec(
@@ -244,7 +246,7 @@ struct SettingsView: View {
                 ),
                 SettingsRowSpec(
                     destination: .sitePermissions,
-                    detail: sitePermissionCount > 0 ? String(localized: "\(sitePermissionCount) 项规则", locale: AppLocalization.currentLocale) : ""
+                    detail: sitePermissionCount > 0 ? String(localized: "\(sitePermissionCount) 项规则", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : ""
                 ),
                 SettingsRowSpec(
                     destination: .externalNavigation,
@@ -252,10 +254,10 @@ struct SettingsView: View {
                 ),
                 SettingsRowSpec(
                     destination: .webrtc,
-                    detail: webrtcOn ? env.settings.webRTCProtectionSelection.displayName : String(localized: "已关闭", locale: AppLocalization.currentLocale)
+                    detail: webrtcOn ? env.settings.webRTCProtectionSelection.displayName : String(localized: "已关闭", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
                 )
             ]),
-            SettingsSectionSpec(title: String(localized: "网络", locale: AppLocalization.currentLocale), rows: [
+            SettingsSectionSpec(title: String(localized: "网络", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), rows: [
                 SettingsRowSpec(
                     destination: .secureDns,
                     detail: env.secureDns.statusDetail,
@@ -265,17 +267,17 @@ struct SettingsView: View {
                 ),
                 SettingsRowSpec(
                     destination: .proxy,
-                    detail: env.proxy.statusDetail.isEmpty ? String(localized: "已关闭", locale: AppLocalization.currentLocale) : env.proxy.statusDetail,
+                    detail: env.proxy.statusDetail.isEmpty ? String(localized: "已关闭", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : env.proxy.statusDetail,
                     statusColor: proxyOn ? Color(uiColor: .systemGreen) : nil
                 )
             ]),
-            SettingsSectionSpec(title: String(localized: "密码与数据", locale: AppLocalization.currentLocale), rows: [
+            SettingsSectionSpec(title: String(localized: "密码与数据", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), rows: [
                 SettingsRowSpec(destination: .passwords),
                 SettingsRowSpec(destination: .downloads, detail: env.downloads.activeCount > 0
-                    ? String(localized: "\(env.downloads.activeCount) 项下载", locale: AppLocalization.currentLocale) : ""),
+                    ? String(localized: "\(env.downloads.activeCount) 项下载", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : ""),
                 SettingsRowSpec(
                     destination: .dataTransfer,
-                    detail: syncOn ? String(localized: "自动同步", locale: AppLocalization.currentLocale) : ""
+                    detail: syncOn ? String(localized: "自动同步", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : ""
                 ),
                 SettingsRowSpec(destination: .clearData)
             ]),
@@ -309,20 +311,20 @@ struct SettingsView: View {
     private var appearanceSummary: String {
         let modeText: String
         switch env.settings.appearanceMode {
-        case .system: modeText = String(localized: "自动", locale: AppLocalization.currentLocale)
-        case .light: modeText = String(localized: "浅色", locale: AppLocalization.currentLocale)
-        case .dark: modeText = String(localized: "深色", locale: AppLocalization.currentLocale)
+        case .system: modeText = String(localized: "自动", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .light: modeText = String(localized: "浅色", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .dark: modeText = String(localized: "深色", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
         return "\(modeText) · \(appearanceDetail)"
     }
 
     private var userAgentSummary: String {
         let stored = env.settings.preferences.customUserAgent.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !stored.isEmpty else { return String(localized: "自动", locale: AppLocalization.currentLocale) }
+        guard !stored.isEmpty else { return String(localized: "自动", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) }
         if let preset = BrowserUserAgentPreset.matching(stored) {
             return preset.title
         }
-        return String(localized: "自定义", locale: AppLocalization.currentLocale)
+        return String(localized: "自定义", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
     }
 
     private func settingsRow(_ row: SettingsRowSpec, sectionTitle: String) -> some View {

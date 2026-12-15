@@ -559,11 +559,16 @@ public final class BrowserTabState: Identifiable {
     /// on screen: 主页 wins outright, and the walk back to the page must not
     /// leak a stale title or host into the switcher.
     public var displayTitle: String {
-        if isHome { return "主页" }
+        let homeTitle = String(
+            localized: "主页",
+            bundle: AppLocalization.currentBundle,
+            locale: AppLocalization.currentLocale
+        )
+        if isHome { return homeTitle }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { return trimmed }
         if !url.isEmpty, let host = URL(string: url)?.host { return host }
-        return "主页"
+        return homeTitle
     }
 
     /// The host under a tab's label. A home tab has no site on screen, even

@@ -25,11 +25,15 @@ extension BrowserShellView {
     }
 
     private func primarySheetPresentations<Content: View>(_ content: Content) -> some View {
-        content
+        let activeLocale = env.settings.resolvedLocale
+        let activeDirection = env.settings.appLanguage.resolvedLayoutDirection()
+        return content
         .sheet(isPresented: shell.binding(forKind: .siteCapabilities)) {
             if let tab = activeTab {
                 NavigationStack { SiteCapabilitiesView(tab: tab) }
                     .environment(env)
+                    .environment(\.locale, activeLocale)
+                    .environment(\.layoutDirection, activeDirection)
                     .browserAmbientSheet()
                     .presentationSizing(.page)
             }
@@ -37,6 +41,8 @@ extension BrowserShellView {
         .sheet(isPresented: shell.binding(forKind: .history)) {
             NavigationStack { HistoryView() }
                 .environment(env)
+                .environment(\.locale, activeLocale)
+                .environment(\.layoutDirection, activeDirection)
                 .browserListSurface()
                 .browserAmbientSheet()
                 .presentationSizing(.page)
@@ -56,6 +62,8 @@ extension BrowserShellView {
                 )
             }
             .environment(env)
+            .environment(\.locale, activeLocale)
+            .environment(\.layoutDirection, activeDirection)
             .browserListSurface()
             .browserAmbientSheet()
             .presentationSizing(.page)
@@ -85,13 +93,17 @@ extension BrowserShellView {
                     }
             }
             .environment(env)
+            .environment(\.locale, activeLocale)
+            .environment(\.layoutDirection, activeDirection)
             .browserAmbientSheet()
             .presentationSizing(.page)
         }
     }
 
     private func secondarySheetPresentations<Content: View>(_ content: Content) -> some View {
-        content
+        let activeLocale = env.settings.resolvedLocale
+        let activeDirection = env.settings.appLanguage.resolvedLayoutDirection()
+        return content
         .sheet(isPresented: shell.binding(forKind: .bookshelf)) {
             if let context = shell.bookshelfContext {
                 NovelBookshelfView(library: context.library) { book in
@@ -108,9 +120,13 @@ extension BrowserShellView {
                     )
                 }
                 .environment(env)
+                .environment(\.locale, activeLocale)
+                .environment(\.layoutDirection, activeDirection)
             } else {
                 Text("无法打开书架。")
                     .padding()
+                    .environment(\.locale, activeLocale)
+                    .environment(\.layoutDirection, activeDirection)
             }
         }
         .sheet(isPresented: shell.binding(forKind: .share)) {
@@ -123,6 +139,8 @@ extension BrowserShellView {
                 OfflinePagesView(onOpen: openOfflinePage)
             }
             .environment(env)
+            .environment(\.locale, activeLocale)
+            .environment(\.layoutDirection, activeDirection)
             .browserListSurface()
             .browserAmbientSheet()
             .presentationSizing(.page)
@@ -157,6 +175,8 @@ extension BrowserShellView {
                 downloadProgress: activeDownloadAggregateProgress
             )
             .environment(env)
+            .environment(\.locale, activeLocale)
+            .environment(\.layoutDirection, activeDirection)
         }
         .sheet(isPresented: shell.binding(forKind: .addBookmarkChoice)) {
             AddBookmarkChoiceSheet(
@@ -165,6 +185,8 @@ extension BrowserShellView {
                 isPrivate: env.currentPrivacyMode == .private
             )
             .environment(env)
+            .environment(\.locale, activeLocale)
+            .environment(\.layoutDirection, activeDirection)
             .browserAmbientSheet()
             .presentationSizing(.form)
         }
@@ -173,7 +195,7 @@ extension BrowserShellView {
     private func dialogPresentations<Content: View>(_ content: Content) -> some View {
         content
         .alert(
-            String(localized: "离线页面", locale: AppLocalization.currentLocale),
+            String(localized: "离线页面", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
             isPresented: Binding(
                 get: { offlineNotice != nil },
                 set: { if !$0 { offlineNotice = nil } }
@@ -185,7 +207,7 @@ extension BrowserShellView {
             Text(message)
         }
         .alert(
-            String(localized: "无法打开该地址", locale: AppLocalization.currentLocale),
+            String(localized: "无法打开该地址", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
             isPresented: Binding(
                 get: { addressNotice != nil },
                 set: { if !$0 { addressNotice = nil } }
@@ -257,7 +279,7 @@ extension BrowserShellView {
             Text("来自 \(source) · \(kind)\n\(request.url.absoluteString)")
         }
         .alert(
-            String(localized: "外部应用跳转", locale: AppLocalization.currentLocale),
+            String(localized: "外部应用跳转", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
             isPresented: Binding(
                 get: { env.overlays.externalNavigationNotice != nil },
                 set: { if !$0 { env.overlays.externalNavigationNotice = nil } }
@@ -373,6 +395,8 @@ extension BrowserShellView {
             .sheet(isPresented: shell.binding(forKind: .bookmarks)) {
                 NavigationStack { BookmarksView(onClose: { showBookmarks = false }) }
                     .environment(env)
+                    .environment(\.locale, env.settings.resolvedLocale)
+                    .environment(\.layoutDirection, env.settings.appLanguage.resolvedLayoutDirection())
                     .browserListSurface()
                     .browserAmbientSheet()
                     .presentationSizing(.page)
@@ -398,11 +422,15 @@ extension BrowserShellView {
                     }
                 )
                 .environment(env)
+                .environment(\.locale, env.settings.resolvedLocale)
+                .environment(\.layoutDirection, env.settings.appLanguage.resolvedLayoutDirection())
                 .browserAmbientSheet()
                 .presentationSizing(.page)
             } else {
                 Text("当前没有可以操作的网页。")
                     .padding()
+                    .environment(\.locale, env.settings.resolvedLocale)
+                    .environment(\.layoutDirection, env.settings.appLanguage.resolvedLayoutDirection())
             }
         }
     }

@@ -97,8 +97,8 @@ struct AboutView: View {
             Section {
                 LazyVGrid(columns: twoColumns, spacing: 10) {
                     SettingsActionTile(
-                        title: String(localized: "使用指南", locale: AppLocalization.currentLocale),
-                        subtitle: String(localized: "重温功能引导", locale: AppLocalization.currentLocale),
+                        title: String(localized: "使用指南", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                        subtitle: String(localized: "重温功能引导", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "book.pages.fill",
                         tint: Color(uiColor: .systemIndigo)
                     ) {
@@ -106,8 +106,8 @@ struct AboutView: View {
                     }
 
                     SettingsActionTile(
-                        title: String(localized: "GitHub 主页", locale: AppLocalization.currentLocale),
-                        subtitle: String(localized: "源码与发布页", locale: AppLocalization.currentLocale),
+                        title: String(localized: "GitHub 主页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                        subtitle: String(localized: "源码与发布页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "chevron.left.forwardslash.chevron.right",
                         tint: palette.primaryText
                     ) {
@@ -115,7 +115,7 @@ struct AboutView: View {
                     }
 
                     SettingsActionTile(
-                        title: String(localized: "开源协议", locale: AppLocalization.currentLocale),
+                        title: String(localized: "开源协议", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         subtitle: "GPL-3.0",
                         symbol: "doc.text.fill",
                         tint: Color(uiColor: .systemBlue)
@@ -124,8 +124,8 @@ struct AboutView: View {
                     }
 
                     SettingsActionTile(
-                        title: String(localized: "发布记录", locale: AppLocalization.currentLocale),
-                        subtitle: String(localized: "历史版本", locale: AppLocalization.currentLocale),
+                        title: String(localized: "发布记录", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                        subtitle: String(localized: "历史版本", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "tag.fill",
                         tint: Color(uiColor: .systemGreen)
                     ) {
@@ -204,7 +204,7 @@ struct AboutView: View {
             switch updater.state {
             case .idle:
                 SettingsSolidButton(
-                    title: String(localized: "检查新版本", locale: AppLocalization.currentLocale),
+                    title: String(localized: "检查新版本", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "arrow.triangle.2.circlepath",
                     tone: .accent
                 ) {
@@ -213,7 +213,7 @@ struct AboutView: View {
 
             case .checking:
                 SettingsSolidButton(
-                    title: String(localized: "正在检查更新…", locale: AppLocalization.currentLocale),
+                    title: String(localized: "正在检查更新…", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     tone: .accent,
                     isLoading: true
                 ) {}
@@ -240,7 +240,7 @@ struct AboutView: View {
 
                     HStack(spacing: 10) {
                         SettingsSolidButton(
-                            title: String(localized: "重新检测", locale: AppLocalization.currentLocale),
+                            title: String(localized: "重新检测", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                             symbol: "arrow.clockwise",
                             tone: .secondary,
                             compact: true
@@ -250,7 +250,7 @@ struct AboutView: View {
 
                         if let latest {
                             SettingsSolidButton(
-                                title: String(localized: "版本详情", locale: AppLocalization.currentLocale),
+                                title: String(localized: "版本详情", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                                 symbol: "sparkles",
                                 tone: .tinted,
                                 compact: true
@@ -341,7 +341,7 @@ struct AboutView: View {
 
                     HStack(spacing: 10) {
                         SettingsSolidButton(
-                            title: release.ipaDownloadURL != nil ? String(localized: "下载新版 IPA", locale: AppLocalization.currentLocale) : String(localized: "前往更新", locale: AppLocalization.currentLocale),
+                            title: release.ipaDownloadURL != nil ? String(localized: "下载新版 IPA", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "前往更新", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                             symbol: "arrow.down.circle.fill",
                             tone: .accent,
                             compact: true
@@ -350,7 +350,7 @@ struct AboutView: View {
                         }
 
                         SettingsSolidButton(
-                            title: String(localized: "更新详情", locale: AppLocalization.currentLocale),
+                            title: String(localized: "更新详情", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                             symbol: "sparkles",
                             tone: .tinted,
                             compact: true
@@ -395,7 +395,7 @@ struct AboutView: View {
                     )
 
                     SettingsSolidButton(
-                        title: String(localized: "重试检查更新", locale: AppLocalization.currentLocale),
+                        title: String(localized: "重试检查更新", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "arrow.clockwise",
                         tone: .tinted,
                         compact: true

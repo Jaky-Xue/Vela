@@ -71,6 +71,45 @@ final class AppLanguageTests: XCTestCase {
         XCTAssertNil(defaults.persistentDomain(forName: suiteName)?["AppleLanguages"])
     }
 
+    func testRuntimeStringsSwitchImmediatelyWithoutRelaunch() {
+        let (defaults, _) = makeIsolatedDefaults()
+        let settings = SettingsService(defaults: defaults)
+
+        settings.setAppLanguage(.en)
+        XCTAssertEqual(
+            String(localized: "应用语言", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+            "App Language"
+        )
+        XCTAssertEqual(
+            Bundle.main.localizedString(forKey: "应用语言", value: nil, table: nil),
+            "App Language"
+        )
+        XCTAssertEqual(
+            String(localized: "菜单", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+            "menu"
+        )
+
+        settings.setAppLanguage(.ja)
+        XCTAssertEqual(
+            String(localized: "应用语言", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+            "アプリケーション言語"
+        )
+        XCTAssertEqual(
+            Bundle.main.localizedString(forKey: "菜单", value: nil, table: nil),
+            "メニュー"
+        )
+
+        settings.setAppLanguage(.zhHans)
+        XCTAssertEqual(
+            String(localized: "应用语言", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+            "应用语言"
+        )
+        XCTAssertEqual(
+            String(localized: "菜单", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+            "菜单"
+        )
+    }
+
     func testCloseTabWithPreferAdjacentSelectsNeighbourInsteadOfOpener() {
         let manager = TabManager(configurationProvider: MiniWindowStubProvider())
         let oldest = manager.openTab(url: URL(string: "https://one.example")!)

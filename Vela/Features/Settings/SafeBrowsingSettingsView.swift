@@ -50,7 +50,7 @@ struct SafeBrowsingSettingsView: View {
             // MARK: 安全连接
             Section {
                 SettingsToggleRow(
-                    title: String(localized: "HTTPS 优先", locale: AppLocalization.currentLocale),
+                    title: String(localized: "HTTPS 优先", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "lock.shield.fill",
                     tint: Color(uiColor: .systemGreen),
                     isOn: Binding(
@@ -60,7 +60,7 @@ struct SafeBrowsingSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "发送「请勿跟踪」", locale: AppLocalization.currentLocale),
+                    title: String(localized: "发送「请勿跟踪」", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "hand.raised.shield.fill",
                     tint: Color(uiColor: .systemIndigo),
                     isOn: Binding(
@@ -70,7 +70,7 @@ struct SafeBrowsingSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "拒绝无效证书", locale: AppLocalization.currentLocale),
+                    title: String(localized: "拒绝无效证书", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "checkmark.seal.fill",
                     tint: Color(uiColor: .systemOrange),
                     isOn: Binding(

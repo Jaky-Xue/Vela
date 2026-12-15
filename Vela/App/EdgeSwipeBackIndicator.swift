@@ -42,25 +42,25 @@ enum EdgeSwipeBackTarget: Equatable {
     var hintTitle: String {
         switch self {
         case .closeNovelReader:
-            return String(localized: "退出阅读", locale: AppLocalization.currentLocale)
+            return String(localized: "退出阅读", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         case .dismissQRScanner:
-            return String(localized: "退出扫码", locale: AppLocalization.currentLocale)
+            return String(localized: "退出扫码", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         case .dismissTabsOverview:
-            return String(localized: "返回页面", locale: AppLocalization.currentLocale)
+            return String(localized: "返回页面", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         case .dismissSearch:
-            return String(localized: "取消搜索", locale: AppLocalization.currentLocale)
+            return String(localized: "取消搜索", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         case .dismissFindBar:
-            return String(localized: "关闭查找", locale: AppLocalization.currentLocale)
+            return String(localized: "关闭查找", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         case .dismissPadSidebar:
-            return String(localized: "收起侧栏", locale: AppLocalization.currentLocale)
+            return String(localized: "收起侧栏", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         case .webHistoryBack:
-            return String(localized: "上一页", locale: AppLocalization.currentLocale)
+            return String(localized: "上一页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         case .returnToOpener:
-            return String(localized: "原标签页", locale: AppLocalization.currentLocale)
+            return String(localized: "原标签页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         case .returnToPage:
-            return String(localized: "回到页面", locale: AppLocalization.currentLocale)
+            return String(localized: "回到页面", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         case .returnToHome:
-            return String(localized: "返回主页", locale: AppLocalization.currentLocale)
+            return String(localized: "返回主页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
     }
 

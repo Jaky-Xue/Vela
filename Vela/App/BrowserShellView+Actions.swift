@@ -154,9 +154,14 @@ extension BrowserShellView {
 
     /// What the menu panel's header names as its subject.
     var menuPanelTitle: String {
-        guard let tab = activeTab, !tab.isHome else { return "菜单" }
+        let fallback = String(
+            localized: "菜单",
+            bundle: AppLocalization.currentBundle,
+            locale: AppLocalization.currentLocale
+        )
+        guard let tab = activeTab, !tab.isHome else { return fallback }
         if !tab.title.isEmpty { return tab.title }
-        return tab.url.isEmpty ? "菜单" : tab.url
+        return tab.url.isEmpty ? fallback : tab.url
     }
 
     /// Runs one tile from the menu panel.

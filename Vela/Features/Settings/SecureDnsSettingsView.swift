@@ -61,16 +61,16 @@ struct SecureDnsSettingsView: View {
                 Section {
                     SettingsMetricStrip(items: [
                         SettingsMetricItem(
-                            title: String(localized: "DoH 解析", locale: AppLocalization.currentLocale),
+                            title: String(localized: "DoH 解析", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                             value: "\(dns.stats.queryCount)",
                             accent: palette.accent
                         ),
                         SettingsMetricItem(
-                            title: String(localized: "缓存命中", locale: AppLocalization.currentLocale),
+                            title: String(localized: "缓存命中", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                             value: dns.stats.queryCount > 0 ? "\(dns.stats.cacheHitRatePercent)%" : "--"
                         ),
                         SettingsMetricItem(
-                            title: String(localized: "最近延迟", locale: AppLocalization.currentLocale),
+                            title: String(localized: "最近延迟", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                             value: dns.stats.lastLatencyMs.map { "\($0) ms" } ?? "--"
                         )
                     ])
@@ -151,7 +151,7 @@ struct SecureDnsSettingsView: View {
                 }
 
                 SettingsSolidButton(
-                    title: String(localized: "添加自定义服务器", locale: AppLocalization.currentLocale),
+                    title: String(localized: "添加自定义服务器", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "plus",
                     tone: .tinted,
                     compact: true
@@ -166,7 +166,7 @@ struct SecureDnsSettingsView: View {
             // MARK: 连通性诊断与缓存
             Section {
                 SettingsSolidButton(
-                    title: isTesting ? String(localized: "正在测试…", locale: AppLocalization.currentLocale) : String(localized: "测试连接", locale: AppLocalization.currentLocale),
+                    title: isTesting ? String(localized: "正在测试…", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "测试连接", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "bolt.horizontal.circle",
                     tone: .accent,
                     isLoading: isTesting,
@@ -192,7 +192,7 @@ struct SecureDnsSettingsView: View {
                     } label: {
                         HStack {
                             SettingsActionLabel(
-                                title: cacheClearedNotice ? String(localized: "DNS 缓存已清空", locale: AppLocalization.currentLocale) : String(localized: "清空 DNS 缓存", locale: AppLocalization.currentLocale),
+                                title: cacheClearedNotice ? String(localized: "DNS 缓存已清空", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "清空 DNS 缓存", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                                 systemImage: cacheClearedNotice ? "checkmark.circle" : "trash"
                             )
                             Spacer()
@@ -334,7 +334,7 @@ private struct CustomDoHServerEditorSheet: View {
 
             Section {
                 SettingsSolidButton(
-                    title: isTesting ? String(localized: "正在测试解析…", locale: AppLocalization.currentLocale) : String(localized: "测试 DoH 解析", locale: AppLocalization.currentLocale),
+                    title: isTesting ? String(localized: "正在测试解析…", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "测试 DoH 解析", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "bolt.horizontal.circle",
                     tone: .tinted,
                     isLoading: isTesting,
@@ -368,7 +368,7 @@ private struct CustomDoHServerEditorSheet: View {
             if let existing {
                 Section {
                     SettingsSolidButton(
-                        title: String(localized: "删除此服务器", locale: AppLocalization.currentLocale),
+                        title: String(localized: "删除此服务器", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "trash",
                         tone: .destructiveTinted,
                         compact: true
@@ -380,7 +380,7 @@ private struct CustomDoHServerEditorSheet: View {
                 }
             }
         }
-        .navigationTitle(existing == nil ? String(localized: "添加 DoH 服务器", locale: AppLocalization.currentLocale) : String(localized: "编辑 DoH 服务器", locale: AppLocalization.currentLocale))
+        .navigationTitle(existing == nil ? String(localized: "添加 DoH 服务器", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "编辑 DoH 服务器", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
         .navigationBarTitleDisplayMode(.inline)
         .settingsList()
         .scrollDismissesKeyboard(.interactively)

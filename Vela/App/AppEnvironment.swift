@@ -375,16 +375,16 @@ public final class AppEnvironment {
     public func requestPrivateBrowsingToggle() async {
         let turningOn = currentPrivacyMode != .private
         if turningOn {
-            switch await requestPrivateAccess(reason: String(localized: "进入无痕模式", locale: AppLocalization.currentLocale)) {
+            switch await requestPrivateAccess(reason: String(localized: "进入无痕模式", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)) {
             case .granted:
                 break
             case .cancelled:
                 return
             case .unavailable:
-                privateAccessNotice = String(localized: "此设备未设置密码或面容 ID / 触控 ID，无法验证身份并进入无痕模式。请先在系统设置中设置设备密码。", locale: AppLocalization.currentLocale)
+                privateAccessNotice = String(localized: "此设备未设置密码或面容 ID / 触控 ID，无法验证身份并进入无痕模式。请先在系统设置中设置设备密码。", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
                 return
             case .failed:
-                privateAccessNotice = String(localized: "验证未通过，无痕模式没有开启。", locale: AppLocalization.currentLocale)
+                privateAccessNotice = String(localized: "验证未通过，无痕模式没有开启。", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
                 return
             }
         } else {

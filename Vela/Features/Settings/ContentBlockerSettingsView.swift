@@ -33,7 +33,7 @@ struct ContentBlockerSettingsView: View {
             // MARK: Master Switch
             Section {
                 SettingsToggleRow(
-                    title: String(localized: "广告与跟踪器拦截", locale: AppLocalization.currentLocale),
+                    title: String(localized: "广告与跟踪器拦截", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "hand.raised.fill",
                     tint: Color(uiColor: .systemGreen),
                     isOn: Binding(
@@ -50,14 +50,14 @@ struct ContentBlockerSettingsView: View {
             Section {
                 VStack(spacing: 12) {
                     SettingsMetricStrip(items: [
-                        SettingsMetricItem(title: String(localized: "拦截规则", locale: AppLocalization.currentLocale), value: ruleCountText),
-                        SettingsMetricItem(title: String(localized: "元素隐藏", locale: AppLocalization.currentLocale), value: "\(blocker.hiddenRuleCount)"),
-                        SettingsMetricItem(title: String(localized: "跳过规则", locale: AppLocalization.currentLocale), value: "\(blocker.skippedRuleCount)")
+                        SettingsMetricItem(title: String(localized: "拦截规则", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), value: ruleCountText),
+                        SettingsMetricItem(title: String(localized: "元素隐藏", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), value: "\(blocker.hiddenRuleCount)"),
+                        SettingsMetricItem(title: String(localized: "跳过规则", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), value: "\(blocker.skippedRuleCount)")
                     ])
 
                     HStack(spacing: 10) {
                         SettingsSolidButton(
-                            title: String(localized: "过滤规则", locale: AppLocalization.currentLocale),
+                            title: String(localized: "过滤规则", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                             symbol: "line.3.horizontal.decrease.circle",
                             tone: .accent,
                             compact: true
@@ -66,7 +66,7 @@ struct ContentBlockerSettingsView: View {
                         }
 
                         SettingsSolidButton(
-                            title: blocker.isCompiling ? String(localized: "编译中…", locale: AppLocalization.currentLocale) : String(localized: "更新规则", locale: AppLocalization.currentLocale),
+                            title: blocker.isCompiling ? String(localized: "编译中…", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "更新规则", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                             symbol: "arrow.clockwise",
                             tone: .tinted,
                             isLoading: blocker.isCompiling,
@@ -124,7 +124,7 @@ struct ContentBlockerSettingsView: View {
 
                 HStack(spacing: 10) {
                     SettingsSolidButton(
-                        title: String(localized: "添加网站", locale: AppLocalization.currentLocale),
+                        title: String(localized: "添加网站", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "plus",
                         tone: .tinted,
                         compact: true
@@ -135,7 +135,7 @@ struct ContentBlockerSettingsView: View {
 
                     if let host = activeHost, !isWhitelisted(host) {
                         SettingsSolidButton(
-                            title: String(localized: "放行当前站", locale: AppLocalization.currentLocale),
+                            title: String(localized: "放行当前站", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                             symbol: "checkmark.circle",
                             tone: .secondary,
                             compact: true
@@ -158,7 +158,7 @@ struct ContentBlockerSettingsView: View {
         .sheet(isPresented: $showAddHost) {
             NavigationStack {
                 List {
-                    SettingsInputRow(title: String(localized: "网站域名", locale: AppLocalization.currentLocale), prompt: "example.com", text: $newHost, keyboard: .URL)
+                    SettingsInputRow(title: String(localized: "网站域名", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), prompt: "example.com", text: $newHost, keyboard: .URL)
                     if !newHost.isEmpty && normalizedNewHost == nil {
                         Text("域名无效").foregroundStyle(.orange)
                     }

@@ -25,20 +25,20 @@ public enum InterfaceLayoutMode: String, CaseIterable, Codable, Sendable, Identi
 
     public var displayName: String {
         switch self {
-        case .automatic: return String(localized: "跟随设备", locale: AppLocalization.currentLocale)
-        case .phone: return String(localized: "手机布局", locale: AppLocalization.currentLocale)
-        case .pad: return String(localized: "iPad 布局", locale: AppLocalization.currentLocale)
+        case .automatic: return String(localized: "跟随设备", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .phone: return String(localized: "手机布局", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .pad: return String(localized: "iPad 布局", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
     }
 
     public var detail: String {
         switch self {
         case .automatic:
-            return String(localized: "iPad 常规宽度使用双栏布局，手机和窄窗口使用单栏布局。", locale: AppLocalization.currentLocale)
+            return String(localized: "iPad 常规宽度使用双栏布局，手机和窄窗口使用单栏布局。", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         case .phone:
-            return String(localized: "始终使用单栏底部工具栏布局。", locale: AppLocalization.currentLocale)
+            return String(localized: "始终使用单栏底部工具栏布局。", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         case .pad:
-            return String(localized: "始终使用侧边栏、书签栏和底部工具栏布局。", locale: AppLocalization.currentLocale)
+            return String(localized: "始终使用侧边栏、书签栏和底部工具栏布局。", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
     }
 

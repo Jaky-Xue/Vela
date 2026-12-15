@@ -26,7 +26,7 @@ struct ProxySettingsView: View {
         List {
             Section {
                 SettingsToggleRow(
-                    title: String(localized: "应用内代理", locale: AppLocalization.currentLocale),
+                    title: String(localized: "应用内代理", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     subtitle: proxySettings.isEffectivelyEnabled
                         ? proxySettings.activeProfile?.endpointSummary
                         : nil,
@@ -40,7 +40,7 @@ struct ProxySettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "同步应用于下载与订阅", locale: AppLocalization.currentLocale),
+                    title: String(localized: "同步应用于下载与订阅", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "arrow.triangle.2.circlepath",
                     tint: Color(uiColor: .systemBlue),
                     isOn: Binding(
@@ -51,7 +51,7 @@ struct ProxySettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "外部代理开启时仍强制启用", locale: AppLocalization.currentLocale),
+                    title: String(localized: "外部代理开启时仍强制启用", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     subtitle: env.proxy.isPausedForExternalProxy
                         ? "检测到 Clash 等外部代理，当前已自动避让"
                         : "默认自动避让外部代理/VPN，避免双重代理拖慢网速",
@@ -73,7 +73,7 @@ struct ProxySettingsView: View {
                 if proxySettings.profiles.isEmpty {
                     SettingsEmptyStateView(
                         symbol: "network",
-                        title: String(localized: "暂无代理配置", locale: AppLocalization.currentLocale),
+                        title: String(localized: "暂无代理配置", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         tint: Color(uiColor: .systemIndigo)
                     )
                 } else {
@@ -162,7 +162,7 @@ struct ProxySettingsView: View {
                                     ProgressView()
                                         .controlSize(.mini)
                                 }
-                                Text(env.proxy.isTestingAllProfiles ? String(localized: "测速中…", locale: AppLocalization.currentLocale) : String(localized: "全部测速", locale: AppLocalization.currentLocale))
+                                Text(env.proxy.isTestingAllProfiles ? String(localized: "测速中…", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "全部测速", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
                                     .font(.caption.weight(.medium))
                                     .foregroundStyle(palette.accent)
                             }
@@ -186,7 +186,7 @@ struct ProxySettingsView: View {
                                 Image(systemName: "bolt.horizontal.circle.fill")
                                     .foregroundStyle(palette.accent)
                             }
-                            Text(isTestingActive ? String(localized: "正在测试…", locale: AppLocalization.currentLocale) : String(localized: "测试连接", locale: AppLocalization.currentLocale))
+                            Text(isTestingActive ? String(localized: "正在测试…", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "测试连接", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
                                 .font(.body.weight(.medium))
                                 .foregroundStyle(isTestingActive ? palette.secondaryText : palette.accent)
                             Spacer()
@@ -235,7 +235,7 @@ struct ProxySettingsView: View {
                                 Image(systemName: "globe.asia.australia.fill")
                                     .foregroundStyle(Color(uiColor: .systemTeal))
                             }
-                            Text(env.proxy.isCheckingExitIP ? String(localized: "正在检测出口 IP…", locale: AppLocalization.currentLocale) : String(localized: "检测当前出口 IP", locale: AppLocalization.currentLocale))
+                            Text(env.proxy.isCheckingExitIP ? String(localized: "正在检测出口 IP…", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "检测当前出口 IP", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
                                 .font(.body.weight(.medium))
                                 .foregroundStyle(env.proxy.isCheckingExitIP ? palette.secondaryText : palette.primaryText)
                             Spacer()
@@ -363,9 +363,9 @@ struct ProxySettingsView: View {
 
             if !isNativeDirect {
                 HStack(spacing: 12) {
-                    statPill(title: String(localized: "代理", locale: AppLocalization.currentLocale), value: "\(stats.totalProxiedConnections)", tint: palette.accent)
-                    statPill(title: String(localized: "直连", locale: AppLocalization.currentLocale), value: "\(stats.totalDirectConnections)", tint: Color(uiColor: .systemTeal))
-                    statPill(title: String(localized: "失败", locale: AppLocalization.currentLocale), value: "\(stats.totalFailedConnections)", tint: stats.totalFailedConnections > 0 ? Color(uiColor: .systemRed) : Color(uiColor: .secondaryLabel))
+                    statPill(title: String(localized: "代理", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), value: "\(stats.totalProxiedConnections)", tint: palette.accent)
+                    statPill(title: String(localized: "直连", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), value: "\(stats.totalDirectConnections)", tint: Color(uiColor: .systemTeal))
+                    statPill(title: String(localized: "失败", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), value: "\(stats.totalFailedConnections)", tint: stats.totalFailedConnections > 0 ? Color(uiColor: .systemRed) : Color(uiColor: .secondaryLabel))
                 }
 
                 HStack {
@@ -418,7 +418,7 @@ struct ProxySettingsView: View {
                 }
             }
         } header: {
-            Text(isNativeDirect ? String(localized: "运行状态", locale: AppLocalization.currentLocale) : String(localized: "中继状态", locale: AppLocalization.currentLocale))
+            Text(isNativeDirect ? String(localized: "运行状态", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "中继状态", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
         }
     }
 
@@ -552,7 +552,7 @@ private struct ProxyProfileEditorView: View {
 
                     if !isNew {
                         SettingsSolidButton(
-                            title: String(localized: "删除此配置", locale: AppLocalization.currentLocale),
+                            title: String(localized: "删除此配置", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                             symbol: "trash",
                             tone: .destructiveTinted,
                             compact: true
@@ -576,7 +576,7 @@ private struct ProxyProfileEditorView: View {
                 }
             }
         }
-        .navigationTitle(isNew ? String(localized: "添加代理", locale: AppLocalization.currentLocale) : String(localized: "编辑代理", locale: AppLocalization.currentLocale))
+        .navigationTitle(isNew ? String(localized: "添加代理", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "编辑代理", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -599,7 +599,7 @@ private struct ProxyProfileEditorView: View {
     private var clipboardImportSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             SettingsSolidButton(
-                title: String(localized: "从剪贴板导入代理链接", locale: AppLocalization.currentLocale),
+                title: String(localized: "从剪贴板导入代理链接", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                 symbol: "doc.on.clipboard",
                 tone: .tinted,
                 compact: true
@@ -617,7 +617,7 @@ private struct ProxyProfileEditorView: View {
     }
 
     private var protocolSection: some View {
-        editorSection(title: String(localized: "协议", locale: AppLocalization.currentLocale)) {
+        editorSection(title: String(localized: "协议", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)) {
             LazyVGrid(columns: threeColumns, spacing: 8) {
                 ForEach(ProxyProtocol.allCases) { proto in
                     SettingsSelectionChip(
@@ -637,9 +637,9 @@ private struct ProxyProfileEditorView: View {
     }
 
     private var serverSection: some View {
-        editorSection(title: String(localized: "服务器", locale: AppLocalization.currentLocale)) {
+        editorSection(title: String(localized: "服务器", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)) {
             VStack(spacing: 0) {
-                fieldRow(title: String(localized: "名称", locale: AppLocalization.currentLocale), isLast: false) {
+                fieldRow(title: String(localized: "名称", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), isLast: false) {
                     TextField("可选，如家庭代理", text: $name)
                         .focused($focusedField, equals: .name)
                         .submitLabel(.next)
@@ -647,7 +647,7 @@ private struct ProxyProfileEditorView: View {
                 }
                 .id(Field.name)
 
-                fieldRow(title: String(localized: "地址", locale: AppLocalization.currentLocale), isLast: false) {
+                fieldRow(title: String(localized: "地址", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), isLast: false) {
                     TextField("127.0.0.1 或 proxy.example.com", text: $host)
                         .focused($focusedField, equals: .host)
                         .keyboardType(.URL)
@@ -733,7 +733,7 @@ private struct ProxyProfileEditorView: View {
     }
 
     private var authSection: some View {
-        editorSection(title: String(localized: "身份认证", locale: AppLocalization.currentLocale)) {
+        editorSection(title: String(localized: "身份认证", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)) {
             VStack(spacing: 0) {
                 Toggle("需要身份认证", isOn: $requiresAuth)
                     .tint(palette.accent)
@@ -742,7 +742,7 @@ private struct ProxyProfileEditorView: View {
 
                 if requiresAuth {
                     Divider().padding(.leading, 14)
-                    fieldRow(title: String(localized: "用户", locale: AppLocalization.currentLocale), isLast: false) {
+                    fieldRow(title: String(localized: "用户", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), isLast: false) {
                         TextField("用户名", text: $username)
                             .focused($focusedField, equals: .username)
                             .textContentType(.username)
@@ -752,7 +752,7 @@ private struct ProxyProfileEditorView: View {
                             .onSubmit { focusedField = .password }
                     }
                     .id(Field.username)
-                    fieldRow(title: String(localized: "密码", locale: AppLocalization.currentLocale), isLast: true) {
+                    fieldRow(title: String(localized: "密码", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), isLast: true) {
                         SecureField("密码", text: $password)
                             .focused($focusedField, equals: .password)
                             .textContentType(.password)
@@ -768,8 +768,8 @@ private struct ProxyProfileEditorView: View {
 
     private var routingSection: some View {
         editorSection(
-            title: String(localized: "域名与网段分流", locale: AppLocalization.currentLocale),
-            footer: String(localized: "支持精确域名、通配符（如 *.example.com）以及 IP / CIDR 网段（如 192.168.0.0/16）。", locale: AppLocalization.currentLocale)
+            title: String(localized: "域名与网段分流", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+            footer: String(localized: "支持精确域名、通配符（如 *.example.com）以及 IP / CIDR 网段（如 192.168.0.0/16）。", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 Picker("分流方式", selection: $routingMode) {
@@ -820,7 +820,7 @@ private struct ProxyProfileEditorView: View {
     private var testSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             SettingsSolidButton(
-                title: isTesting ? String(localized: "正在测试…", locale: AppLocalization.currentLocale) : String(localized: "测试连接", locale: AppLocalization.currentLocale),
+                title: isTesting ? String(localized: "正在测试…", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "测试连接", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                 symbol: "network",
                 tone: .tinted,
                 isLoading: isTesting,

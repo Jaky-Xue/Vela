@@ -30,9 +30,12 @@ public enum BookmarkRootRole: String, Codable, Sendable, CaseIterable, Identifia
 
     public var displayName: String {
         switch self {
-        case .toolbar: return "书签栏"
-        case .other: return "其他书签"
-        case .readingList: return "阅读列表"
+        case .toolbar:
+            return String(localized: "书签栏", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .other:
+            return String(localized: "其他书签", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .readingList:
+            return String(localized: "阅读列表", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
     }
 }

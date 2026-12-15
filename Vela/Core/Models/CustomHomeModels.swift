@@ -17,9 +17,9 @@ public enum HomePageMode: String, Codable, CaseIterable, Identifiable, Sendable 
 
     public var displayName: String {
         switch self {
-        case .native: return String(localized: "原生主页", locale: AppLocalization.currentLocale)
-        case .customHTML: return String(localized: "自定义 HTML", locale: AppLocalization.currentLocale)
-        case .customURL: return String(localized: "自定义网址", locale: AppLocalization.currentLocale)
+        case .native: return String(localized: "原生主页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .customHTML: return String(localized: "自定义 HTML", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .customURL: return String(localized: "自定义网址", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
     }
 

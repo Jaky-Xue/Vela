@@ -112,12 +112,12 @@ struct BrowserSidebarView: View {
                 isSearching.toggle()
             }
 
-            headerButton(symbol: "plus", label: String(localized: "新建标签页", locale: AppLocalization.currentLocale)) {
+            headerButton(symbol: "plus", label: String(localized: "新建标签页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)) {
                 createTab()
             }
 
             if let onClose {
-                headerButton(symbol: "xmark", label: String(localized: "收起侧边栏", locale: AppLocalization.currentLocale), action: onClose)
+                headerButton(symbol: "xmark", label: String(localized: "收起侧边栏", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), action: onClose)
             }
         }
         .padding(.horizontal, 12)
@@ -133,8 +133,8 @@ struct BrowserSidebarView: View {
     /// twice the width and twice the text.
     private var modeSwitch: some View {
         HStack(spacing: 2) {
-            modeButton(.regular, symbol: "globe", label: String(localized: "普通标签页", locale: AppLocalization.currentLocale))
-            modeButton(.private, symbol: "eyeglasses", label: String(localized: "无痕标签页", locale: AppLocalization.currentLocale))
+            modeButton(.regular, symbol: "globe", label: String(localized: "普通标签页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
+            modeButton(.private, symbol: "eyeglasses", label: String(localized: "无痕标签页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
         }
         .padding(3)
         .background(palette.controlFill.opacity(0.55), in: Capsule())
@@ -265,7 +265,7 @@ struct BrowserSidebarView: View {
                 size: 54,
                 iconSize: 24
             )
-            Text(searchQuery.isEmpty ? String(localized: "没有标签页", locale: AppLocalization.currentLocale) : String(localized: "没有匹配的标签页", locale: AppLocalization.currentLocale))
+            Text(searchQuery.isEmpty ? String(localized: "没有标签页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "没有匹配的标签页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
                 .font(.footnote)
                 .foregroundStyle(palette.secondaryText)
         }
@@ -420,15 +420,15 @@ struct BrowserSidebarView: View {
     /// place.
     private func authenticate(onSuccess: @escaping () -> Void) {
         Task { @MainActor in
-            switch await env.requestPrivateAccess(reason: String(localized: "查看无痕标签页", locale: AppLocalization.currentLocale)) {
+            switch await env.requestPrivateAccess(reason: String(localized: "查看无痕标签页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)) {
             case .granted:
                 onSuccess()
             case .cancelled:
                 break
             case .unavailable:
-                env.privateAccessNotice = String(localized: "此设备未设置密码或面容 ID / 触控 ID，无法验证身份。", locale: AppLocalization.currentLocale)
+                env.privateAccessNotice = String(localized: "此设备未设置密码或面容 ID / 触控 ID，无法验证身份。", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
             case .failed:
-                env.privateAccessNotice = String(localized: "验证未通过。", locale: AppLocalization.currentLocale)
+                env.privateAccessNotice = String(localized: "验证未通过。", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
             }
         }
     }

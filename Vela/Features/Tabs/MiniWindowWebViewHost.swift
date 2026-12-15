@@ -2,18 +2,17 @@
 //  MiniWindowWebViewHost.swift
 //  Vela
 //
-//  Hosts a live pooled `WKWebView` inside a tab overview card as an interactive,
-//  proportionally scaled mini-window.
+//  Hosts a live pooled `WKWebView` inside a tab overview card as a read-only,
+//  proportionally scaled live preview (keeping animations and playing media
+//  alive while letting the overview own 100% of tap/swipe gestures cleanly).
 //
 //  Design guarantees:
 //  - Zero CSS reflow on entering/leaving overview: the `WKWebView` keeps the
 //    full screen viewport width inside a `stageView` scaled via
 //    `CGAffineTransform`, while `webView.transform` itself remains `.identity`.
 //  - Safe single-superview handoff: `detachWebView()` only removes the web view
-//    when it is still hosted inside this container's `stageView`, so fullscreen
-//    `WebViewHost` can reclaim the pooled web view without race conditions.
-//  - Live load progress observation via KVO so the card's thin progress hairline
-//    tracks navigations performed inside the mini-window.
+//    when it is still hosted inside this container's `stageView`, and restores
+//    `isUserInteractionEnabled = true` for seamless fullscreen return.
 //
 
 import SwiftUI
@@ -24,13 +23,13 @@ struct MiniWindowWebViewHost: UIViewRepresentable {
     let webView: WKWebView
     let viewportSize: CGSize
     let pageColor: Color
-    let isInteractive: Bool
     let onProgress: (@MainActor (Double) -> Void)?
 
     func makeUIView(context: Context) -> MiniWindowWebContainerView {
         let container = MiniWindowWebContainerView()
         container.backgroundColor = .clear
         container.clipsToBounds = true
+        container.isUserInteractionEnabled = false
         return container
     }
 
@@ -40,7 +39,6 @@ struct MiniWindowWebViewHost: UIViewRepresentable {
         }
 
         container.viewportSize = viewportSize
-        container.isInteractive = isInteractive
         container.attach(webView)
 
         let pageColour = UIColor(pageColor)
@@ -118,17 +116,12 @@ final class MiniWindowWebContainerView: UIView {
         }
     }
 
-    var isInteractive: Bool = false {
-        didSet {
-            stageView.isUserInteractionEnabled = isInteractive
-            attachedWebView?.isUserInteractionEnabled = isInteractive
-        }
-    }
-
     override init(frame: CGRect) {
         super.init(frame: frame)
+        isUserInteractionEnabled = false
         stageView.backgroundColor = .clear
         stageView.clipsToBounds = false
+        stageView.isUserInteractionEnabled = false
         addSubview(stageView)
     }
 
@@ -147,20 +140,15 @@ final class MiniWindowWebContainerView: UIView {
         if needsAttach {
             detachWebView()
             webView.removeFromSuperview()
-            // Ensure the web view uses direct frame sizing inside `stageView`
-            // without carrying constraints from `WebViewContainerView` or any
-            // residual transform.
             webView.transform = .identity
             webView.translatesAutoresizingMaskIntoConstraints = true
             webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             webView.scrollView.contentInset = .zero
             webView.scrollView.verticalScrollIndicatorInsets = .zero
-            webView.scrollView.keyboardDismissMode = .interactive
             stageView.addSubview(webView)
             attachedWebView = webView
         }
-        stageView.isUserInteractionEnabled = isInteractive
-        webView.isUserInteractionEnabled = isInteractive
+        webView.isUserInteractionEnabled = false
         applyScaledStageLayout()
     }
 

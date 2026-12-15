@@ -50,8 +50,8 @@ struct HistoryView: View {
                 if searchResults.isEmpty {
                     EmptyState(
                         systemImage: "clock.arrow.circlepath",
-                        title: String(localized: "没有匹配的记录", locale: AppLocalization.currentLocale),
-                        message: String(localized: "换个关键词试试。", locale: AppLocalization.currentLocale)
+                        title: String(localized: "没有匹配的记录", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                        message: String(localized: "换个关键词试试。", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
                     )
                     .listRowBackground(Color.clear)
                 } else {
@@ -64,8 +64,8 @@ struct HistoryView: View {
             } else if history.dayGroups.isEmpty {
                 EmptyState(
                     systemImage: "clock",
-                    title: String(localized: "还没有浏览记录", locale: AppLocalization.currentLocale),
-                    message: String(localized: "访问过的网页会显示在这里。", locale: AppLocalization.currentLocale)
+                    title: String(localized: "还没有浏览记录", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                    message: String(localized: "访问过的网页会显示在这里。", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
                 )
                 .listRowBackground(Color.clear)
             } else {
@@ -162,7 +162,7 @@ struct HistoryView: View {
         .buttonStyle(.plain)
         // The inset-grouped style would otherwise uppercase the day name.
         .textCase(nil)
-        .accessibilityHint(folded ? String(localized: "展开", locale: AppLocalization.currentLocale) : String(localized: "折叠", locale: AppLocalization.currentLocale))
+        .accessibilityHint(folded ? String(localized: "展开", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "折叠", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
     }
 
     /// Whether a day is folded.

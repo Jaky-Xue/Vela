@@ -368,7 +368,7 @@ struct SettingsQuickToggleCard: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
 
-                    Text(isOn ? String(localized: "已开启", locale: AppLocalization.currentLocale) : String(localized: "已关闭", locale: AppLocalization.currentLocale))
+                    Text(isOn ? String(localized: "已开启", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "已关闭", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(isOn ? palette.onAccent.opacity(0.82) : palette.secondaryText)
                 }
@@ -650,7 +650,7 @@ struct SettingsQuickSwitchPill: View {
         }
         .buttonStyle(SettingsPressButtonStyle())
         .accessibilityAddTraits(isOn ? .isSelected : [])
-        .accessibilityValue(isOn ? String(localized: "已开启", locale: AppLocalization.currentLocale) : String(localized: "已关闭", locale: AppLocalization.currentLocale))
+        .accessibilityValue(isOn ? String(localized: "已开启", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "已关闭", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
     }
 }
 

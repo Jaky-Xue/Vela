@@ -136,7 +136,7 @@ struct SearchEngineSettingsView: View {
                 }
 
                 SettingsSolidButton(
-                    title: String(localized: "添加自定义引擎", locale: AppLocalization.currentLocale),
+                    title: String(localized: "添加自定义引擎", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "plus",
                     tone: .tinted,
                     compact: true
@@ -152,7 +152,7 @@ struct SearchEngineSettingsView: View {
             Section {
                 let suggestions = env.settings.preferences.searchEngine.searchSuggestions
                 SettingsToggleRow(
-                    title: String(localized: "搜索建议", locale: AppLocalization.currentLocale),
+                    title: String(localized: "搜索建议", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "magnifyingglass",
                     isOn: Binding(
                         get: { suggestions.regularEnabled },
@@ -161,7 +161,7 @@ struct SearchEngineSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "历史与书签", locale: AppLocalization.currentLocale),
+                    title: String(localized: "历史与书签", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "bookmark.fill",
                     tint: Color(uiColor: .systemOrange),
                     isOn: Binding(
@@ -178,7 +178,7 @@ struct SearchEngineSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "已打开标签", locale: AppLocalization.currentLocale),
+                    title: String(localized: "已打开标签", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "square.on.square.fill",
                     tint: Color(uiColor: .systemIndigo),
                     isOn: Binding(
@@ -193,7 +193,7 @@ struct SearchEngineSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "联网推荐", locale: AppLocalization.currentLocale),
+                    title: String(localized: "联网推荐", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "globe",
                     tint: Color(uiColor: .systemGreen),
                     isOn: Binding(
@@ -265,7 +265,7 @@ private struct CustomSearchEngineForm: View {
                         .keyboardType(.URL)
                 }
             }
-            .navigationTitle(engine == nil ? String(localized: "添加搜索引擎", locale: AppLocalization.currentLocale) : String(localized: "编辑搜索引擎", locale: AppLocalization.currentLocale))
+            .navigationTitle(engine == nil ? String(localized: "添加搜索引擎", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "编辑搜索引擎", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
             .navigationBarTitleDisplayMode(.inline)
             .settingsList()
             .browserKeyboardDismissToolbar()

@@ -34,16 +34,16 @@ public enum HistoryTransition: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .link: return String(localized: "链接", locale: AppLocalization.currentLocale)
-        case .typed: return String(localized: "地址栏", locale: AppLocalization.currentLocale)
-        case .autoBookmark: return String(localized: "书签", locale: AppLocalization.currentLocale)
-        case .autoSubframe, .manualSubframe: return String(localized: "子框架", locale: AppLocalization.currentLocale)
-        case .generated: return String(localized: "生成", locale: AppLocalization.currentLocale)
-        case .autoToplevel: return String(localized: "自动跳转", locale: AppLocalization.currentLocale)
-        case .formSubmit: return String(localized: "表单提交", locale: AppLocalization.currentLocale)
-        case .reload: return String(localized: "刷新", locale: AppLocalization.currentLocale)
-        case .keyword, .keywordGenerated: return String(localized: "关键词", locale: AppLocalization.currentLocale)
-        case .restore: return String(localized: "会话恢复", locale: AppLocalization.currentLocale)
+        case .link: return String(localized: "链接", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .typed: return String(localized: "地址栏", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .autoBookmark: return String(localized: "书签", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .autoSubframe, .manualSubframe: return String(localized: "子框架", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .generated: return String(localized: "生成", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .autoToplevel: return String(localized: "自动跳转", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .formSubmit: return String(localized: "表单提交", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .reload: return String(localized: "刷新", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .keyword, .keywordGenerated: return String(localized: "关键词", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .restore: return String(localized: "会话恢复", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
     }
 
@@ -181,16 +181,21 @@ public struct HistoryDayGroup: Identifiable, Sendable {
         self.entries = entries
     }
 
-    /// The section header text: "今天", "昨天", or a date.
+    /// The section header text: "今天", "昨天", or a localized date.
     public var displayTitle: String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "今天" }
-        if calendar.isDateInYesterday(date) { return "昨天" }
+        if calendar.isDateInToday(date) {
+            return String(localized: "今天", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        }
+        if calendar.isDateInYesterday(date) {
+            return String(localized: "昨天", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        }
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = calendar.component(.year, from: date) == calendar.component(.year, from: Date())
-            ? "M月d日 EEEE"
-            : "yyyy年M月d日"
+        formatter.locale = AppLocalization.currentLocale
+        let template = calendar.component(.year, from: date) == calendar.component(.year, from: Date())
+            ? "MMM d, EEEE"
+            : "yyyy MMM d"
+        formatter.setLocalizedDateFormatFromTemplate(template)
         return formatter.string(from: date)
     }
 }

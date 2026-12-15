@@ -32,11 +32,11 @@ struct LanguageSettingsView: View {
             Section {
                 languageRow(
                     language: .system,
-                    title: String(localized: "跟随系统", locale: locale),
+                    title: String(localized: "跟随系统", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     subtitle: systemLocaleName
                 )
             } footer: {
-                Text("在应用内直接切换 Vela 的语言，切换后立即生效。")
+                Text(String(localized: "在应用内直接切换 Vela 的语言，切换后立即生效。", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
             }
 
             Section {
@@ -49,7 +49,9 @@ struct LanguageSettingsView: View {
                 }
             }
         }
-        .navigationTitle("应用语言")
+        .navigationTitle(
+            String(localized: "应用语言", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        )
         .navigationBarTitleDisplayMode(.inline)
         .settingsList()
     }

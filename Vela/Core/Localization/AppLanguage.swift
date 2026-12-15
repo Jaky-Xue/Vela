@@ -2,18 +2,26 @@
 //  AppLanguage.swift
 //  Vela
 //
-//  In-app language selection and immediate runtime locale resolution.
+//  In-app language selection and immediate runtime locale & bundle resolution.
 //
 //  iOS hides the per-app "Preferred Language" row inside System Settings
 //  whenever a device only has one system language configured, which left
 //  Vela's language button jumping to an empty Settings screen. Managing the
 //  selection in-app lets users switch among all 16 bundled localizations
-//  immediately without restarting, while mirroring the choice to
-//  `AppleLanguages` so UIKit/WebKit system controls stay consistent on the
-//  next launch.
+//  immediately without restarting:
+//  - `AppLocalization.currentBundle` resolves the exact `<lang>.lproj` child
+//    bundle inside `Bundle.main` so every `String(localized:bundle:locale:)`
+//    call immediately reads the newly chosen language table instead of the
+//    launch-time cached localization.
+//  - `Bundle.main` is lightly subclassed once via `object_setClass` so any
+//    `Bundle.main.localizedString(forKey:value:table:)` lookup also forwards
+//    to the active `.lproj` bundle immediately.
+//  - `AppleLanguages` in `UserDefaults` is mirrored so UIKit/WebKit system
+//    controls and subsequent cold launches remain consistent.
 //
 
 import Foundation
+import ObjectiveC
 import SwiftUI
 import os
 
@@ -47,7 +55,12 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Codable, Sendable {
     /// unfamiliar script can always identify and switch back to their own.
     public var nativeName: String {
         switch self {
-        case .system: return String(localized: "跟随系统", locale: AppLocalization.currentLocale)
+        case .system:
+            return String(
+                localized: "跟随系统",
+                bundle: AppLocalization.currentBundle,
+                locale: AppLocalization.currentLocale
+            )
         case .zhHans: return "简体中文"
         case .zhHantTW: return "繁體中文（台灣）"
         case .zhHantHK: return "繁體中文（香港）"
@@ -86,7 +99,7 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 
     /// Concrete `Locale` used by SwiftUI `.environment(\.locale, ...)` and
-    /// `String(localized:locale:)`.
+    /// `String(localized:bundle:locale:)`.
     public func resolvedLocale(using defaults: UserDefaults = .standard) -> Locale {
         if let explicitLocale {
             return explicitLocale
@@ -116,7 +129,11 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Codable, Sendable {
     public var pickerSummary: String {
         switch self {
         case .system:
-            return String(localized: "跟随系统", locale: AppLocalization.currentLocale)
+            return String(
+                localized: "跟随系统",
+                bundle: AppLocalization.currentBundle,
+                locale: AppLocalization.currentLocale
+            )
         default:
             return nativeName
         }
@@ -129,12 +146,30 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
-/// Process-wide, thread-safe locale state updated synchronously whenever
-/// `SettingsService.appLanguage` changes.
+/// Subclass swapped onto `Bundle.main` once so direct `Bundle.main.localizedString`
+/// lookups (including SwiftUI `LocalizedStringKey` and `NSLocalizedString`)
+/// resolve against the live in-app `.lproj` bundle without requiring a relaunch.
+private final class VelaLocalizedBundle: Bundle, @unchecked Sendable {
+    override func localizedString(
+        forKey key: String,
+        value: String?,
+        table tableName: String?
+    ) -> String {
+        if let subBundle = AppLocalization.resolvedSubBundle, subBundle !== self {
+            return subBundle.localizedString(forKey: key, value: value, table: tableName)
+        }
+        return super.localizedString(forKey: key, value: value, table: tableName)
+    }
+}
+
+/// Process-wide, thread-safe locale and `.lproj` bundle state updated
+/// synchronously whenever `SettingsService.appLanguage` changes.
 public enum AppLocalization {
-    private struct State: Sendable {
+    private struct State: @unchecked Sendable {
         var language: AppLanguage = .system
         var resolvedLocale: Locale = .autoupdatingCurrent
+        var subBundle: Bundle? = nil
+        var bundleForwardingInstalled: Bool = false
     }
 
     private static let lock = OSAllocatedUnfairLock(initialState: State())
@@ -144,11 +179,22 @@ public enum AppLocalization {
         lock.withLock { $0.language }
     }
 
-    /// Current active `Locale` passed to `String(localized:locale:)` and
-    /// locale-sensitive formatters so changes take effect immediately without
-    /// restarting the app.
+    /// Current active `Locale` passed to `String(localized:bundle:locale:)` and
+    /// locale-sensitive formatters.
     public static var currentLocale: Locale {
         lock.withLock { $0.resolvedLocale }
+    }
+
+    /// Concrete `.lproj` child bundle for the active language, or `Bundle.main`
+    /// when no separate `.lproj` directory matches.
+    public static var currentBundle: Bundle {
+        lock.withLock { $0.subBundle } ?? .main
+    }
+
+    /// Internal accessor used by `VelaLocalizedBundle` to avoid re-entering
+    /// `Bundle.main`.
+    fileprivate static var resolvedSubBundle: Bundle? {
+        lock.withLock { $0.subBundle }
     }
 
     /// Current resolved BCP-47 language code (e.g. `"zh-Hans"`, `"en"`).
@@ -156,9 +202,8 @@ public enum AppLocalization {
         currentLocale.identifier.replacingOccurrences(of: "_", with: "-")
     }
 
-    /// Applies `language` immediately in memory and mirrors it to
-    /// `AppleLanguages` in `defaults` so system frameworks and the next launch
-    /// stay aligned.
+    /// Applies `language` immediately in memory (both `Locale` and `.lproj`
+    /// `Bundle`) and mirrors it to `AppleLanguages` in `defaults`.
     public static func apply(
         _ language: AppLanguage,
         to defaults: UserDefaults = .standard,
@@ -171,23 +216,69 @@ public enum AppLocalization {
                 defaults.set([language.rawValue], forKey: "AppleLanguages")
             }
         }
-        let resolved = language.resolvedLocale(using: defaults)
+
+        let resolvedLocale = language.resolvedLocale(using: defaults)
+        let subBundle = resolveSubBundle(for: language, defaults: defaults)
+
         lock.withLock { state in
+            if !state.bundleForwardingInstalled {
+                state.bundleForwardingInstalled = true
+                if object_getClass(Bundle.main) === Bundle.self {
+                    object_setClass(Bundle.main, VelaLocalizedBundle.self)
+                }
+            }
             state.language = language
-            state.resolvedLocale = resolved
+            state.resolvedLocale = resolvedLocale
+            state.subBundle = subBundle
         }
+    }
+
+    /// Resolves the device's system preferred languages from `NSGlobalDomain`,
+    /// ignoring any app-domain `AppleLanguages` override written earlier.
+    public static func systemPreferredLanguages(from defaults: UserDefaults = .standard) -> [String] {
+        if let globalLanguages = defaults.volatileDomain(forName: UserDefaults.globalDomain)["AppleLanguages"] as? [String],
+           !globalLanguages.isEmpty {
+            return globalLanguages
+        }
+        return Locale.preferredLanguages
     }
 
     /// Resolves the device's system preferred locale even when the process
     /// originally launched under an earlier `AppleLanguages` override.
     public static func systemPreferredLocale(from defaults: UserDefaults = .standard) -> Locale {
-        if let globalLanguages = defaults.volatileDomain(forName: UserDefaults.globalDomain)["AppleLanguages"] as? [String],
-           let first = globalLanguages.first, !first.isEmpty {
+        if let first = systemPreferredLanguages(from: defaults).first, !first.isEmpty {
             return Locale(identifier: first)
         }
-        if let preferred = Locale.preferredLanguages.first, !preferred.isEmpty {
-            return Locale(identifier: preferred)
-        }
         return Locale.autoupdatingCurrent
+    }
+
+    /// Locates the compiled `<lang>.lproj` sub-bundle inside `Bundle.main`
+    /// corresponding to `language`.
+    private static func resolveSubBundle(
+        for language: AppLanguage,
+        defaults: UserDefaults
+    ) -> Bundle? {
+        let baseBundle = Bundle.main
+        let preferences: [String] = language == .system
+            ? systemPreferredLanguages(from: defaults)
+            : [language.rawValue]
+
+        var candidates: [String] = []
+        if language != .system {
+            candidates.append(language.rawValue)
+        }
+        let matched = Bundle.preferredLocalizations(
+            from: baseBundle.localizations,
+            forPreferences: preferences
+        )
+        candidates.append(contentsOf: matched)
+
+        for code in candidates {
+            if let path = baseBundle.path(forResource: code, ofType: "lproj"),
+               let bundle = Bundle(path: path) {
+                return bundle
+            }
+        }
+        return nil
     }
 }

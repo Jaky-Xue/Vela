@@ -20,7 +20,7 @@ struct SiteCapabilitiesView: View {
         let level = env.settings.preferences.webSecurity.trackingProtection
         guard level != .off else { return "已关闭" }
         if env.settings.contentBlocker.isExcepted(host: host) { return "站点放行" }
-        return env.services.contentBlocker.trackingLevelInForce == level ? level.displayName : String(localized: "准备中", locale: AppLocalization.currentLocale)
+        return env.services.contentBlocker.trackingLevelInForce == level ? level.displayName : String(localized: "准备中", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
     }
 
     private var sitePermissionSummary: PermissionHostSummary {
@@ -36,7 +36,7 @@ struct SiteCapabilitiesView: View {
     var body: some View {
         List {
             Section {
-                Label(host.isEmpty ? String(localized: "当前页面", locale: AppLocalization.currentLocale) : host, systemImage: url?.scheme == "https" ? "lock" : "globe")
+                Label(host.isEmpty ? String(localized: "当前页面", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : host, systemImage: url?.scheme == "https" ? "lock" : "globe")
                 if tab.privacyMode == .private { Label("无痕会话", systemImage: "eyeglasses") }
             }
 
@@ -71,7 +71,7 @@ struct SiteCapabilitiesView: View {
             HStack {
                 Text("权限调用计数")
                 Spacer()
-                Text(summary.totalCount > 0 ? "共 \(summary.totalCount) 次（允许 \(summary.allowedCount) / 拒绝 \(summary.deniedCount)）" : String(localized: "暂无调用", locale: AppLocalization.currentLocale))
+                Text(summary.totalCount > 0 ? "共 \(summary.totalCount) 次（允许 \(summary.allowedCount) / 拒绝 \(summary.deniedCount)）" : String(localized: "暂无调用", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

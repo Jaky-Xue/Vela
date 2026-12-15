@@ -48,9 +48,9 @@ struct FindBar: View {
             .background(palette.controlFill, in: Capsule())
             .animation(BrowserMotion.hint(reduceMotion), value: result.count == 0)
 
-            findAction("chevron.up", label: String(localized: "上一个", locale: AppLocalization.currentLocale), enabled: result.count > 0, action: onPrevious)
-            findAction("chevron.down", label: String(localized: "下一个", locale: AppLocalization.currentLocale), enabled: result.count > 0, action: onNext)
-            findAction("xmark", label: String(localized: "关闭查找", locale: AppLocalization.currentLocale), enabled: true) {
+            findAction("chevron.up", label: String(localized: "上一个", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), enabled: result.count > 0, action: onPrevious)
+            findAction("chevron.down", label: String(localized: "下一个", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), enabled: result.count > 0, action: onNext)
+            findAction("xmark", label: String(localized: "关闭查找", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), enabled: true) {
                 // Let go of the field first: a still-focused text field kept
                 // the keyboard up after the bar itself was gone, which read as
                 // the close having done nothing.

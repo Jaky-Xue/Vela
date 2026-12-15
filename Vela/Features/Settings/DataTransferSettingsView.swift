@@ -34,8 +34,8 @@ struct DataTransferSettingsView: View {
             Section {
                 LazyVGrid(columns: twoColumns, spacing: 10) {
                     SettingsActionTile(
-                        title: String(localized: "导出书签", locale: AppLocalization.currentLocale),
-                        subtitle: String(localized: "HTML 文件", locale: AppLocalization.currentLocale),
+                        title: String(localized: "导出书签", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                        subtitle: String(localized: "HTML 文件", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "square.and.arrow.up",
                         tint: Color(uiColor: .systemBlue)
                     ) {
@@ -43,8 +43,8 @@ struct DataTransferSettingsView: View {
                     }
 
                     SettingsActionTile(
-                        title: String(localized: "导入书签", locale: AppLocalization.currentLocale),
-                        subtitle: String(localized: "HTML 文件", locale: AppLocalization.currentLocale),
+                        title: String(localized: "导入书签", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                        subtitle: String(localized: "HTML 文件", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "square.and.arrow.down",
                         tint: Color(uiColor: .systemTeal)
                     ) {
@@ -52,8 +52,8 @@ struct DataTransferSettingsView: View {
                     }
 
                     SettingsActionTile(
-                        title: String(localized: "导出历史", locale: AppLocalization.currentLocale),
-                        subtitle: String(localized: "JSON 文件", locale: AppLocalization.currentLocale),
+                        title: String(localized: "导出历史", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                        subtitle: String(localized: "JSON 文件", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "clock.arrow.circlepath",
                         tint: Color(uiColor: .systemGreen)
                     ) {
@@ -61,8 +61,8 @@ struct DataTransferSettingsView: View {
                     }
 
                     SettingsActionTile(
-                        title: String(localized: "导入历史", locale: AppLocalization.currentLocale),
-                        subtitle: String(localized: "JSON 文件", locale: AppLocalization.currentLocale),
+                        title: String(localized: "导入历史", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                        subtitle: String(localized: "JSON 文件", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "tray.and.arrow.down",
                         tint: Color(uiColor: .systemOrange)
                     ) {

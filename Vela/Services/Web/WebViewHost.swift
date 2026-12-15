@@ -593,6 +593,8 @@ final class WebViewContainerView: UIView {
         guard attachedWebView !== webView else { return }
         detachWebView()
 
+        webView.transform = .identity
+        webView.isUserInteractionEnabled = true
         webView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(webView)
         let top = webView.topAnchor.constraint(equalTo: topAnchor, constant: reservedTop)

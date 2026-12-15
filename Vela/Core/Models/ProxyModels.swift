@@ -42,15 +42,15 @@ public enum ProxyRoutingMode: String, Codable, CaseIterable, Identifiable, Senda
 
     public var displayName: String {
         switch self {
-        case .global: return String(localized: "全局代理", locale: AppLocalization.currentLocale)
-        case .onlyMatchingDomains: return String(localized: "仅指定域名", locale: AppLocalization.currentLocale)
+        case .global: return String(localized: "全局代理", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .onlyMatchingDomains: return String(localized: "仅指定域名", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .global: return String(localized: "除绕过列表外，所有连接均经过代理", locale: AppLocalization.currentLocale)
-        case .onlyMatchingDomains: return String(localized: "仅匹配列表中的域名经过代理，其余直连", locale: AppLocalization.currentLocale)
+        case .global: return String(localized: "除绕过列表外，所有连接均经过代理", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .onlyMatchingDomains: return String(localized: "仅匹配列表中的域名经过代理，其余直连", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
     }
 }
@@ -163,7 +163,7 @@ public struct ProxyProfile: Codable, Equatable, Identifiable, Sendable {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { return trimmed }
         let hostText = cleanedHost
-        return hostText.isEmpty ? String(localized: "未命名代理", locale: AppLocalization.currentLocale) : "\(hostText):\(port)"
+        return hostText.isEmpty ? String(localized: "未命名代理", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : "\(hostText):\(port)"
     }
 
     public var endpointSummary: String {

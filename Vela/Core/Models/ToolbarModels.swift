@@ -38,21 +38,21 @@ enum ToolbarControl: String, CaseIterable, Codable, Sendable, Identifiable, Hash
 
     var title: String {
         switch self {
-        case .back: return String(localized: "后退", locale: AppLocalization.currentLocale)
-        case .home: return String(localized: "主页", locale: AppLocalization.currentLocale)
-        case .tabs: return String(localized: "标签页", locale: AppLocalization.currentLocale)
-        case .menu: return String(localized: "菜单", locale: AppLocalization.currentLocale)
-        case .bookmarks: return String(localized: "书签", locale: AppLocalization.currentLocale)
-        case .history: return String(localized: "历史记录", locale: AppLocalization.currentLocale)
-        case .downloads: return String(localized: "下载", locale: AppLocalization.currentLocale)
-        case .novel: return String(localized: "小说模式", locale: AppLocalization.currentLocale)
-        case .bookshelf: return String(localized: "书架", locale: AppLocalization.currentLocale)
-        case .passwords: return String(localized: "密码", locale: AppLocalization.currentLocale)
-        case .share: return String(localized: "分享", locale: AppLocalization.currentLocale)
-        case .reload: return String(localized: "刷新", locale: AppLocalization.currentLocale)
-        case .find: return String(localized: "查找", locale: AppLocalization.currentLocale)
-        case .settings: return String(localized: "设置", locale: AppLocalization.currentLocale)
-        case .privateMode: return String(localized: "无痕模式", locale: AppLocalization.currentLocale)
+        case .back: return String(localized: "后退", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .home: return String(localized: "主页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .tabs: return String(localized: "标签页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .menu: return String(localized: "菜单", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .bookmarks: return String(localized: "书签", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .history: return String(localized: "历史记录", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .downloads: return String(localized: "下载", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .novel: return String(localized: "小说模式", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .bookshelf: return String(localized: "书架", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .passwords: return String(localized: "密码", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .share: return String(localized: "分享", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .reload: return String(localized: "刷新", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .find: return String(localized: "查找", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .settings: return String(localized: "设置", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .privateMode: return String(localized: "无痕模式", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
     }
 
@@ -98,8 +98,8 @@ enum ToolbarSide: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .leading: return String(localized: "左侧", locale: AppLocalization.currentLocale)
-        case .trailing: return String(localized: "右侧", locale: AppLocalization.currentLocale)
+        case .leading: return String(localized: "左侧", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .trailing: return String(localized: "右侧", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
     }
 }

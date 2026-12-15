@@ -37,9 +37,9 @@ public enum AppearanceMode: String, CaseIterable, Codable, Sendable, Identifiabl
 
     public var displayName: String {
         switch self {
-        case .system: return String(localized: "跟随系统", locale: AppLocalization.currentLocale)
-        case .light: return String(localized: "浅色", locale: AppLocalization.currentLocale)
-        case .dark: return String(localized: "深色", locale: AppLocalization.currentLocale)
+        case .system: return String(localized: "跟随系统", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .light: return String(localized: "浅色", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .dark: return String(localized: "深色", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
     }
 
@@ -210,7 +210,7 @@ struct BrowserPalette: Equatable, Identifiable, Sendable {
     static let all: [BrowserPalette] = ([
         BrowserPalette(
             id: "default",
-            displayName: String(localized: "默认", locale: AppLocalization.currentLocale),
+            displayName: String(localized: "默认", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
             light: BrowserColorTokens(
                 accent: Color(red: 0.14, green: 0.45, blue: 0.94),
                 chrome: Color(red: 0.949, green: 0.949, blue: 0.969),
@@ -242,7 +242,7 @@ struct BrowserPalette: Equatable, Identifiable, Sendable {
         ),
         BrowserPalette(
             id: "morandi",
-            displayName: String(localized: "莫兰迪", locale: AppLocalization.currentLocale),
+            displayName: String(localized: "莫兰迪", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
             light: BrowserColorTokens(
                 accent: Color(red: 0.44, green: 0.38, blue: 0.35),
                 chrome: Color(red: 0.941, green: 0.929, blue: 0.910),
@@ -274,7 +274,7 @@ struct BrowserPalette: Equatable, Identifiable, Sendable {
         ),
         BrowserPalette(
             id: "ocean",
-            displayName: String(localized: "深海", locale: AppLocalization.currentLocale),
+            displayName: String(localized: "深海", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
             light: BrowserColorTokens(
                 accent: Color(red: 0.06, green: 0.38, blue: 0.51),
                 chrome: Color(red: 0.906, green: 0.941, blue: 0.949),
@@ -306,7 +306,7 @@ struct BrowserPalette: Equatable, Identifiable, Sendable {
         ),
         BrowserPalette(
             id: "crimson",
-            displayName: String(localized: "朱砂", locale: AppLocalization.currentLocale),
+            displayName: String(localized: "朱砂", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
             light: BrowserColorTokens(
                 accent: Color(red: 0.72, green: 0.24, blue: 0.20),
                 chrome: Color(red: 0.961, green: 0.933, blue: 0.925),

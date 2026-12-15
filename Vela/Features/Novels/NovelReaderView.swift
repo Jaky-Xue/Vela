@@ -150,9 +150,9 @@ struct NovelReaderView: View {
                 } else {
                     EmptyState(
                         systemImage: "book.closed",
-                        title: String(localized: "无法打开这一章", locale: AppLocalization.currentLocale),
-                        message: statusMessage ?? String(localized: "这一页没有正文。", locale: AppLocalization.currentLocale),
-                        actionTitle: String(localized: "在浏览器中打开", locale: AppLocalization.currentLocale),
+                        title: String(localized: "无法打开这一章", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                        message: statusMessage ?? String(localized: "这一页没有正文。", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                        actionTitle: String(localized: "在浏览器中打开", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         action: openCurrentInBrowser
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -256,11 +256,11 @@ struct NovelReaderView: View {
             .accessibilityLabel("关闭小说模式")
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(currentBook.title.isEmpty ? String(localized: "小说", locale: AppLocalization.currentLocale) : currentBook.title)
+                Text(currentBook.title.isEmpty ? String(localized: "小说", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : currentBook.title)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(palette.primaryText)
                     .lineLimit(1)
-                Text(chapter?.title ?? String(localized: "正在载入…", locale: AppLocalization.currentLocale))
+                Text(chapter?.title ?? String(localized: "正在载入…", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
                     .font(.caption2)
                     .foregroundStyle(palette.secondaryText)
                     .lineLimit(1)
@@ -926,9 +926,9 @@ private enum NovelReadingAppearance: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .system: return String(localized: "跟随系统", locale: AppLocalization.currentLocale)
-        case .light: return String(localized: "浅色", locale: AppLocalization.currentLocale)
-        case .dark: return String(localized: "深色", locale: AppLocalization.currentLocale)
+        case .system: return String(localized: "跟随系统", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .light: return String(localized: "浅色", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .dark: return String(localized: "深色", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
     }
 

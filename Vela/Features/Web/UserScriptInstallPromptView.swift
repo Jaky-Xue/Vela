@@ -46,7 +46,7 @@ struct UserScriptInstallPromptView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(phase.isInstalling ? String(localized: "关闭", locale: AppLocalization.currentLocale) : String(localized: "取消", locale: AppLocalization.currentLocale)) { finish() }
+                        Button(phase.isInstalling ? String(localized: "关闭", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "取消", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)) { finish() }
                     }
                 }
         }
@@ -114,7 +114,7 @@ struct UserScriptInstallPromptView: View {
                     }.font(.footnote).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
                 }
             } else {
-                LoadingState(label: String(localized: "正在下载并解析预览…", locale: AppLocalization.currentLocale))
+                LoadingState(label: String(localized: "正在下载并解析预览…", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
             }
             Button {
                 Task { await install() }

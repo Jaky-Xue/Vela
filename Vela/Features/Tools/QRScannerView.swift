@@ -433,7 +433,7 @@ struct QRScannerView: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(torchEnabled ? String(localized: "关闭手电筒", locale: AppLocalization.currentLocale) : String(localized: "打开手电筒", locale: AppLocalization.currentLocale))
+                .accessibilityLabel(torchEnabled ? String(localized: "关闭手电筒", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "打开手电筒", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
             }
 
             PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
@@ -536,7 +536,7 @@ struct QRScannerView: View {
                         copiedFeedback = false
                     }
                 } label: {
-                    Label(copiedFeedback ? String(localized: "已复制", locale: AppLocalization.currentLocale) : String(localized: "复制内容", locale: AppLocalization.currentLocale), systemImage: copiedFeedback ? "checkmark" : "doc.on.doc")
+                    Label(copiedFeedback ? String(localized: "已复制", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "复制内容", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), systemImage: copiedFeedback ? "checkmark" : "doc.on.doc")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.black)
                         .frame(maxWidth: .infinity, minHeight: 42)
@@ -636,7 +636,7 @@ struct QRScannerView: View {
             guard let data = try? await item.loadTransferable(type: Data.self),
                   let image = UIImage(data: data) else {
                 await MainActor.run {
-                    showTransientPhotoNotice(String(localized: "无法读取所选图片", locale: AppLocalization.currentLocale))
+                    showTransientPhotoNotice(String(localized: "无法读取所选图片", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
                 }
                 return
             }
@@ -649,7 +649,7 @@ struct QRScannerView: View {
                 if let payload {
                     handleRecognizedPayload(payload)
                 } else {
-                    showTransientPhotoNotice(String(localized: "图片中未检测到二维码或条形码", locale: AppLocalization.currentLocale))
+                    showTransientPhotoNotice(String(localized: "图片中未检测到二维码或条形码", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
                 }
             }
         }

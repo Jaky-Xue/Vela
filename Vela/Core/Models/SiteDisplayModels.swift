@@ -27,8 +27,8 @@ public enum BrowserSiteDisplayMode: String, Codable, Sendable, CaseIterable, Ide
 
     public var title: String {
         switch self {
-        case .desktop: return String(localized: "桌面版", locale: AppLocalization.currentLocale)
-        case .mobile: return String(localized: "手机版", locale: AppLocalization.currentLocale)
+        case .desktop: return String(localized: "桌面版", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .mobile: return String(localized: "手机版", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
     }
 }

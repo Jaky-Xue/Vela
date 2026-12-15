@@ -75,7 +75,7 @@ struct LoginSettingsView: View {
                     accountRow(account)
                 }
                 SettingsSolidButton(
-                    title: String(localized: "保存邮箱地址", locale: AppLocalization.currentLocale),
+                    title: String(localized: "保存邮箱地址", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "plus",
                     tone: .tinted,
                     compact: true
@@ -92,7 +92,7 @@ struct LoginSettingsView: View {
 
             Section {
                 SettingsSolidButton(
-                    title: service.signingOutProvider != nil ? String(localized: "正在退出…", locale: AppLocalization.currentLocale) : String(localized: "退出所有账号", locale: AppLocalization.currentLocale),
+                    title: service.signingOutProvider != nil ? String(localized: "正在退出…", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "退出所有账号", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "rectangle.portrait.and.arrow.right",
                     tone: .destructiveTinted,
                     isLoading: service.signingOutProvider != nil
@@ -115,7 +115,7 @@ struct LoginSettingsView: View {
                     } label: {
                         Image(systemName: revealsAddresses ? "eye.slash" : "eye")
                     }
-                    .accessibilityLabel(revealsAddresses ? String(localized: "隐藏邮箱", locale: AppLocalization.currentLocale) : String(localized: "显示邮箱", locale: AppLocalization.currentLocale))
+                    .accessibilityLabel(revealsAddresses ? String(localized: "隐藏邮箱", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "显示邮箱", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
                 }
             }
         }
@@ -224,7 +224,7 @@ struct LoginSettingsView: View {
                 if session == .unknown {
                     ProgressView().controlSize(.small)
                 } else {
-                    Text(session == .signedIn ? String(localized: "重新登录", locale: AppLocalization.currentLocale) : String(localized: "登录", locale: AppLocalization.currentLocale))
+                    Text(session == .signedIn ? String(localized: "重新登录", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : String(localized: "登录", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(palette.accent)
                 }

@@ -28,13 +28,13 @@ public enum UserScriptRunAt: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .documentStart: return String(localized: "文档开始时", locale: AppLocalization.currentLocale)
-        case .documentBody: return String(localized: "body 出现后", locale: AppLocalization.currentLocale)
-        case .documentIdle: return String(localized: "文档空闲时", locale: AppLocalization.currentLocale)
-        case .documentEnd: return String(localized: "文档加载完成后", locale: AppLocalization.currentLocale)
-        case .mainMenu: return String(localized: "仅主菜单", locale: AppLocalization.currentLocale)
-        case .toolMenu: return String(localized: "仅工具菜单", locale: AppLocalization.currentLocale)
-        case .contextMenu: return String(localized: "仅右键菜单", locale: AppLocalization.currentLocale)
+        case .documentStart: return String(localized: "文档开始时", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .documentBody: return String(localized: "body 出现后", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .documentIdle: return String(localized: "文档空闲时", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .documentEnd: return String(localized: "文档加载完成后", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .mainMenu: return String(localized: "仅主菜单", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .toolMenu: return String(localized: "仅工具菜单", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .contextMenu: return String(localized: "仅右键菜单", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
     }
 
@@ -384,7 +384,7 @@ public struct InstalledUserScriptState: Codable, Equatable, Sendable, Identifiab
 
     public var displayName: String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? String(localized: "未命名脚本", locale: AppLocalization.currentLocale) : trimmed
+        return trimmed.isEmpty ? String(localized: "未命名脚本", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : trimmed
     }
 
     /// blocks user-script execution entirely, because a script runs with the
@@ -504,14 +504,14 @@ public enum UserScriptUpdateResult: Equatable, Sendable {
     public var displayName: String {
         switch self {
         case let .updated(from, to):
-            let old = from.isEmpty ? String(localized: "无版本号", locale: AppLocalization.currentLocale) : "v\(from)"
-            let new = to.isEmpty ? String(localized: "无版本号", locale: AppLocalization.currentLocale) : "v\(to)"
+            let old = from.isEmpty ? String(localized: "无版本号", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : "v\(from)"
+            let new = to.isEmpty ? String(localized: "无版本号", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) : "v\(to)"
             return "已从 \(old) 更新到 \(new)；重新载入网页后生效"
-        case let .pendingConfirmation(version): return String(localized: "待确认更新：", locale: AppLocalization.currentLocale) + version
+        case let .pendingConfirmation(version): return String(localized: "待确认更新：", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale) + version
         case .upToDate:
-            return String(localized: "已是最新版本", locale: AppLocalization.currentLocale)
+            return String(localized: "已是最新版本", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         case .noUpdateUrl:
-            return String(localized: "没有更新地址", locale: AppLocalization.currentLocale)
+            return String(localized: "没有更新地址", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         case let .failed(message):
             return "检查失败：\(message)"
         }

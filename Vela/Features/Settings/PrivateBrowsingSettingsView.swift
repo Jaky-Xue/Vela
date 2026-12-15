@@ -55,7 +55,7 @@ struct PrivateBrowsingSettingsView: View {
             // MARK: Protection Toggles
             Section {
                 SettingsToggleRow(
-                    title: String(localized: "面容或密码锁定", locale: AppLocalization.currentLocale),
+                    title: String(localized: "面容或密码锁定", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "faceid",
                     tint: Color(uiColor: .systemIndigo),
                     isOn: Binding(
@@ -65,7 +65,7 @@ struct PrivateBrowsingSettingsView: View {
                 )
 
                 SettingsToggleRow(
-                    title: String(localized: "模糊标签预览", locale: AppLocalization.currentLocale),
+                    title: String(localized: "模糊标签预览", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                     symbol: "eye.slash.fill",
                     tint: Color(uiColor: .systemPurple),
                     isOn: Binding(
@@ -100,7 +100,7 @@ struct PrivateBrowsingSettingsView: View {
             return
         }
         Task { @MainActor in
-            switch await env.requestPrivateAccess(reason: String(localized: "关闭无痕验证", locale: AppLocalization.currentLocale)) {
+            switch await env.requestPrivateAccess(reason: String(localized: "关闭无痕验证", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)) {
             case .granted:
                 env.settings.update { $0.lockPrivateTabs = false }
                 env.lockPrivateAccess()
@@ -120,7 +120,7 @@ struct PrivateBrowsingSettingsView: View {
             return
         }
         Task { @MainActor in
-            switch await env.verifyDeviceOwner(reason: String(localized: "关闭无痕预览模糊", locale: AppLocalization.currentLocale)) {
+            switch await env.verifyDeviceOwner(reason: String(localized: "关闭无痕预览模糊", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)) {
             case .granted:
                 env.settings.update { $0.blurPrivateTabPreviews = false }
             case .cancelled:

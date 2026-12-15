@@ -301,8 +301,8 @@ extension BrowserShellView {
         } else {
             EmptyState(
                 systemImage: "square.on.square",
-                title: String(localized: "没有标签页", locale: AppLocalization.currentLocale),
-                actionTitle: String(localized: "新建标签页", locale: AppLocalization.currentLocale),
+                title: String(localized: "没有标签页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                actionTitle: String(localized: "新建标签页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                 action: { tabManager.createTab(openSource: .user) }
             )
             .safeAreaInset(edge: .top) { padTopClearance }

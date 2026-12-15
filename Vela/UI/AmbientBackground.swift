@@ -56,37 +56,37 @@ public enum BrowserBackgroundStyle: String, CaseIterable, Codable, Sendable, Ide
 
     public var displayName: String {
         switch self {
-        case .solid: return String(localized: "纯净", locale: AppLocalization.currentLocale)
-        case .onyx: return String(localized: "曜黑", locale: AppLocalization.currentLocale)
-        case .sunrise: return String(localized: "暖阳", locale: AppLocalization.currentLocale)
-        case .sunset: return String(localized: "晚霞", locale: AppLocalization.currentLocale)
-        case .lime: return String(localized: "青柠", locale: AppLocalization.currentLocale)
-        case .aurora: return String(localized: "极光", locale: AppLocalization.currentLocale)
-        case .glacier: return String(localized: "冰川", locale: AppLocalization.currentLocale)
-        case .violet: return String(localized: "紫雾", locale: AppLocalization.currentLocale)
-        case .nightSky: return String(localized: "星海", locale: AppLocalization.currentLocale)
-        case .pearl: return String(localized: "珍珠", locale: AppLocalization.currentLocale)
-        case .forest: return String(localized: "森语", locale: AppLocalization.currentLocale)
-        case .desert: return String(localized: "沙丘", locale: AppLocalization.currentLocale)
-        case .colorful: return String(localized: "缤纷", locale: AppLocalization.currentLocale)
+        case .solid: return String(localized: "纯净", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .onyx: return String(localized: "曜黑", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .sunrise: return String(localized: "暖阳", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .sunset: return String(localized: "晚霞", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .lime: return String(localized: "青柠", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .aurora: return String(localized: "极光", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .glacier: return String(localized: "冰川", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .violet: return String(localized: "紫雾", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .nightSky: return String(localized: "星海", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .pearl: return String(localized: "珍珠", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .forest: return String(localized: "森语", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .desert: return String(localized: "沙丘", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .colorful: return String(localized: "缤纷", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
     }
 
     public var summary: String {
         switch self {
-        case .solid: return String(localized: "纯白与纯黑，来自配色", locale: AppLocalization.currentLocale)
-        case .onyx: return String(localized: "细纹石墨与曜黑", locale: AppLocalization.currentLocale)
-        case .sunrise: return String(localized: "蜜桃与暖橙", locale: AppLocalization.currentLocale)
-        case .sunset: return String(localized: "珊瑚与玫红", locale: AppLocalization.currentLocale)
-        case .lime: return String(localized: "嫩芽与青柠", locale: AppLocalization.currentLocale)
-        case .aurora: return String(localized: "薄荷与青绿", locale: AppLocalization.currentLocale)
-        case .glacier: return String(localized: "冰蓝与天青", locale: AppLocalization.currentLocale)
-        case .violet: return String(localized: "薰衣草与紫罗兰", locale: AppLocalization.currentLocale)
-        case .nightSky: return String(localized: "雾蓝与鸢尾，深浅双色星海", locale: AppLocalization.currentLocale)
-        case .pearl: return String(localized: "象牙白与淡玫瑰，柔和珍珠光", locale: AppLocalization.currentLocale)
-        case .forest: return String(localized: "浅苔与翡翠，静谧森林", locale: AppLocalization.currentLocale)
-        case .desert: return String(localized: "奶油沙色与陶土暖光", locale: AppLocalization.currentLocale)
-        case .colorful: return String(localized: "玫红、薄荷、晴空与紫罗兰", locale: AppLocalization.currentLocale)
+        case .solid: return String(localized: "纯白与纯黑，来自配色", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .onyx: return String(localized: "细纹石墨与曜黑", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .sunrise: return String(localized: "蜜桃与暖橙", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .sunset: return String(localized: "珊瑚与玫红", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .lime: return String(localized: "嫩芽与青柠", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .aurora: return String(localized: "薄荷与青绿", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .glacier: return String(localized: "冰蓝与天青", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .violet: return String(localized: "薰衣草与紫罗兰", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .nightSky: return String(localized: "雾蓝与鸢尾，深浅双色星海", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .pearl: return String(localized: "象牙白与淡玫瑰，柔和珍珠光", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .forest: return String(localized: "浅苔与翡翠，静谧森林", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .desert: return String(localized: "奶油沙色与陶土暖光", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+        case .colorful: return String(localized: "玫红、薄荷、晴空与紫罗兰", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
         }
     }
 
