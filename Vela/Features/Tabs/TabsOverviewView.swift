@@ -982,6 +982,7 @@ private struct TabOverviewCardItem: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.browserPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.browserReduceTransparency) private var reduceTransparency
 
     var tab: BrowserTabState
     var cardWidth: CGFloat
