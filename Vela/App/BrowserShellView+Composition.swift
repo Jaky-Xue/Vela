@@ -132,10 +132,14 @@ extension BrowserShellView {
     }
 
     /// The tab overview rising from the bottom edge.
+    ///
+    /// Uses opacity + vertical offset without `.scale(...)` so the live
+    /// `WKWebView` hosted inside the centered overview card never sits under a
+    /// non-identity `CGAffineTransform` ancestor, which clips WebKit remote
+    /// compositing tiles.
     var overviewEntranceTransition: AnyTransition {
         guard !reduceMotion else { return .opacity }
         return .opacity
-            .combined(with: .scale(scale: 0.96, anchor: .bottom))
             .combined(with: .offset(y: 24))
     }
 

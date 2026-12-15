@@ -283,7 +283,7 @@ extension BrowserShellView {
                         // WebKit rather than carved out of the frame, so the
                         // document still reaches the screen's bottom edge.
                         .ignoresSafeArea(edges: protectsTop ? [.bottom, .horizontal] : .all)
-                        .transition(surfaceTransition)
+                        .transition(.opacity)
                     } else {
                         // A cold tab with no web view at all. Materialising happens
                         // in `onAppear` rather than here: creating a web view during

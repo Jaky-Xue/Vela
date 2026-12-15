@@ -655,7 +655,8 @@ final class WebViewContainerView: UIView {
               bounds.width > 1,
               bounds.height > 1,
               let webView = attachedWebView,
-              webView.superview === self else {
+              webView.superview === self,
+              abs(webView.bounds.width - bounds.width) <= 1.0 else {
             return
         }
         pendingRestoredDocumentOffsetY = nil
