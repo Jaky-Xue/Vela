@@ -70,8 +70,8 @@ struct BrowserShellView: View {
     @GestureState var chromeDragInFlight = false
 
     @MainActor
-    init(environment: AppEnvironment) {
-        _shell = State(initialValue: ShellState())
+    init(environment: AppEnvironment, shell: ShellState? = nil) {
+        _shell = State(initialValue: shell ?? ShellState())
         _omnibox = State(initialValue: OmniboxViewModel(
             settings: environment.settings,
             history: environment.history,

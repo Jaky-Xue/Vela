@@ -6,9 +6,13 @@ extension BrowserShellView {
     func presentTabsOverview() {
         homePreview = nil
         homePreviewTabId = nil
-        if let tab = activeTab, tab.isHome, let print = captureHomePreview() {
-            homePreview = print
-            homePreviewTabId = tab.id
+        if let tab = activeTab {
+            if tab.isHome, let print = captureHomePreview() {
+                homePreview = print
+                homePreviewTabId = tab.id
+            } else if !tab.isHome {
+                tabManager.capturePreview(for: tab.id)
+            }
         }
         withAnimation(BrowserMotion.overview(reduceMotion)) {
             showTabsOverview = true

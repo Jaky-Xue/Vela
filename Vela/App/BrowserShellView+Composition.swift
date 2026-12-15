@@ -189,12 +189,17 @@ extension BrowserShellView {
             // with the window, because everything in this hierarchy already
             // provably does.
             if showTabsOverview {
+                let shellRef = shell
                 swipeBackTransformed(
                     TabsOverviewView(
                         homePreview: homePreview,
                         homePreviewTabId: homePreviewTabId,
                         keyboardInset: keyboardInsetAboveSafeArea,
+                        canHostLiveWebView: { [weak shellRef] in
+                            shellRef?.isPresented(kind: .tabsOverview) == true
+                        },
                         onClose: {
+                            MiniWindowWebContainerView.releaseAllActiveHosts()
                             showTabsOverview = false
                             homePreview = nil
                             homePreviewTabId = nil

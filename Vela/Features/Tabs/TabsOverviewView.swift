@@ -29,6 +29,7 @@ struct TabsOverviewView: View {
     var homePreview: UIImage? = nil
     var homePreviewTabId: String? = nil
     var keyboardInset: CGFloat = 0
+    var canHostLiveWebView: @MainActor () -> Bool = { true }
     var onClose: () -> Void
 
     @State private var showPrivateTabs = false
@@ -88,16 +89,6 @@ struct TabsOverviewView: View {
         CGSize(
             width: max(overviewSize.width, 375),
             height: max(overviewSize.height - (isRegularWidth ? 110 : 168), 320)
-        )
-    }
-
-    private var resolvedViewportSize: CGSize {
-        if overviewSize.width > 1, overviewSize.height > 1 {
-            return overviewSize
-        }
-        return CGSize(
-            width: max(fallbackCanvasSize.width, 390),
-            height: max(fallbackCanvasSize.height, 844)
         )
     }
 
@@ -407,6 +398,7 @@ struct TabsOverviewView: View {
     @ViewBuilder
     private var overflowMenuContent: some View {
         Button {
+            MiniWindowWebContainerView.releaseAllActiveHosts()
             if tabManager.reopenLastClosedTab(privacyMode: currentMode) != nil {
                 onClose()
             }
@@ -632,13 +624,13 @@ struct TabsOverviewView: View {
                             cellHeight: sizing.cellHeight,
                             aspect: sizing.aspect,
                             aspectBucket: bucket,
-                            viewportSize: resolvedViewportSize,
                             cornerRadius: isRegularWidth ? 22 : 20,
                             isActive: tab.id == tabManager.activeTabId,
                             isCentered: tab.id == activeCenteredID,
                             blurPreview: tab.privacyMode == .private && env.settings.preferences.blurPrivateTabPreviews,
                             homePreview: tab.id == homePreviewTabId ? homePreview : nil,
                             isSwipeUpEnabled: menuTabID == nil,
+                            canHostLiveWebView: canHostLiveWebView,
                             onActivate: { activate(tab) },
                             onCommitClose: { commitCloseTab(id: tab.id) },
                             onLongPressBegan: { showTabMenu(id: tab.id) }
@@ -648,8 +640,14 @@ struct TabsOverviewView: View {
                             let frame = proxy.frame(in: .scrollView(axis: .horizontal))
                             let viewportWidth = proxy.bounds(of: .scrollView(axis: .horizontal))?.width ?? fallbackViewportWidth
                             let distance = abs(frame.midX - viewportWidth / 2) / max(viewportWidth, 1)
-                            let scale: CGFloat = isMotionReduced ? 1.0 : max(0.92, 1.0 - distance * 0.11)
-                            let opacity: Double = isMotionReduced ? 1.0 : max(0.82, 1.0 - Double(distance) * 0.24)
+                            // Keep the centered card at exact 1.0 identity scale so a
+                            // live `WKWebView` never sits under a scaled ancestor.
+                            let scale: CGFloat = (isMotionReduced || distance < 0.035)
+                                ? 1.0
+                                : max(0.92, 1.0 - distance * 0.11)
+                            let opacity: Double = (isMotionReduced || distance < 0.035)
+                                ? 1.0
+                                : max(0.82, 1.0 - Double(distance) * 0.24)
                             return content
                                 .scaleEffect(scale, anchor: .center)
                                 .opacity(opacity)
@@ -818,6 +816,7 @@ struct TabsOverviewView: View {
 
     private func activate(_ tab: BrowserTabState) {
         closeTabMenu()
+        MiniWindowWebContainerView.releaseAllActiveHosts()
         tabManager.activateTab(id: tab.id)
         onClose()
     }
@@ -825,6 +824,7 @@ struct TabsOverviewView: View {
     /// Tapping "完成" enters whichever tab card is currently centered.
     private func finishOverview() {
         closeTabMenu()
+        MiniWindowWebContainerView.releaseAllActiveHosts()
         if let centeredID = centeredDeckTabID,
            let centeredTab = unpinnedTabs.first(where: { $0.id == centeredID }) {
             tabManager.activateTab(id: centeredTab.id)
@@ -856,6 +856,7 @@ struct TabsOverviewView: View {
 
     private func addTab() {
         closeTabMenu()
+        MiniWindowWebContainerView.releaseAllActiveHosts()
         let tab = tabManager.createTab(
             privacyMode: currentMode,
             openSource: .user
@@ -886,13 +887,13 @@ private struct TabOverviewCardItem: View {
     var cellHeight: CGFloat
     var aspect: CGFloat
     var aspectBucket: Int
-    var viewportSize: CGSize
     var cornerRadius: CGFloat
     var isActive: Bool
     var isCentered: Bool
     var blurPreview: Bool
     var homePreview: UIImage?
     var isSwipeUpEnabled: Bool
+    var canHostLiveWebView: @MainActor () -> Bool
     var onActivate: () -> Void
     var onCommitClose: () -> Void
     var onLongPressBegan: () -> Void
@@ -909,7 +910,15 @@ private struct TabOverviewCardItem: View {
     }
 
     private var liveWebView: WKWebView? {
-        guard !tab.isHome, !blurPreview, !tab.loadState.isFailure else { return nil }
+        guard isCentered,
+              !isDismissing,
+              abs(dragY) < 1,
+              !tab.isHome,
+              !blurPreview,
+              !tab.loadState.isFailure,
+              canHostLiveWebView() else {
+            return nil
+        }
         return env.tabManager.webView(for: tab.id)
     }
 
@@ -1025,9 +1034,21 @@ private struct TabOverviewCardItem: View {
             .overlay {
                 GeometryReader { geo in
                     ZStack(alignment: .top) {
-                        faceContent
+                        staticThumbnail(size: geo.size)
                             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
                             .clipped()
+
+                        if let webView = liveWebView {
+                            MiniWindowWebViewHost(
+                                webView: webView,
+                                pageColor: Color(cssColor: tab.pageBackground) ?? palette.surface,
+                                canHostWebView: canHostLiveWebView,
+                                onProgress: { progress in
+                                    env.tabManager.updateProgress(progress, id: tab.id)
+                                }
+                            )
+                            .frame(width: geo.size.width, height: geo.size.height)
+                        }
 
                         if tab.isLoading && !blurPreview {
                             loadingProgressHairline
@@ -1054,29 +1075,15 @@ private struct TabOverviewCardItem: View {
     }
 
     @ViewBuilder
-    private var faceContent: some View {
-        if let webView = liveWebView {
-            MiniWindowWebViewHost(
-                webView: webView,
-                viewportSize: viewportSize,
-                pageColor: Color(cssColor: tab.pageBackground) ?? palette.surface,
-                onProgress: { progress in
-                    env.tabManager.updateProgress(progress, id: tab.id)
-                }
-            )
-        } else {
-            staticThumbnail
-        }
-    }
-
-    @ViewBuilder
-    private var staticThumbnail: some View {
+    private func staticThumbnail(size: CGSize) -> some View {
         let currentSnapshot = resolvedSnapshot
-        ZStack {
+        ZStack(alignment: .top) {
             if !tab.isHome, let currentSnapshot {
                 Image(uiImage: currentSnapshot)
                     .resizable()
                     .scaledToFill()
+                    .frame(width: size.width, height: size.height, alignment: .top)
+                    .clipped()
                     .blur(radius: blurPreview ? Self.previewBlurRadius : (tab.isLoading ? 10 : 0))
                     .overlay {
                         if tab.isLoading && !blurPreview {
@@ -1088,11 +1095,15 @@ private struct TabOverviewCardItem: View {
                 Image(uiImage: homePreview)
                     .resizable()
                     .scaledToFill()
+                    .frame(width: size.width, height: size.height, alignment: .top)
+                    .clipped()
                     .blur(radius: blurPreview ? Self.previewBlurRadius : 0)
             } else if tab.isHome {
                 HomeTabPlaceholder(isPrivate: tab.privacyMode == .private)
+                    .frame(width: size.width, height: size.height)
             } else {
                 TabCardLoadingPlaceholder(reduceMotion: reduceMotion)
+                    .frame(width: size.width, height: size.height)
                     .transition(.opacity)
             }
 
@@ -1107,6 +1118,7 @@ private struct TabOverviewCardItem: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(palette.primaryText)
                 }
+                .frame(width: size.width, height: size.height)
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: currentSnapshot != nil)
