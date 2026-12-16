@@ -60,12 +60,14 @@ final class TapDeliveryTests: XCTestCase {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.windowScene = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }.first
+        defer { window.isHidden = true }
         let controller = UIHostingController(
             rootView: BrowserShellView(environment: env)
                 .environment(env)
                 .environment(\.browserPalette, BrowserPalette.default)
                 .environment(\.colorScheme, .light)
         )
+        controller.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 0, bottom: 34, right: 0)
         window.overrideUserInterfaceStyle = .light
         window.rootViewController = controller
         window.makeKeyAndVisible()
@@ -91,6 +93,24 @@ final class TapDeliveryTests: XCTestCase {
         let webView = try XCTUnwrap(findWebView(in: window), "the page must be on screen")
         let frameInWindow = webView.convert(webView.bounds, to: window)
         print("VELA-TAP window=\(window.bounds) webViewFrame=\(frameInWindow) safeBottom=\(window.safeAreaInsets.bottom)")
+        XCTAssertEqual(
+            frameInWindow.maxY,
+            window.bounds.maxY,
+            accuracy: 1.0,
+            "WebView must extend edge-to-edge to the bottom of the window"
+        )
+        var ancestor = webView.superview
+        while let current = ancestor, current !== window {
+            let ancestorFrame = current.convert(current.bounds, to: window)
+            if current.clipsToBounds || current.layer.masksToBounds || current.layer.mask != nil {
+                XCTAssertGreaterThanOrEqual(
+                    ancestorFrame.maxY,
+                    window.bounds.maxY - 1.0,
+                    "Clipping ancestor \(type(of: current)) truncates the web page at \(ancestorFrame.maxY) < \(window.bounds.maxY)"
+                )
+            }
+            ancestor = current.superview
+        }
 
         func probe(_ label: String, _ point: CGPoint) {
             let hit = window.hitTest(point, with: nil)
@@ -120,6 +140,18 @@ final class TapDeliveryTests: XCTestCase {
             CGPoint(x: window.bounds.midX, y: window.bounds.maxY - 30), with: nil
         )
         print("VELA-TAP after-scroll bottom-30 hit=\(String(describing: topHit)) chain=\(chain(of: topHit))")
+        XCTAssertTrue(
+            topHit?.isDescendant(of: webView) == true,
+            "After scrolling chrome away, bottom safe-area touch should reach the web view"
+        )
+        let bottomEdgeHit = window.hitTest(
+            CGPoint(x: window.bounds.midX, y: window.bounds.maxY - 10), with: nil
+        )
+        print("VELA-TAP after-scroll bottom-10 hit=\(String(describing: bottomEdgeHit)) chain=\(chain(of: bottomEdgeHit))")
+        XCTAssertTrue(
+            bottomEdgeHit?.isDescendant(of: webView) == true,
+            "Touches near the physical bottom edge should reach the web view unobstructed"
+        )
         probe("after-scroll bottom-70", CGPoint(x: window.bounds.midX, y: window.bounds.maxY - 70))
     }
 }

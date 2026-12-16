@@ -337,6 +337,12 @@ struct EdgeSwipeBackIndicator: View {
 /// Applies a hardware-accelerated predictive-back surface response during an
 /// active edge swipe without ever altering SwiftUI structural view identity
 /// (so pooled `WKWebView` instances stay attached with zero teardown).
+///
+/// Deliberately avoids `.clipShape(...)`: shell surfaces such as
+/// `contentSurface` are laid out inside the safe area while children like
+/// `WebViewHost` extend edge-to-edge via `.ignoresSafeArea(...)`. Clipping
+/// this container to its layout bounds slices off the bottom home-indicator
+/// strip (as well as top/horizontal safe areas) even when `cornerRadius == 0`.
 struct EdgeSwipeBackSurfaceModifier: ViewModifier {
     var progress: CGFloat
     var isCompleting: Bool
@@ -353,21 +359,17 @@ struct EdgeSwipeBackSurfaceModifier: ViewModifier {
         let scale = reduceMotion
             ? 1.0
             : (isCompleting ? 0.968 : (1.0 - damped * 0.026))
-        let cornerRadius: CGFloat = (!reduceMotion && (damped > 0.004 || isCompleting))
-            ? (isCompleting ? 28 : damped * 26)
-            : 0
         let shadowOpacity: Double = (!reduceMotion && (damped > 0.004 || isCompleting))
             ? Double(min(0.22, (isCompleting ? 0.16 : damped * 0.20)))
             : 0
 
         content
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .scaleEffect(scale, anchor: .trailing)
             .offset(x: xOffset)
             .shadow(
                 color: Color.black.opacity(shadowOpacity),
-                radius: 22,
-                x: -6,
+                radius: shadowOpacity > 0 ? 22 : 0,
+                x: shadowOpacity > 0 ? -6 : 0,
                 y: 0
             )
     }

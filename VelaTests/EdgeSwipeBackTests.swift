@@ -8,6 +8,7 @@
 
 import XCTest
 import SwiftUI
+import UIKit
 @testable import Vela
 
 final class EdgeSwipeBackTests: XCTestCase {
@@ -275,5 +276,95 @@ final class EdgeSwipeBackTests: XCTestCase {
         XCTAssertLessThan(collapsed.width, 0.5)
         XCTAssertGreaterThan(expanded.width, 20)
         XCTAssertEqual(expanded.height, 184, accuracy: 0.5)
+    }
+
+    @MainActor
+    func testSurfaceModifierDoesNotClipBottomSafeAreaBleed() async throws {
+        let size = CGSize(width: 390, height: 844)
+        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+        window.windowScene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }.first
+        defer { window.isHidden = true }
+
+        // Verify both idle (progress == 0) and active swipe (progress == 0.5)
+        // let an edge-to-edge child render into the bottom safe area without
+        // clipping to the safe-area container bounds.
+        for (label, progress, sampleX, sampleY) in [
+            ("idle", CGFloat(0), Int(size.width / 2), Int(size.height - 6)),
+            ("active-swipe", CGFloat(0.5), Int(size.width - 20), Int(size.height - 20))
+        ] {
+            let root = ZStack {
+                Color(red: 0, green: 0, blue: 1)
+                    .ignoresSafeArea()
+
+                ZStack {
+                    Color(red: 1, green: 0, blue: 0)
+                        .ignoresSafeArea(edges: [.bottom, .horizontal])
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .modifier(
+                    EdgeSwipeBackSurfaceModifier(
+                        progress: progress,
+                        isCompleting: false,
+                        reduceMotion: false
+                    )
+                )
+            }
+
+            let controller = UIHostingController(rootView: root)
+            controller.additionalSafeAreaInsets = UIEdgeInsets(top: 44, left: 0, bottom: 34, right: 0)
+            window.rootViewController = controller
+            window.makeKeyAndVisible()
+            controller.view.frame = window.bounds
+            controller.view.layoutIfNeeded()
+            try await Task.sleep(nanoseconds: 120_000_000)
+
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let snapshot = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                controller.view.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+
+            let pixel = try XCTUnwrap(
+                sampleRGBA(in: snapshot, x: sampleX, y: sampleY),
+                "Failed to sample bottom safe-area pixel for \(label)"
+            )
+            XCTAssertGreaterThan(
+                pixel.r, 200,
+                "Expected full-bleed surface to paint into bottom safe area during \(label), got RGBA=\(pixel)"
+            )
+            XCTAssertLessThan(
+                pixel.b, 50,
+                "Bottom safe area should not be clipped to expose backdrop during \(label), got RGBA=\(pixel)"
+            )
+        }
+    }
+
+    @MainActor
+    private func sampleRGBA(
+        in image: UIImage,
+        x: Int,
+        y: Int
+    ) -> (r: UInt8, g: UInt8, b: UInt8, a: UInt8)? {
+        guard let cgImage = image.cgImage,
+              x >= 0, x < cgImage.width,
+              y >= 0, y < cgImage.height,
+              let cropped = cgImage.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)) else {
+            return nil
+        }
+        var pixel: [UInt8] = [0, 0, 0, 0]
+        guard let context = CGContext(
+            data: &pixel,
+            width: 1,
+            height: 1,
+            bitsPerComponent: 8,
+            bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return nil
+        }
+        context.draw(cropped, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return (pixel[0], pixel[1], pixel[2], pixel[3])
     }
 }
