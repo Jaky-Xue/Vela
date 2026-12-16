@@ -22,6 +22,14 @@ final class TabPreviewStore {
     /// How many pictures the folder keeps across sessions. Closed tabs delete
     /// theirs; this is the bound for tabs that vanished without a close.
     private static let maximumFiles = 80
+    /// High-resolution in-memory cap (in pixels on the long edge) so Hero
+    /// card-to-fullscreen transitions stay razor sharp on Retina screens.
+    static let memoryMaximumPixelEdge: CGFloat = 1800
+    /// Compact on-disk cap (in pixels on the long edge) so persisted session
+    /// thumbnails stay small and fast to decode.
+    static let diskMaximumPixelEdge: CGFloat = 720
+    /// Memory budget for decoded preview bitmaps in `NSCache`.
+    private static let memoryByteLimit = 64 * 1024 * 1024
 
     private let cache = NSCache<NSString, UIImage>()
     private let directory: URL?
@@ -42,6 +50,7 @@ final class TabPreviewStore {
 
     init(directoryOverride: URL? = nil) {
         cache.countLimit = 32
+        cache.totalCostLimit = Self.memoryByteLimit
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
         if let directoryOverride {
             try? FileManager.default.createDirectory(at: directoryOverride, withIntermediateDirectories: true)
@@ -67,7 +76,7 @@ final class TabPreviewStore {
         guard !pendingClear, !blockedReads.contains(tabId), let directory else { return nil }
         let url = directory.appendingPathComponent(Self.fileName(for: tabId))
         guard let image = UIImage(contentsOfFile: url.path) else { return nil }
-        cache.setObject(image, forKey: tabId as NSString)
+        cache.setObject(image, forKey: tabId as NSString, cost: Self.estimatedByteCost(for: image))
         return image
     }
 
@@ -86,11 +95,25 @@ final class TabPreviewStore {
             fileQueue.async { continuation.resume(returning: UIImage(contentsOfFile: url.path)) }
         }
         guard revision(for: tabId) == expected else { return nil }
-        if let image { cache.setObject(image, forKey: tabId as NSString) }
+        if let image {
+            cache.setObject(image, forKey: tabId as NSString, cost: Self.estimatedByteCost(for: image))
+        }
         return image
     }
 
+    /// Synchronously stages a freshly captured image in memory so frame 0 of
+    /// an overview Hero transition renders the exact current page without
+    /// waiting on off-main JPEG encoding.
+    func stageMemoryImage(_ image: UIImage, for tabId: String, expectedRevision: Revision? = nil) {
+        let expected = expectedRevision ?? revision(for: tabId)
+        guard revision(for: tabId) == expected else { return }
+        cache.setObject(image, forKey: tabId as NSString, cost: Self.estimatedByteCost(for: image))
+        blockedReads.remove(tabId)
+    }
+
     /// Preparation runs off-main. Only a current revision may publish a result.
+    /// Memory keeps a high-resolution image for crisp Hero zoom transitions,
+    /// while disk stores a compact JPEG for restored cold tabs.
     /// File writes and deletions share a FIFO queue: a deletion cannot be overtaken
     /// by an earlier write that was already approved by the main actor.
     @discardableResult
@@ -100,11 +123,16 @@ final class TabPreviewStore {
         return Task { [weak self] in
             guard self?.revision(for: tabId) == expected else { return }
             let prepared = await Task.detached(priority: .utility) {
-                let image = Self.downscaled(image)
-                return (image, persistToDisk ? image.jpegData(compressionQuality: 0.72) : nil)
+                let memoryImage = Self.downscaled(image, maximumPixelEdge: Self.memoryMaximumPixelEdge)
+                let diskData: Data? = persistToDisk
+                    ? Self.downscaled(memoryImage, maximumPixelEdge: Self.diskMaximumPixelEdge)
+                        .jpegData(compressionQuality: 0.72)
+                    : nil
+                let cost = Self.estimatedByteCost(for: memoryImage)
+                return (memoryImage, diskData, cost)
             }.value
             guard let self, self.revision(for: tabId) == expected else { return }
-            self.cache.setObject(prepared.0, forKey: tabId as NSString)
+            self.cache.setObject(prepared.0, forKey: tabId as NSString, cost: prepared.2)
             self.blockedReads.remove(tabId)
             guard persistToDisk, let data = prepared.1, let directory = self.directory else { return }
             let url = directory.appendingPathComponent(Self.fileName(for: tabId))
@@ -186,14 +214,22 @@ final class TabPreviewStore {
         return String(safe) + ".jpg"
     }
 
-    nonisolated private static func downscaled(_ image: UIImage) -> UIImage {
-        // A card at its widest is a few hundred points; 720 pixels covers it
-        // even at 3x with room for the cover-crop.
-        let maximumEdge: CGFloat = 720
-        let longEdge = max(image.size.width, image.size.height)
-        guard longEdge > maximumEdge, longEdge > 0 else { return image }
-        let scale = maximumEdge / longEdge
-        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+    nonisolated static func estimatedByteCost(for image: UIImage) -> Int {
+        let pixelWidth = max(1, Int((image.size.width * image.scale).rounded()))
+        let pixelHeight = max(1, Int((image.size.height * image.scale).rounded()))
+        return pixelWidth * pixelHeight * 4
+    }
+
+    nonisolated static func downscaled(_ image: UIImage, maximumPixelEdge: CGFloat) -> UIImage {
+        let pixelWidth = image.size.width * image.scale
+        let pixelHeight = image.size.height * image.scale
+        let longEdge = max(pixelWidth, pixelHeight)
+        guard longEdge > maximumPixelEdge, longEdge > 0 else { return image }
+        let ratio = maximumPixelEdge / longEdge
+        let size = CGSize(
+            width: max(1, (pixelWidth * ratio).rounded()),
+            height: max(1, (pixelHeight * ratio).rounded())
+        )
         let format = UIGraphicsImageRendererFormat.default()
         format.scale = 1
         format.opaque = true

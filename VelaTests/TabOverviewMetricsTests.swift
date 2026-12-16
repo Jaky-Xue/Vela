@@ -16,13 +16,13 @@ final class TabOverviewMetricsTests: XCTestCase {
             containerSize: CGSize(width: 393, height: 852),
             isRegularWidth: false
         )
-        XCTAssertEqual(iPhonePortrait, 0.55, accuracy: 0.001)
+        XCTAssertEqual(iPhonePortrait, 393.0 / 852.0, accuracy: 0.001)
 
         let iPhoneLandscape = TabOverviewMetrics.cardAspect(
             containerSize: CGSize(width: 852, height: 393),
             isRegularWidth: false
         )
-        XCTAssertEqual(iPhoneLandscape, 1.35, accuracy: 0.001)
+        XCTAssertEqual(iPhoneLandscape, 852.0 / 393.0, accuracy: 0.001)
 
         let iPadPortrait = TabOverviewMetrics.cardAspect(
             containerSize: CGSize(width: 834, height: 1194),
@@ -30,11 +30,23 @@ final class TabOverviewMetricsTests: XCTestCase {
         )
         XCTAssertEqual(iPadPortrait, 834.0 / 1194.0, accuracy: 0.001)
 
+        let iPadLandscape = TabOverviewMetrics.cardAspect(
+            containerSize: CGSize(width: 1194, height: 834),
+            isRegularWidth: true
+        )
+        XCTAssertEqual(iPadLandscape, 1194.0 / 834.0, accuracy: 0.001)
+
+        let extremeSliver = TabOverviewMetrics.cardAspect(
+            containerSize: CGSize(width: 200, height: 1200),
+            isRegularWidth: false
+        )
+        XCTAssertEqual(extremeSliver, 0.42, accuracy: 0.001)
+
         let initialCompact = TabOverviewMetrics.cardAspect(
             containerSize: .zero,
             isRegularWidth: false
         )
-        XCTAssertEqual(initialCompact, 0.58, accuracy: 0.001)
+        XCTAssertEqual(initialCompact, 0.48, accuracy: 0.001)
     }
 
     func testHorizontalRowCountMatchesPhoneAndPadLayouts() {
@@ -156,7 +168,8 @@ final class TabOverviewMetricsTests: XCTestCase {
             headerAllowance: 34
         )
         XCTAssertGreaterThan(padLandscape.cardWidth, 420)
-        XCTAssertLessThanOrEqual(padLandscape.cardWidth, 550)
+        XCTAssertLessThanOrEqual(padLandscape.cardWidth, 565)
+        XCTAssertEqual(padLandscape.aspect, 1194.0 / 834.0, accuracy: 0.001)
     }
 
     func testAdaptiveGridSizingCentersSmallCountsOnPadAndExpandsToTwoRows() {
@@ -275,22 +288,66 @@ final class TabOverviewMetricsTests: XCTestCase {
         )
     }
 
-    func testMiniWindowViewportTransformPreservesViewportWidthAndAspect() {
-        let phone = TabOverviewMetrics.miniWindowViewportTransform(
-            cardFaceSize: CGSize(width: 280, height: 480),
-            viewportSize: CGSize(width: 393, height: 852)
+    func testSnapshotLayoutAvoidsHorizontalCropAcrossOrientations() {
+        // Same-orientation portrait screenshot aligns 1:1 with portrait card.
+        let samePortrait = TabOverviewMetrics.snapshotLayout(
+            imageSize: CGSize(width: 393, height: 852),
+            cardSize: CGSize(width: 260, height: 563.66)
         )
-        XCTAssertEqual(phone.scale, 280.0 / 393.0, accuracy: 0.0001)
-        XCTAssertEqual(phone.logicalSize.width, 393.0, accuracy: 0.01)
-        XCTAssertEqual(phone.logicalSize.width * phone.scale, 280.0, accuracy: 0.01)
-        XCTAssertEqual(phone.logicalSize.height * phone.scale, 480.0, accuracy: 0.01)
+        XCTAssertTrue(samePortrait.fillsCardHeight)
+        XCTAssertEqual(samePortrait.drawSize.width, 260, accuracy: 0.5)
+        XCTAssertEqual(samePortrait.drawSize.height, 563.66, accuracy: 1.0)
 
-        let pad = TabOverviewMetrics.miniWindowViewportTransform(
-            cardFaceSize: CGSize(width: 500, height: 380),
-            viewportSize: CGSize(width: 1194, height: 834)
+        // Small same-orientation height variance (<= 8%) fills height cleanly.
+        let statusBarVariant = TabOverviewMetrics.snapshotLayout(
+            imageSize: CGSize(width: 393, height: 800),
+            cardSize: CGSize(width: 260, height: 563.66)
         )
-        XCTAssertEqual(pad.scale, 500.0 / 1194.0, accuracy: 0.0001)
-        XCTAssertEqual(pad.logicalSize.width, 1194.0, accuracy: 0.01)
-        XCTAssertEqual(pad.logicalSize.height * pad.scale, 380.0, accuracy: 0.01)
+        XCTAssertTrue(statusBarVariant.fillsCardHeight)
+        XCTAssertEqual(statusBarVariant.drawSize.height, 563.66, accuracy: 0.5)
+
+        // Cross-orientation: landscape screenshot in a portrait card fits full
+        // card width at the top without cropping left or right page edges.
+        let landscapeInPortrait = TabOverviewMetrics.snapshotLayout(
+            imageSize: CGSize(width: 1194, height: 834),
+            cardSize: CGSize(width: 260, height: 564)
+        )
+        XCTAssertFalse(landscapeInPortrait.fillsCardHeight)
+        XCTAssertEqual(landscapeInPortrait.drawSize.width, 260, accuracy: 0.5)
+        XCTAssertEqual(landscapeInPortrait.drawSize.height, 260 / (1194.0 / 834.0), accuracy: 0.5)
+
+        // Cross-orientation: portrait screenshot in a landscape card fits full
+        // card width at the top with zero horizontal clipping.
+        let portraitInLandscape = TabOverviewMetrics.snapshotLayout(
+            imageSize: CGSize(width: 393, height: 852),
+            cardSize: CGSize(width: 500, height: 350)
+        )
+        XCTAssertTrue(portraitInLandscape.fillsCardHeight)
+        XCTAssertEqual(portraitInLandscape.drawSize.width, 500, accuracy: 0.5)
+        XCTAssertGreaterThan(portraitInLandscape.drawSize.height, 350)
+    }
+
+    func testEstimatedCenteredCardFrameFitsWindowAndMatchesViewportAspect() {
+        let phoneWindow = CGRect(x: 0, y: 0, width: 393, height: 852)
+        let phoneCard = TabOverviewMetrics.estimatedCenteredCardFrame(
+            windowFrame: phoneWindow,
+            safeTop: 59,
+            safeBottom: 34,
+            isRegularWidth: false
+        )
+        XCTAssertEqual(phoneCard.midX, phoneWindow.midX, accuracy: 0.5)
+        XCTAssertEqual(phoneCard.width / phoneCard.height, 393.0 / 852.0, accuracy: 0.005)
+        XCTAssertGreaterThan(phoneCard.minY, 59)
+        XCTAssertLessThan(phoneCard.maxY, phoneWindow.maxY - 34)
+
+        let padWindow = CGRect(x: 0, y: 0, width: 1194, height: 834)
+        let padCard = TabOverviewMetrics.estimatedCenteredCardFrame(
+            windowFrame: padWindow,
+            safeTop: 24,
+            safeBottom: 20,
+            isRegularWidth: true
+        )
+        XCTAssertEqual(padCard.midX, padWindow.midX, accuracy: 0.5)
+        XCTAssertEqual(padCard.width / padCard.height, 1194.0 / 834.0, accuracy: 0.005)
     }
 }

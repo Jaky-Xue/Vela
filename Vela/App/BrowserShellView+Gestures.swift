@@ -220,11 +220,7 @@ extension BrowserShellView {
                 showQRScanner = false
             }
         case .dismissTabsOverview:
-            withAnimation(BrowserMotion.overview(reduceMotion)) {
-                showTabsOverview = false
-                homePreview = nil
-                homePreviewTabId = nil
-            }
+            dismissTabsOverviewImmediately()
         case .dismissSearch:
             withAnimation(BrowserMotion.chrome(reduceMotion)) {
                 omnibox.endEditing()

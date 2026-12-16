@@ -2,22 +2,23 @@
 //  TabsOverviewView.swift
 //  Vela
 //
-//  Unified read-only live-preview App Switcher tab overview for iPhone & iPad:
+//  Unified high-resolution snapshot App Switcher tab overview for iPhone & iPad:
 //  - Silky horizontal card deck with peeking adjacent cards, centered snapping,
 //    and subtle depth parallax via `.visualEffect`.
-//  - Already-live tabs render their real `WKWebView` proportionally scaled
-//    inside a read-only preview stage (keeping media/animations alive with zero
-//    layout reflow); cold tabs show cached HD screenshots until tapped.
+//  - All cards render crisp viewport-proportional snapshots via anti-crop
+//    framing while live `WKWebView` instances remain undisturbed at fullscreen
+//    dimensions behind the overview (eliminating WebKit remote tile clipping,
+//    layout reflow, and handoff black-screen races).
 //  - Minimal top header (favicon + title, no redundant `X` button) and unified
-//    full-card gestures: tap anywhere to open, swipe up anywhere to dismiss,
-//    swipe left/right at native 120 Hz, long-press for tab actions.
+//    full-card gestures: tap anywhere to Hero-expand into the webpage, swipe up
+//    anywhere to dismiss, swipe left/right at native 120 Hz, long-press for tab
+//    actions.
 //  - Adjacent-card focus progression on close: removing a card glides smoothly
 //    to its right-hand neighbour (or left-hand neighbour when closing the last).
 //
 
 import SwiftUI
 import UIKit
-import WebKit
 
 struct TabsOverviewView: View {
     @Environment(AppEnvironment.self) private var env
@@ -29,7 +30,11 @@ struct TabsOverviewView: View {
     var homePreview: UIImage? = nil
     var homePreviewTabId: String? = nil
     var keyboardInset: CGFloat = 0
-    var canHostLiveWebView: @MainActor () -> Bool = { true }
+    var viewportSize: CGSize = .zero
+    var hiddenHeroTabId: String? = nil
+    var chromeOpacity: Double = 1.0
+    var onCardFramesChanged: (([String: CGRect]) -> Void)? = nil
+    var onActivateWithHero: ((TabOverviewActivationRequest) -> Void)? = nil
     var onClose: () -> Void
 
     @State private var showPrivateTabs = false
@@ -39,6 +44,7 @@ struct TabsOverviewView: View {
     @State private var searchQuery = ""
     @State private var centeredDeckTabID: String? = nil
     @State private var didScrollInitialDeck = false
+    @State private var cardFrameBox = TabOverviewCardFrameBox()
     @Namespace private var modeAnimation
     @FocusState private var searchFieldFocused: Bool
 
@@ -132,11 +138,6 @@ struct TabsOverviewView: View {
                 }
             }
         }
-        .onChange(of: centeredDeckTabID) { oldID, newID in
-            if let oldID, oldID != newID {
-                tabManager.capturePreview(for: oldID)
-            }
-        }
         .task { await prepare() }
         .sheet(isPresented: $pendingPrivateUnlock) {
             PrivateUnlockSheet(
@@ -166,6 +167,7 @@ struct TabsOverviewView: View {
                 palette.surface.opacity(0.18)
             }
         }
+        .opacity(chromeOpacity)
         .ignoresSafeArea()
     }
 
@@ -175,29 +177,36 @@ struct TabsOverviewView: View {
         VStack(spacing: 0) {
             if isRegularWidth {
                 regularHeader
+                    .opacity(chromeOpacity)
             } else {
                 compactHeader
+                    .opacity(chromeOpacity)
             }
 
             if isSearching {
                 searchField
+                    .opacity(chromeOpacity)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
 
             if !pinnedTabs.isEmpty {
                 pinnedRail
+                    .opacity(chromeOpacity)
             }
 
             if unpinnedTabs.isEmpty && pinnedTabs.isEmpty {
                 emptyState
+                    .opacity(chromeOpacity)
             } else if unpinnedTabs.isEmpty {
                 pinnedOnlyHint
+                    .opacity(chromeOpacity)
             } else {
                 deckCarousel
             }
 
             if !isRegularWidth && keyboardInset < 1 {
                 compactBottomDock
+                    .opacity(chromeOpacity)
             }
         }
         .animation(BrowserMotion.layout(reduceMotion), value: isSearching)
@@ -602,9 +611,12 @@ struct TabsOverviewView: View {
                 width: geo.size.width,
                 height: max(220, geo.size.height - keyboardInset)
             )
+            let effectiveContainerSize = (viewportSize.width > 1 && viewportSize.height > 1)
+                ? viewportSize
+                : overviewSize
             let sizing = TabOverviewMetrics.deckCardSizing(
                 availableSize: available,
-                containerSize: overviewSize,
+                containerSize: effectiveContainerSize,
                 isRegularWidth: isRegularWidth,
                 headerAllowance: Self.cardHeaderAllowance
             )
@@ -627,11 +639,12 @@ struct TabsOverviewView: View {
                             cornerRadius: isRegularWidth ? 22 : 20,
                             isActive: tab.id == tabManager.activeTabId,
                             isCentered: isCentered,
+                            isHeroHidden: tab.id == hiddenHeroTabId,
+                            chromeOpacity: chromeOpacity,
                             blurPreview: tab.privacyMode == .private && env.settings.preferences.blurPrivateTabPreviews,
                             homePreview: tab.id == homePreviewTabId ? homePreview : nil,
-                            isSwipeUpEnabled: menuTabID == nil,
-                            canHostLiveWebView: canHostLiveWebView,
-                            onActivate: { activate(tab) },
+                            isSwipeUpEnabled: menuTabID == nil && hiddenHeroTabId == nil,
+                            onActivate: { activateCard(tab) },
                             onCommitClose: { commitCloseTab(id: tab.id) },
                             onLongPressBegan: { showTabMenu(id: tab.id) }
                         )
@@ -640,9 +653,7 @@ struct TabsOverviewView: View {
                             let frame = proxy.frame(in: .scrollView(axis: .horizontal))
                             let viewportWidth = proxy.bounds(of: .scrollView(axis: .horizontal))?.width ?? fallbackViewportWidth
                             let distance = abs(frame.midX - viewportWidth / 2) / max(viewportWidth, 1)
-                            // Keep the centered card at exact 1.0 identity scale so a
-                            // live `WKWebView` never sits under a scaled ancestor.
-                            let scale: CGFloat = (isCentered || isMotionReduced || distance < 0.035)
+                            let scale: CGFloat = (isMotionReduced || distance < 0.035)
                                 ? 1.0
                                 : max(0.92, 1.0 - distance * 0.11)
                             let opacity: Double = (isMotionReduced || distance < 0.035)
@@ -668,6 +679,10 @@ struct TabsOverviewView: View {
             }
             .onPreferenceChange(TabGridAvailableSizeKey.self) { size in
                 canvasSize = size
+            }
+            .onPreferenceChange(TabOverviewCardFramesKey.self) { frames in
+                cardFrameBox.frames = frames
+                onCardFramesChanged?(frames)
             }
             .onAppear {
                 scrollDeckToActiveTabIfNeeded()
@@ -820,16 +835,43 @@ struct TabsOverviewView: View {
         onClose()
     }
 
-    /// Tapping "完成" enters whichever tab card is currently centered.
+    private func activateCard(_ tab: BrowserTabState) {
+        closeTabMenu()
+        if let onActivateWithHero,
+           let frame = cardFrameBox.frames[tab.id],
+           frame.width > 40,
+           frame.height > 40 {
+            let blur = tab.privacyMode == .private && env.settings.preferences.blurPrivateTabPreviews
+            let preview: UIImage? = tab.isHome
+                ? (tab.id == homePreviewTabId ? homePreview : nil)
+                : tabManager.cachedPreview(for: tab.id)
+            onActivateWithHero(
+                TabOverviewActivationRequest(
+                    tab: tab,
+                    cardFrame: frame,
+                    cornerRadius: isRegularWidth ? 22 : 20,
+                    previewImage: preview,
+                    isBlurred: blur
+                )
+            )
+        } else {
+            tabManager.activateTab(id: tab.id)
+            onClose()
+        }
+    }
+
+    /// Tapping "完成" enters whichever tab card is currently centered using
+    /// the same smooth Hero expansion as tapping the card directly.
     private func finishOverview() {
         closeTabMenu()
         if let centeredID = centeredDeckTabID,
            let centeredTab = unpinnedTabs.first(where: { $0.id == centeredID }) {
-            tabManager.activateTab(id: centeredTab.id)
+            activateCard(centeredTab)
         } else if let first = unpinnedTabs.first {
-            tabManager.activateTab(id: first.id)
+            activateCard(first)
+        } else {
+            onClose()
         }
-        onClose()
     }
 
     /// Smoothly removes a tab and shifts focus to its right-hand adjacent card
@@ -870,7 +912,7 @@ struct TabsOverviewView: View {
     }
 }
 
-// MARK: - Per-Card Read-Only Live Preview + Isolated Swipe-Up Dismiss
+// MARK: - Per-Card High-Res Snapshot Preview + Isolated Swipe-Up Dismiss
 
 private struct TabOverviewCardItem: View {
     @Environment(AppEnvironment.self) private var env
@@ -887,10 +929,11 @@ private struct TabOverviewCardItem: View {
     var cornerRadius: CGFloat
     var isActive: Bool
     var isCentered: Bool
+    var isHeroHidden: Bool
+    var chromeOpacity: Double
     var blurPreview: Bool
     var homePreview: UIImage?
     var isSwipeUpEnabled: Bool
-    var canHostLiveWebView: @MainActor () -> Bool
     var onActivate: () -> Void
     var onCommitClose: () -> Void
     var onLongPressBegan: () -> Void
@@ -906,21 +949,9 @@ private struct TabOverviewCardItem: View {
         var url: String
     }
 
-    private var liveWebView: WKWebView? {
-        guard isCentered,
-              !isDismissing,
-              abs(dragY) < 1,
-              !tab.isHome,
-              !blurPreview,
-              !tab.loadState.isFailure,
-              canHostLiveWebView() else {
-            return nil
-        }
-        return env.tabManager.webView(for: tab.id)
-    }
-
     private var resolvedSnapshot: UIImage? {
-        snapshot ?? env.tabManager.cachedPreview(for: tab.id)
+        let _ = env.tabManager.previewVersion
+        return env.tabManager.cachedPreview(for: tab.id) ?? snapshot
     }
 
     private var pullFraction: Double {
@@ -943,7 +974,9 @@ private struct TabOverviewCardItem: View {
     var body: some View {
         VStack(spacing: 6) {
             minimalHeaderRow
+                .opacity(chromeOpacity)
             cardFace
+                .opacity(isHeroHidden ? 0 : chromeOpacity)
         }
         .contentShape(Rectangle())
         .overlay {
@@ -1020,7 +1053,7 @@ private struct TabOverviewCardItem: View {
         .padding(.horizontal, 4)
     }
 
-    // MARK: - Card Face (Read-Only Live WebView for Active Pool / Cached Snapshot for Cold Tabs)
+    // MARK: - Card Face (Anti-Crop High-Res Snapshot)
 
     private var cardFace: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -1028,24 +1061,20 @@ private struct TabOverviewCardItem: View {
 
         return Color.clear
             .aspectRatio(aspect, contentMode: .fit)
+            .background {
+                GeometryReader { faceGeo in
+                    Color.clear.preference(
+                        key: TabOverviewCardFramesKey.self,
+                        value: [tab.id: faceGeo.frame(in: .global)]
+                    )
+                }
+            }
             .overlay {
                 GeometryReader { geo in
                     ZStack(alignment: .top) {
                         staticThumbnail(size: geo.size)
                             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
                             .clipped()
-
-                        if let webView = liveWebView {
-                            MiniWindowWebViewHost(
-                                webView: webView,
-                                pageColor: Color(cssColor: tab.pageBackground) ?? palette.surface,
-                                canHostWebView: canHostLiveWebView,
-                                onProgress: { progress in
-                                    env.tabManager.updateProgress(progress, id: tab.id)
-                                }
-                            )
-                            .frame(width: geo.size.width, height: geo.size.height)
-                        }
 
                         if tab.isLoading && !blurPreview {
                             loadingProgressHairline
@@ -1074,27 +1103,28 @@ private struct TabOverviewCardItem: View {
     @ViewBuilder
     private func staticThumbnail(size: CGSize) -> some View {
         let currentSnapshot = resolvedSnapshot
+        let pageBackground = Color(cssColor: tab.pageBackground) ?? palette.surface
         ZStack(alignment: .top) {
             if !tab.isHome, let currentSnapshot {
-                Image(uiImage: currentSnapshot)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: size.width, height: size.height, alignment: .top)
-                    .clipped()
-                    .blur(radius: blurPreview ? Self.previewBlurRadius : (tab.isLoading ? 10 : 0))
-                    .overlay {
-                        if tab.isLoading && !blurPreview {
-                            TabCardShimmerOverlay(reduceMotion: reduceMotion)
-                        }
+                TabSnapshotImageView(
+                    image: currentSnapshot,
+                    cardSize: size,
+                    pageBackground: pageBackground,
+                    blurRadius: blurPreview ? Self.previewBlurRadius : (tab.isLoading ? 10 : 0)
+                )
+                .overlay {
+                    if tab.isLoading && !blurPreview {
+                        TabCardShimmerOverlay(reduceMotion: reduceMotion)
                     }
-                    .transition(.opacity)
+                }
+                .transition(.opacity)
             } else if tab.isHome, let homePreview {
-                Image(uiImage: homePreview)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: size.width, height: size.height, alignment: .top)
-                    .clipped()
-                    .blur(radius: blurPreview ? Self.previewBlurRadius : 0)
+                TabSnapshotImageView(
+                    image: homePreview,
+                    cardSize: size,
+                    pageBackground: palette.surface,
+                    blurRadius: blurPreview ? Self.previewBlurRadius : 0
+                )
             } else if tab.isHome {
                 HomeTabPlaceholder(isPrivate: tab.privacyMode == .private)
                     .frame(width: size.width, height: size.height)
@@ -1373,6 +1403,20 @@ private struct TabGridAvailableSizeKey: PreferenceKey {
             value = next
         }
     }
+}
+
+private struct TabOverviewCardFramesKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+/// Non-observable reference box holding live card face frames so 120 Hz
+/// horizontal deck scrolling updates geometry with zero SwiftUI re-renders.
+@MainActor
+private final class TabOverviewCardFrameBox {
+    var frames: [String: CGRect] = [:]
 }
 
 // MARK: - Private Unlock Sheet

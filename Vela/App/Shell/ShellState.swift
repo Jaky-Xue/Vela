@@ -104,6 +104,35 @@ final class ShellState {
     /// The home tab the print belongs to. A preview taken in 无痕 mode must
     /// never appear on a regular home card after a mode switch.
     var homePreviewTabId: String?
+    /// Live window-space frame of the fullscreen web viewport (including
+    /// status-bar protection when enabled), used as the pixel-accurate anchor
+    /// for bidirectional Hero overview transitions.
+    var tabOverviewViewportFrame: CGRect = .zero
+    /// Active Hero transition overlay flying between fullscreen and a card.
+    var tabOverviewHero: TabOverviewHeroState?
+    /// Opacity of the overview backdrop, header, dock, and non-hero cards
+    /// during a Hero transition (1.0 when settled).
+    var tabOverviewChromeOpacity: Double = 1.0
+    /// Card currently hidden inside `TabsOverviewView` while the Hero overlay
+    /// occupies its slot.
+    var hiddenHeroTabId: String?
+    /// Measured `.global` frames of visible overview card faces, keyed by tab ID.
+    /// Kept out of `@Observable` tracking so 120 Hz horizontal deck scrolling
+    /// never invalidates the shell's view hierarchy.
+    @ObservationIgnored var tabOverviewCardFrames: [String: CGRect] = [:]
+    /// In-flight task driving Hero snapshot preparation or teardown.
+    @ObservationIgnored var tabOverviewTransitionTask: Task<Void, Never>?
+    /// Monotonic generation token invalidating stale Hero completion callbacks.
+    @ObservationIgnored var tabOverviewTransitionGeneration: Int = 0
+
+    func resetTabOverviewTransition() {
+        tabOverviewTransitionGeneration &+= 1
+        tabOverviewTransitionTask?.cancel()
+        tabOverviewTransitionTask = nil
+        tabOverviewHero = nil
+        hiddenHeroTabId = nil
+        tabOverviewChromeOpacity = 1.0
+    }
 
     // MARK: - Find
 

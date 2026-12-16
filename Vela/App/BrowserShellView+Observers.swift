@@ -241,7 +241,8 @@ extension BrowserShellView {
     @MainActor
     func handleScenePhaseChanged(_ phase: ScenePhase) {
         env.commands.setActive(owner: env.windowId, active: phase == .active)
-        guard phase == .background, showTabsOverview else { return }
+        guard phase == .background, showTabsOverview || shell.tabOverviewHero != nil else { return }
+        shell.resetTabOverviewTransition()
         homePreview = nil
         homePreviewTabId = nil
         if !tabManager.privateTabs.isEmpty || tabManager.activeTab == nil {

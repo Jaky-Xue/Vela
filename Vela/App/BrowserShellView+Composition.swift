@@ -149,6 +149,7 @@ extension BrowserShellView {
     /// sees stays moderate.
     var shellOverlays: some View {
         shellBase
+        .allowsHitTesting(!showTabsOverview && shell.tabOverviewHero == nil)
         .overlay(alignment: .bottom) {
             // The novel reader owns the screen while it is open: its own
             // header and chapter controls are the chrome. The iPad layout has
@@ -193,28 +194,40 @@ extension BrowserShellView {
             // with the window, because everything in this hierarchy already
             // provably does.
             if showTabsOverview {
-                let shellRef = shell
                 swipeBackTransformed(
                     TabsOverviewView(
                         homePreview: homePreview,
                         homePreviewTabId: homePreviewTabId,
                         keyboardInset: keyboardInsetAboveSafeArea,
-                        canHostLiveWebView: { [weak shellRef] in
-                            shellRef?.isPresented(kind: .tabsOverview) == true
+                        viewportSize: resolvedViewportFrame(for: activeTab).size,
+                        hiddenHeroTabId: shell.hiddenHeroTabId,
+                        chromeOpacity: shell.tabOverviewChromeOpacity,
+                        onCardFramesChanged: { frames in
+                            shell.tabOverviewCardFrames = frames
+                        },
+                        onActivateWithHero: { request in
+                            dismissTabsOverviewWithHero(request)
                         },
                         onClose: {
-                            showTabsOverview = false
-                            homePreview = nil
-                            homePreviewTabId = nil
+                            dismissTabsOverviewImmediately()
                         }
                     ),
                     for: .tabsOverview
                 )
-                .transition(overviewEntranceTransition)
+                .transition(shell.tabOverviewHero == nil ? overviewEntranceTransition : .identity)
                 .zIndex(20)
             }
         }
-        .animation(BrowserMotion.overview(reduceMotion), value: shell.isPresented(.tabsOverview))
+        .animation(
+            shell.tabOverviewHero == nil ? BrowserMotion.overview(reduceMotion) : nil,
+            value: shell.isPresented(.tabsOverview)
+        )
+        .overlay {
+            if let hero = shell.tabOverviewHero {
+                TabOverviewHeroOverlay(hero: hero)
+                    .zIndex(25)
+            }
+        }
         .overlay {
             // The scanner rides the same in-hierarchy rule the overview does:
             // a presented controller's geometry is the thing that wedges on

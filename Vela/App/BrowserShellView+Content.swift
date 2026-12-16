@@ -211,15 +211,12 @@ extension BrowserShellView {
                     // is a layer over it, and closing the reader reveals this
                     // exact page rather than a rebuilt one.
                     //
-                    // While the tab overview is open, the centered card can
-                    // host its live `WKWebView` as a read-only
-                    // preview. The outgoing fullscreen host also checks the
-                    // overlay state while SwiftUI finishes its transition.
-                    if showTabsOverview {
-                        (Color(cssColor: tab.pageBackground) ?? palette.surface)
-                            .ignoresSafeArea()
-                    } else if let webView = tabManager.webView(for: tab.id) {
-                        let shellRef = shell
+                    // The live `WKWebView` also stays mounted at its full
+                    // viewport size behind `TabsOverviewView` (which uses
+                    // high-res snapshots and Hero geometry transitions), so
+                    // entering or leaving the overview never moves, resizes, or
+                    // reflows the page.
+                    if let webView = tabManager.webView(for: tab.id) {
                         // 全局顶部保护 decides how the status bar strip is kept.
                         // Off, the page scrolls under the clock with an inset
                         // holding its first line clear — Safari's arrangement. On,
@@ -268,10 +265,7 @@ extension BrowserShellView {
                             // the way Safari does. Nil turns the gesture off.
                             onPullToRefresh: env.settings.preferences.pullsToRefresh
                                 ? { _ = navigationActions.reload(tab) }
-                                : nil,
-                            canHostWebView: { [weak shellRef] in
-                                shellRef?.isPresented(kind: .tabsOverview) == false
-                            }
+                                : nil
                         )
                         .id("web-\(tab.id)")
                         // 顶部保护 on: let SwiftUI end the host at the top safe
@@ -283,6 +277,16 @@ extension BrowserShellView {
                         // WebKit rather than carved out of the frame, so the
                         // document still reaches the screen's bottom edge.
                         .ignoresSafeArea(edges: protectsTop ? [.bottom, .horizontal] : .all)
+                        .background {
+                            GeometryReader { geo in
+                                let frame = geo.frame(in: .global)
+                                Color.clear
+                                    .onAppear { recordOverviewViewportFrame(frame) }
+                                    .onChange(of: frame) { _, newFrame in
+                                        recordOverviewViewportFrame(newFrame)
+                                    }
+                            }
+                        }
                         .transition(.opacity)
                     } else {
                         // A cold tab with no web view at all. Materialising happens

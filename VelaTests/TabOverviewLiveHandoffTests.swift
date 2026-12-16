@@ -2,17 +2,17 @@
 //  TabOverviewLiveHandoffTests.swift
 //  VelaTests
 //
-//  End-to-end UIWindow + WKWebView regression tests verifying:
-//  1. Live preview in `TabsOverviewView` sizes the `WKWebView` cleanly to the
-//     card face with `.identity` transforms across its entire ancestor chain
-//     (preventing WebKit remote compositing tile clipping / partial display).
-//  2. Closing `TabsOverviewView` hands the `WKWebView` back to fullscreen
-//     `WebViewContainerView` and keeps it attached in the window AFTER the
-//     0.30 s SwiftUI exit transition finishes dismantling (preventing the
-//     post-fullscreen black screen while audio continues).
-//  3. `WebViewContainerView` self-heals if its `WKWebView` is ever externally
-//     detached while on screen, and preserves normalized scroll offset across
-//     overview round-trips.
+//  End-to-end UIWindow + WKWebView regression tests verifying the Safari-style
+//  snapshot + Hero tab overview architecture:
+//  1. Opening and closing `TabsOverviewView` keeps the live `WKWebView`
+//     undisturbed at full viewport dimensions inside `WebViewContainerView`
+//     with `.identity` transform and exact scroll offset (zero reparenting,
+//     zero reflow, zero WebKit remote-tile clipping, zero black screen race).
+//  2. `TabManager.capturePreviewIfReady(for:)` stages a viewport-proportional
+//     snapshot synchronously in memory before overview presentation.
+//  3. `TabOverviewHeroState` and `ShellState.resetTabOverviewTransition()`
+//     track enter/exit geometry cleanly and invalidate stale generations.
+//  4. `WebViewContainerView` self-heals if its `WKWebView` is ever detached.
 //
 
 import SwiftUI
@@ -30,7 +30,7 @@ final class TabOverviewLiveHandoffTests: XCTestCase {
     <head>
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1">
-      <title>Live Handoff Fixture</title>
+      <title>Overview Snapshot Hero Fixture</title>
       <style>
         body { margin: 0; font-family: -apple-system, sans-serif; background: #1e3a8a; color: #ffffff; }
         .block { height: 320px; padding: 24px; box-sizing: border-box; border-bottom: 2px solid rgba(255,255,255,0.25); }
@@ -51,7 +51,7 @@ final class TabOverviewLiveHandoffTests: XCTestCase {
     </html>
     """
 
-    func testOverviewToFullscreenTransitionKeepsWebViewAttachedUncroppedAndInteractive() async throws {
+    func testOverviewKeepsFullscreenWebViewUndisturbedAndCapturesUncroppedSnapshot() async throws {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         let size = isPad ? CGSize(width: 820, height: 940) : CGSize(width: 393, height: 852)
 
@@ -59,7 +59,7 @@ final class TabOverviewLiveHandoffTests: XCTestCase {
         let fixtureURL = try await server.start().appendingPathComponent("article")
         defer { server.stop() }
 
-        let env = AppEnvironment(services: AppServices(), windowId: "LiveHandoff-" + UUID().uuidString)
+        let env = AppEnvironment(services: AppServices(), windowId: "OverviewHero-" + UUID().uuidString)
         let window = UIWindow(frame: CGRect(origin: .zero, size: size))
         window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         window.frame = CGRect(origin: .zero, size: size)
@@ -97,9 +97,8 @@ final class TabOverviewLiveHandoffTests: XCTestCase {
         }
         window.layoutIfNeeded()
 
-        XCTAssertTrue(webView.superview is WebViewContainerView, "Expected fullscreen WebViewContainerView before opening overview")
+        XCTAssertTrue(webView.superview is WebViewContainerView)
         XCTAssertEqual(webView.window, window)
-        XCTAssertTrue(webView.isUserInteractionEnabled)
         XCTAssertEqual(tab.loadState, .finished)
         XCTAssertGreaterThanOrEqual(webView.scrollView.contentSize.height, 2000)
 
@@ -108,59 +107,115 @@ final class TabOverviewLiveHandoffTests: XCTestCase {
         webView.scrollView.setContentOffset(CGPoint(x: 0, y: 180 - initialInsetTop), animated: false)
         XCTAssertEqual(webView.scrollView.contentOffset.y + initialInsetTop, 180, accuracy: 0.5)
 
-        // Open Tabs Overview with real animated presentation.
+        // Bounded live snapshot capture must stage an uncropped preview matching
+        // the web view's viewport aspect ratio before presenting the overview.
+        let snapshot = await env.tabManager.capturePreviewIfReady(
+            for: tab.id,
+            timeoutNanoseconds: 2_000_000_000
+        )
+        let captured = try XCTUnwrap(snapshot, "Expected live WKWebView snapshot before opening overview")
+        XCTAssertNotNil(env.tabManager.cachedPreview(for: tab.id))
+        let webAspect = webView.bounds.width / max(webView.bounds.height, 1)
+        let imageAspect = captured.size.width / max(captured.size.height, 1)
+        XCTAssertEqual(imageAspect, webAspect, accuracy: 0.03)
+
+        // Open Tabs Overview: the live WKWebView must stay untouched at full
+        // viewport size behind the snapshot overview (zero reparenting/reflow).
         withAnimation(BrowserMotion.overview(false)) {
             shell.present(.tabsOverview)
         }
-        try await Task.sleep(nanoseconds: 400_000_000)
+        try await Task.sleep(nanoseconds: 300_000_000)
         window.layoutIfNeeded()
 
-        // Verify the centered card hosts the live WKWebView with exact card bounds
-        // and `.identity` transforms up its entire ancestor chain (no tile clipping).
-        let card = try XCTUnwrap(
-            webView.superview as? MiniWindowWebContainerView,
-            "Expected centered overview card to host live WKWebView"
-        )
         XCTAssertEqual(webView.window, window)
-        XCTAssertFalse(webView.isUserInteractionEnabled, "Overview preview must be read-only so card gestures do not conflict")
-        XCTAssertEqual(webView.frame, card.bounds)
-        XCTAssertGreaterThan(webView.bounds.width, 160)
-        XCTAssertLessThan(webView.bounds.width, size.width)
-        XCTAssertGreaterThan(webView.bounds.height, 200)
+        XCTAssertTrue(
+            webView.superview is WebViewContainerView,
+            "Live WKWebView must remain in fullscreen WebViewContainerView while overview is open"
+        )
+        XCTAssertEqual(webView.bounds.width, size.width, accuracy: 1.0)
+        XCTAssertEqual(webView.transform, .identity)
 
-        var cursor: UIView? = webView
-        while let current = cursor, current !== window {
-            XCTAssertEqual(
-                current.transform,
-                .identity,
-                "Ancestor \(type(of: current)) had non-identity transform \(current.transform), which clips WebKit remote tiles"
-            )
-            cursor = current.superview
-        }
-
-        // Dismiss Tabs Overview (triggers the 0.30 s SwiftUI exit transition
-        // that previously stole and orphaned the WKWebView into a black screen).
+        // Dismiss Tabs Overview and verify the page is immediately interactive
+        // with its exact scroll position preserved.
         withAnimation(BrowserMotion.overview(false)) {
             shell.dismiss(kind: .tabsOverview)
         }
-
-        // Check after 550 ms (well past the 0.30 s exit transition and dismantleUIView).
-        try await Task.sleep(nanoseconds: 550_000_000)
+        try await Task.sleep(nanoseconds: 450_000_000)
         window.layoutIfNeeded()
 
-        XCTAssertEqual(webView.window, window, "WKWebView must remain attached to window after overview exit transition completes")
-        XCTAssertTrue(
-            webView.superview is WebViewContainerView,
-            "WKWebView must remain inside fullscreen WebViewContainerView after overview dismantles, got \(String(describing: webView.superview))"
-        )
-        XCTAssertTrue(webView.isUserInteractionEnabled, "Fullscreen WKWebView must restore user interaction")
+        XCTAssertEqual(webView.window, window)
+        XCTAssertTrue(webView.superview is WebViewContainerView)
+        XCTAssertTrue(webView.isUserInteractionEnabled)
         XCTAssertFalse(webView.isHidden)
         XCTAssertEqual(webView.alpha, 1.0, accuracy: 0.001)
         XCTAssertEqual(webView.transform, .identity)
         XCTAssertEqual(webView.bounds.width, size.width, accuracy: 1.0)
 
         let restoredDocOffset = webView.scrollView.contentOffset.y + webView.scrollView.contentInset.top
-        XCTAssertEqual(restoredDocOffset, 180, accuracy: 4.0, "Normalized document scroll offset should survive overview round-trip")
+        XCTAssertEqual(restoredDocOffset, 180, accuracy: 2.0)
+    }
+
+    func testHeroTransitionStateInterpolatesBetweenCardAndFullscreenAndResetsCleanly() {
+        let fullscreen = CGRect(x: 0, y: 0, width: 393, height: 852)
+        let card = CGRect(x: 66.5, y: 150, width: 260, height: 564)
+
+        var enterHero = TabOverviewHeroState(
+            id: UUID(),
+            tabId: "tab-1",
+            direction: .entering,
+            image: nil,
+            pageBackground: .black,
+            isBlurred: false,
+            isHome: false,
+            isPrivate: false,
+            sourceFrame: fullscreen,
+            targetFrame: card,
+            sourceCornerRadius: 0,
+            targetCornerRadius: 20,
+            isExpandedToTarget: false
+        )
+        XCTAssertEqual(enterHero.currentFrame, fullscreen)
+        XCTAssertEqual(enterHero.currentCornerRadius, 0)
+        XCTAssertEqual(enterHero.cardReferenceSize, card.size)
+
+        enterHero.isExpandedToTarget = true
+        XCTAssertEqual(enterHero.currentFrame, card)
+        XCTAssertEqual(enterHero.currentCornerRadius, 20)
+
+        var exitHero = TabOverviewHeroState(
+            id: UUID(),
+            tabId: "tab-1",
+            direction: .exiting,
+            image: nil,
+            pageBackground: .black,
+            isBlurred: false,
+            isHome: false,
+            isPrivate: false,
+            sourceFrame: card,
+            targetFrame: fullscreen,
+            sourceCornerRadius: 20,
+            targetCornerRadius: 0,
+            isExpandedToTarget: false
+        )
+        XCTAssertEqual(exitHero.currentFrame, card)
+        XCTAssertEqual(exitHero.currentCornerRadius, 20)
+        XCTAssertEqual(exitHero.cardReferenceSize, card.size)
+
+        exitHero.isExpandedToTarget = true
+        XCTAssertEqual(exitHero.currentFrame, fullscreen)
+        XCTAssertEqual(exitHero.currentCornerRadius, 0)
+
+        let shell = ShellState()
+        let initialGeneration = shell.tabOverviewTransitionGeneration
+        shell.tabOverviewHero = exitHero
+        shell.hiddenHeroTabId = "tab-1"
+        shell.tabOverviewChromeOpacity = 0.0
+
+        shell.resetTabOverviewTransition()
+        XCTAssertEqual(shell.tabOverviewTransitionGeneration, initialGeneration + 1)
+        XCTAssertNil(shell.tabOverviewHero)
+        XCTAssertNil(shell.hiddenHeroTabId)
+        XCTAssertEqual(shell.tabOverviewChromeOpacity, 1.0)
     }
 
     func testFullscreenContainerSelfHealsIfWebViewIsExternallyDetached() {
@@ -173,18 +228,11 @@ final class TabOverviewLiveHandoffTests: XCTestCase {
         container.layoutIfNeeded()
         XCTAssertTrue(webView.superview === container)
 
-        // Simulate an external preview detaching the web view unexpectedly.
+        // Simulate an external view detaching the web view unexpectedly.
         webView.removeFromSuperview()
         XCTAssertNil(webView.superview)
 
-        // An outgoing fullscreen host must not reclaim a detached web view.
-        container.canHostWebView = { false }
-        container.setNeedsLayout()
-        container.layoutIfNeeded()
-        XCTAssertNil(webView.superview)
-
-        // The current fullscreen host self-heals on its next layout pass.
-        container.canHostWebView = { true }
+        // The fullscreen host self-heals on its next layout pass.
         container.setNeedsLayout()
         container.layoutIfNeeded()
         XCTAssertTrue(webView.superview === container)

@@ -109,7 +109,6 @@ struct WebViewHost: UIViewRepresentable {
     /// the top inset here is owned by the container (`updateTopLayout`), which
     /// would fight it on every layout pass.
     var onPullToRefresh: (() -> Void)? = nil
-    var canHostWebView: @MainActor () -> Bool = { true }
 
     func makeUIView(context: Context) -> WebViewContainerView {
         let container = WebViewContainerView()
@@ -118,8 +117,6 @@ struct WebViewHost: UIViewRepresentable {
     }
 
     func updateUIView(_ container: WebViewContainerView, context: Context) {
-        container.canHostWebView = canHostWebView
-        guard canHostWebView() else { return }
         // Restart the observation whenever the hosted web view changes, which
         // happens when a tab is discarded and rebuilt.
         if context.coordinator.observedWebView !== webView {
@@ -496,9 +493,6 @@ final class WebViewContainerView: UIView {
     private var lastKeyboardFrameOnScreen: CGRect?
     private var keyboardBottomInset: CGFloat = 0
 
-    private var pendingRestoredDocumentOffsetY: CGFloat?
-    var canHostWebView: @MainActor () -> Bool = { true }
-
     override func didMoveToWindow() {
         super.didMoveToWindow()
         safeAreaObservation?.invalidate()
@@ -514,10 +508,8 @@ final class WebViewContainerView: UIView {
             removeKeyboardObservers()
             lastKeyboardFrameOnScreen = nil
         }
-        guard canHostWebView() else { return }
         updateTopLayout()
         applyKeyboardBottomInset(animatedDuration: 0)
-        restorePendingDocumentOffsetIfReady()
     }
 
     deinit {
@@ -531,14 +523,12 @@ final class WebViewContainerView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        guard canHostWebView() else { return }
         // The container's position and the window's safe area can change
         // without a window change: rotation, a call banner, the status bar
         // coming back from a fullscreen video, a Stage Manager resize.
         healDetachedWebViewIfNeeded()
         updateTopLayout()
         applyKeyboardBottomInset(animatedDuration: 0)
-        restorePendingDocumentOffsetIfReady()
     }
 
     /// Resolves both halves of the top layout from the window.
@@ -602,7 +592,6 @@ final class WebViewContainerView: UIView {
     /// Re-adding the same instance when it is already a subview would reset its
     /// frame and, on a web view mid-load, can drop the current input connection.
     func attach(_ webView: WKWebView) {
-        guard canHostWebView() else { return }
         if attachedWebView === webView, webView.superview === self {
             return
         }
@@ -612,9 +601,6 @@ final class WebViewContainerView: UIView {
         } else {
             detachWebView()
         }
-
-        (webView.superview as? MiniWindowWebContainerView)?.detachWebView()
-        pendingRestoredDocumentOffsetY = MiniWindowWebContainerView.consumeSavedDocumentOffset(for: webView)
 
         webView.removeFromSuperview()
         webView.isHidden = false
@@ -648,20 +634,6 @@ final class WebViewContainerView: UIView {
         attachedWebView = nil
         topConstraint = nil
         attach(webView)
-    }
-
-    private func restorePendingDocumentOffsetIfReady() {
-        guard let docY = pendingRestoredDocumentOffsetY,
-              bounds.width > 1,
-              bounds.height > 1,
-              let webView = attachedWebView,
-              webView.superview === self,
-              abs(webView.bounds.width - bounds.width) <= 1.0 else {
-            return
-        }
-        pendingRestoredDocumentOffsetY = nil
-        let targetY = docY - webView.scrollView.contentInset.top
-        webView.scrollView.setContentOffset(CGPoint(x: 0, y: targetY), animated: false)
     }
 
     private func installKeyboardObserversIfNeeded() {

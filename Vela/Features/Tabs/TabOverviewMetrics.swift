@@ -56,18 +56,26 @@ enum TabOverviewMetrics {
         var shouldCenterHorizontally: Bool
     }
 
-    /// Card aspect ratio (width / height) coordinated with the screen/window
-    /// proportion rather than clamped to a chunky near-square.
+    struct SnapshotLayout: Equatable {
+        /// Uniformly scaled image size placed top-centered inside the card face.
+        var drawSize: CGSize
+        /// Whether the rendered image covers the card's full height.
+        var fillsCardHeight: Bool
+    }
+
+    /// Card aspect ratio (width / height) matching the real web viewport
+    /// proportion across iPhone and iPad in both orientations so snapshots and
+    /// Hero transitions land pixel-for-pixel without horizontal cropping.
     static func cardAspect(
         containerSize: CGSize,
         isRegularWidth: Bool
     ) -> CGFloat {
         guard containerSize.width > 1, containerSize.height > 1 else {
-            return isRegularWidth ? 0.72 : 0.58
+            return isRegularWidth ? 0.72 : 0.48
         }
         let ratio = containerSize.width / containerSize.height
-        let lower: CGFloat = isRegularWidth ? 0.62 : 0.55
-        let upper: CGFloat = 1.35
+        let lower: CGFloat = 0.42
+        let upper: CGFloat = 2.25
         return min(upper, max(lower, ratio))
     }
 
@@ -132,12 +140,15 @@ enum TabOverviewMetrics {
 
         let maxFaceHeight = max(160, safeHeight - headerAllowance - (isRegularWidth ? 56 : 44))
         let widthFraction: CGFloat
+        let maxCardWidthCap: CGFloat
         if isRegularWidth {
-            widthFraction = isLandscape ? 0.46 : 0.56
+            widthFraction = isLandscape ? 0.48 : 0.56
+            maxCardWidthCap = isLandscape ? 560 : 540
         } else {
-            widthFraction = isLandscape ? 0.58 : 0.74
+            widthFraction = isLandscape ? 0.62 : 0.74
+            maxCardWidthCap = isLandscape ? 460 : 340
         }
-        let targetWidth = min(safeWidth * widthFraction, isRegularWidth ? 540 : 340)
+        let targetWidth = min(safeWidth * widthFraction, maxCardWidthCap)
         let widthFromHeight = maxFaceHeight * aspect
         let cardWidth = max(168, min(targetWidth, widthFromHeight))
         let faceHeight = cardWidth / max(aspect, 0.1)
@@ -371,19 +382,70 @@ enum TabOverviewMetrics {
         return remaining[min(index, remaining.count - 1)]
     }
 
-    /// Resolves the logical viewport size and uniform scale factor used to
-    /// present a live `WKWebView` inside a mini-window card without triggering
-    /// CSS width reflow on entering or leaving the overview.
-    static func miniWindowViewportTransform(
-        cardFaceSize: CGSize,
-        viewportSize: CGSize
-    ) -> (logicalSize: CGSize, scale: CGFloat) {
-        let safeCardWidth = max(cardFaceSize.width, 1)
-        let safeCardHeight = max(cardFaceSize.height, 1)
-        let targetViewportWidth = max(viewportSize.width, safeCardWidth)
-        let scale = min(1.0, max(0.25, safeCardWidth / targetViewportWidth))
-        let logicalWidth = safeCardWidth / scale
-        let logicalHeight = safeCardHeight / scale
-        return (CGSize(width: logicalWidth, height: logicalHeight), scale)
+    /// Computes anti-crop image draw geometry inside a card face.
+    ///
+    /// - Same-orientation snapshots whose aspect ratio matches the card (or
+    ///   differs by <= 8% due to status-bar strip changes) fill edge-to-edge
+    ///   without visible gaps.
+    /// - Cross-orientation snapshots (e.g. a landscape capture viewed after
+    ///   rotating to portrait, or vice versa) fit cleanly to the full card
+    ///   width from the top edge so left and right page content is never
+    ///   clipped; any lower uncovered band shows the tab's page background.
+    static func snapshotLayout(
+        imageSize: CGSize,
+        cardSize: CGSize
+    ) -> SnapshotLayout {
+        guard imageSize.width > 0.5, imageSize.height > 0.5,
+              cardSize.width > 0.5, cardSize.height > 0.5 else {
+            return SnapshotLayout(drawSize: cardSize, fillsCardHeight: true)
+        }
+        let imageAspect = imageSize.width / imageSize.height
+        let cardAspect = cardSize.width / cardSize.height
+        let relativeRatio = imageAspect / cardAspect
+
+        if relativeRatio > 1.0 && relativeRatio <= 1.08 {
+            let drawHeight = cardSize.height
+            let drawWidth = drawHeight * imageAspect
+            return SnapshotLayout(
+                drawSize: CGSize(width: drawWidth, height: drawHeight),
+                fillsCardHeight: true
+            )
+        }
+
+        let drawWidth = cardSize.width
+        let drawHeight = drawWidth / imageAspect
+        return SnapshotLayout(
+            drawSize: CGSize(width: drawWidth, height: drawHeight),
+            fillsCardHeight: drawHeight >= cardSize.height - 0.5
+        )
+    }
+
+    /// Estimates the centered card face rect in window coordinates when
+    /// entering the tab overview before the scroll deck reports its live frame.
+    static func estimatedCenteredCardFrame(
+        windowFrame: CGRect,
+        safeTop: CGFloat,
+        safeBottom: CGFloat,
+        isRegularWidth: Bool,
+        headerAllowance: CGFloat = 34
+    ) -> CGRect {
+        let topBarAllowance: CGFloat = isRegularWidth ? 64 : 58
+        let bottomDockAllowance: CGFloat = isRegularWidth ? 16 : 68
+        let deckOriginY = windowFrame.minY + safeTop + topBarAllowance
+        let deckHeight = max(
+            220,
+            windowFrame.height - safeTop - safeBottom - topBarAllowance - bottomDockAllowance
+        )
+        let available = CGSize(width: windowFrame.width, height: deckHeight)
+        let sizing = deckCardSizing(
+            availableSize: available,
+            containerSize: windowFrame.size,
+            isRegularWidth: isRegularWidth,
+            headerAllowance: headerAllowance
+        )
+        let x = windowFrame.minX + (windowFrame.width - sizing.cardWidth) / 2
+        let cellTopY = deckOriginY + (deckHeight - sizing.cellHeight) / 2
+        let faceY = cellTopY + headerAllowance
+        return CGRect(x: x, y: faceY, width: sizing.cardWidth, height: sizing.faceHeight)
     }
 }

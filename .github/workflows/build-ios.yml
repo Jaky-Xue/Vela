@@ -154,33 +154,12 @@ jobs:
               -skip-testing:VelaTests/CompletionRegressionTests/testGMFetchStreamsAndBinaryUploadsAndDownloadAcknowledgesSavedFile
               -skip-testing:VelaTests/UIAndFilterRegressionTests/testInvalidCustomRuleDoesNotReplaceActiveSnapshot
           - device: iPad
-            label: iPad-navigation
+            label: iPad-integration
             selection: >-
               -only-testing:VelaTests/WebNavigationIntegrationTests
-              -skip-testing:VelaTests/WebNavigationIntegrationTests/testClearingTheOldStoreDoesNotAffectTheNewSession
-              -skip-testing:VelaTests/WebNavigationIntegrationTests/testEndingAPrivateSessionClearsItsStore
-              -skip-testing:VelaTests/WebNavigationIntegrationTests/testANewPrivateSessionGetsAFreshStoreAfterEnding
-              -skip-testing:VelaTests/WebNavigationIntegrationTests/testDuplicatePrivateStoreCleanupIsANoOp
-              -skip-testing:VelaTests/WebNavigationIntegrationTests/testPrivateTabsShareCookies
-              -skip-testing:VelaTests/WebNavigationIntegrationTests/testPrivateTabsShareOneDataStore
-          - device: iPad
-            label: iPad-privacy
-            selection: >-
-              -only-testing:VelaTests/WebNavigationIntegrationTests/testClearingTheOldStoreDoesNotAffectTheNewSession
-              -only-testing:VelaTests/WebNavigationIntegrationTests/testEndingAPrivateSessionClearsItsStore
-              -only-testing:VelaTests/WebNavigationIntegrationTests/testANewPrivateSessionGetsAFreshStoreAfterEnding
-              -only-testing:VelaTests/WebNavigationIntegrationTests/testDuplicatePrivateStoreCleanupIsANoOp
-              -only-testing:VelaTests/WebNavigationIntegrationTests/testPrivateTabsShareCookies
-              -only-testing:VelaTests/WebNavigationIntegrationTests/testPrivateTabsShareOneDataStore
-          - device: iPad
-            label: iPad-showcase
-            selection: "-only-testing:VelaTests/ShowcaseScreenshotTests"
-          - device: iPad
-            label: iPad-script-streaming
-            selection: "-only-testing:VelaTests/CompletionRegressionTests/testGMFetchStreamsAndBinaryUploadsAndDownloadAcknowledgesSavedFile"
-          - device: iPad
-            label: iPad-filter
-            selection: "-only-testing:VelaTests/UIAndFilterRegressionTests/testInvalidCustomRuleDoesNotReplaceActiveSnapshot"
+              -only-testing:VelaTests/ShowcaseScreenshotTests
+              -only-testing:VelaTests/CompletionRegressionTests/testGMFetchStreamsAndBinaryUploadsAndDownloadAcknowledgesSavedFile
+              -only-testing:VelaTests/UIAndFilterRegressionTests/testInvalidCustomRuleDoesNotReplaceActiveSnapshot
     # The same image as the build, for the same SDK reason — and because a test
     # that passes against one SDK says nothing about the other.
     runs-on: ${{ inputs.runner || 'macos-26' }}

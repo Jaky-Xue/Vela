@@ -223,6 +223,10 @@ public final class TabManager {
     /// on disk as well, so a restored session's cold tabs show the page they
     /// were left on.
     private let previews = TabPreviewStore()
+    /// Monotonic token incremented whenever a fresh preview image enters the
+    /// cache so visible overview cards refresh automatically if a snapshot
+    /// finishes after initial render.
+    public private(set) var previewVersion: Int = 0
 
     /// Memory-only preview lookup for immediate synchronous renders without disk I/O.
     public func cachedPreview(for tabId: String) -> UIImage? {
@@ -238,9 +242,12 @@ public final class TabManager {
         await previews.imageAsync(for: tabId)
     }
 
-    /// Keeps a page picture for the overview, downscaled to card size.
+    /// Keeps a page picture for the overview, high-resolution in memory and
+    /// compact on disk.
     public func storePreview(_ image: UIImage, for tabId: String) {
         guard let tab = tab(id: tabId) else { return }
+        previews.stageMemoryImage(image, for: tabId)
+        previewVersion &+= 1
         previews.store(
             image,
             for: tabId,
@@ -256,12 +263,78 @@ public final class TabManager {
     /// with a blank frame on this WebKit, and a stored blank would be worse
     /// than the icon placeholder it replaced.
     public func capturePreview(for tabId: String) {
-        guard webViews[tabId]?.window != nil else { return }
+        guard let webView = webViews[tabId],
+              webView.window != nil,
+              webView.bounds.width > 1,
+              webView.bounds.height > 1 else { return }
         capturePreview(for: tabId) { webView in
-            await withCheckedContinuation { continuation in
-                webView.takeSnapshot(with: nil) { image, _ in continuation.resume(returning: image) }
+            let config = WKSnapshotConfiguration()
+            config.rect = webView.bounds
+            config.afterScreenUpdates = false
+            return await withCheckedContinuation { continuation in
+                webView.takeSnapshot(with: config) { image, _ in continuation.resume(returning: image) }
             }
         }
+    }
+
+    @MainActor
+    private final class SnapshotContinuationGate {
+        private var continuation: CheckedContinuation<UIImage?, Never>?
+
+        init(_ continuation: CheckedContinuation<UIImage?, Never>) {
+            self.continuation = continuation
+        }
+
+        func resume(with image: UIImage?) {
+            guard let continuation else { return }
+            self.continuation = nil
+            continuation.resume(returning: image)
+        }
+    }
+
+    /// Captures a fresh snapshot of `tabId` bounded by `timeoutNanoseconds` so
+    /// the overview Hero entrance always begins with the exact live viewport
+    /// frame without ever stalling the UI.
+    public func capturePreviewIfReady(
+        for tabId: String,
+        timeoutNanoseconds: UInt64 = 120_000_000
+    ) async -> UIImage? {
+        guard let tab = tab(id: tabId),
+              let webView = webViews[tabId],
+              webView.window != nil,
+              webView.bounds.width > 1,
+              webView.bounds.height > 1 else {
+            return cachedPreview(for: tabId)
+        }
+
+        let revision = previews.revision(for: tabId)
+        let mayPersist = persistsSession && tab.privacyMode != .private
+        let config = WKSnapshotConfiguration()
+        config.rect = webView.bounds
+        config.afterScreenUpdates = false
+
+        let captured: UIImage? = await withCheckedContinuation { continuation in
+            let gate = SnapshotContinuationGate(continuation)
+            let timeoutTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: timeoutNanoseconds)
+                gate.resume(with: nil)
+            }
+            webView.takeSnapshot(with: config) { [weak self, weak tab] image, _ in
+                timeoutTask.cancel()
+                if let image, let self, let tab, self.tab(id: tabId) === tab {
+                    self.previews.stageMemoryImage(image, for: tabId, expectedRevision: revision)
+                    self.previewVersion &+= 1
+                    self.previews.store(
+                        image,
+                        for: tabId,
+                        persistToDisk: mayPersist && self.persistsSession && tab.privacyMode != .private,
+                        expectedRevision: revision
+                    )
+                }
+                gate.resume(with: image)
+            }
+        }
+        return captured ?? cachedPreview(for: tabId)
     }
 
     /// Capture identity and storage revision before WebKit's asynchronous reply.
@@ -278,6 +351,9 @@ public final class TabManager {
             await self.previews.store(image, for: tabId,
                                      persistToDisk: mayPersist && self.persistsSession && tab.privacyMode != .private,
                                      expectedRevision: revision).value
+            if self.tab(id: tabId) === tab {
+                self.previewVersion &+= 1
+            }
         }
     }
 

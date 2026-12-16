@@ -100,6 +100,12 @@ enum BrowserMotion {
     /// the same rule.
     static func overview(_ reduced: Bool) -> Animation { reduced ? quiet : overviewCurve }
 
+    /// Bidirectional Safari-style Hero zoom between fullscreen viewport and a
+    /// tab overview card: crisp, restrained spring with zero bounce.
+    static func overviewHero(_ reduced: Bool) -> Animation {
+        reduced ? quiet : .spring(response: 0.36, dampingFraction: 0.90)
+    }
+
     /// The main surface changing: home ↔ page, page ↔ error, and the page
     /// yielding to the reader.
     static func surface(_ reduced: Bool) -> Animation { reduced ? quiet : surfaceCurve }

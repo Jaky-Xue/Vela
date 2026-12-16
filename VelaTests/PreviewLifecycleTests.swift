@@ -93,4 +93,30 @@ final class PreviewLifecycleTests: XCTestCase {
         let file = base.appendingPathComponent("Vela/TabPreviews/\(tab.id).jpg")
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
+
+    func testHighResMemoryImageIsKeptWhileDiskCopyIsDownscaled() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = TabPreviewStore(directoryOverride: directory)
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let largeSource = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 2400), format: format).image { ctx in
+            UIColor.systemBlue.setFill()
+            ctx.cgContext.fill(CGRect(x: 0, y: 0, width: 1200, height: 2400))
+        }
+
+        await store.store(largeSource, for: "hd-tab", persistToDisk: true).value
+        await store.flushFileOperations()
+
+        let memoryImage = try XCTUnwrap(store.cachedImage(for: "hd-tab"))
+        let memoryLongEdge = max(memoryImage.size.width * memoryImage.scale, memoryImage.size.height * memoryImage.scale)
+        XCTAssertEqual(memoryLongEdge, TabPreviewStore.memoryMaximumPixelEdge, accuracy: 2.0)
+
+        let diskURL = directory.appendingPathComponent("hd-tab.jpg")
+        let diskImage = try XCTUnwrap(UIImage(contentsOfFile: diskURL.path))
+        let diskLongEdge = max(diskImage.size.width * diskImage.scale, diskImage.size.height * diskImage.scale)
+        XCTAssertEqual(diskLongEdge, TabPreviewStore.diskMaximumPixelEdge, accuracy: 2.0)
+    }
 }
