@@ -69,7 +69,7 @@ extension BrowserShellView {
             if usesPadLayout {
                 padRoot
             } else {
-                swipeBackTransformed(contentSurface)
+                contentSurface
             }
         }
         .background { safeAreaReader }

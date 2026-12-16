@@ -21,7 +21,7 @@ extension BrowserShellView {
         // top content inset is what keeps its first line clear of the bar
         // rather than a layout row pushing the whole document down.
         ZStack(alignment: .top) {
-            swipeBackTransformed(contentSurface)
+            contentSurface
 
             if !omnibox.isEditing, novelSession == nil {
                 let hideForOverview = showTabsOverview || shell.tabOverviewHero != nil

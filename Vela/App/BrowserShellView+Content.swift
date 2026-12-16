@@ -123,59 +123,61 @@ extension BrowserShellView {
             Group {
                 switch baseSurface {
                 case .home:
-                    Group {
-                        if env.settings.customHome.isCustomActive(isPrivate: tab.privacyMode == .private) {
-                            CustomHomeWebView(
-                                settings: env.settings,
-                                isPrivate: tab.privacyMode == .private,
-                                onNavigate: { url in navigate(to: url, in: tab) },
-                                onOpenInNewTab: { url in
-                                    tabManager.openTab(
-                                        url: url,
-                                        privacyMode: tab.privacyMode,
-                                        openSource: .shortcut,
-                                        activate: !env.settings.preferences.openNewTabsInBackground
-                                    )
-                                },
-                                onSearch: { query in
-                                    if let url = env.settings.preferences.searchEngine.activeEngine.searchUrl(for: query) {
-                                        navigate(to: url, in: tab)
+                    swipeBackTransformed(
+                        Group {
+                            if env.settings.customHome.isCustomActive(isPrivate: tab.privacyMode == .private) {
+                                CustomHomeWebView(
+                                    settings: env.settings,
+                                    isPrivate: tab.privacyMode == .private,
+                                    onNavigate: { url in navigate(to: url, in: tab) },
+                                    onOpenInNewTab: { url in
+                                        tabManager.openTab(
+                                            url: url,
+                                            privacyMode: tab.privacyMode,
+                                            openSource: .shortcut,
+                                            activate: !env.settings.preferences.openNewTabsInBackground
+                                        )
+                                    },
+                                    onSearch: { query in
+                                        if let url = env.settings.preferences.searchEngine.activeEngine.searchUrl(for: query) {
+                                            navigate(to: url, in: tab)
+                                        }
+                                    },
+                                    onChromeSwipe: { translation in
+                                        guard canDragChromeAway else { return }
+                                        if translation < -48 {
+                                            setChromeHidden(true)
+                                        } else if translation > 48 {
+                                            setChromeHidden(false)
+                                        }
+                                    },
+                                    onOpenSettings: {
+                                        openSettings(.appearance)
+                                    },
+                                    onSwitchToNative: {
+                                        env.settings.updateCustomHome { $0.mode = .native }
                                     }
-                                },
-                                onChromeSwipe: { translation in
-                                    guard canDragChromeAway else { return }
-                                    if translation < -48 {
-                                        setChromeHidden(true)
-                                    } else if translation > 48 {
-                                        setChromeHidden(false)
+                                )
+                            } else {
+                                NewTabHomeView(
+                                    settings: env.settings,
+                                    favoritesService: tab.privacyMode == .private
+                                        ? env.services.privateHomeFavorites : env.homeFavorites,
+                                    tabManager: tabManager,
+                                    isPrivate: tab.privacyMode == .private,
+                                    onNavigate: { url in navigate(to: url, in: tab) },
+                                    onChromeSwipe: { translation in
+                                        guard canDragChromeAway else { return }
+                                        if translation < -48 {
+                                            setChromeHidden(true)
+                                        } else if translation > 48 {
+                                            setChromeHidden(false)
+                                        }
                                     }
-                                },
-                                onOpenSettings: {
-                                    openSettings(.appearance)
-                                },
-                                onSwitchToNative: {
-                                    env.settings.updateCustomHome { $0.mode = .native }
-                                }
-                            )
-                        } else {
-                            NewTabHomeView(
-                                settings: env.settings,
-                                favoritesService: tab.privacyMode == .private
-                                    ? env.services.privateHomeFavorites : env.homeFavorites,
-                                tabManager: tabManager,
-                                isPrivate: tab.privacyMode == .private,
-                                onNavigate: { url in navigate(to: url, in: tab) },
-                                onChromeSwipe: { translation in
-                                    guard canDragChromeAway else { return }
-                                    if translation < -48 {
-                                        setChromeHidden(true)
-                                    } else if translation > 48 {
-                                        setChromeHidden(false)
-                                    }
-                                }
-                            )
+                                )
+                            }
                         }
-                    }
+                    )
                     .id("home-\(tab.id)-\(env.settings.customHome.mode.rawValue)")
                     .safeAreaInset(edge: .top) { padTopClearance }
                     .safeAreaInset(edge: .bottom) {
@@ -189,15 +191,17 @@ extension BrowserShellView {
                     // the web view, but the web view is kept: it is what the
                     // retry re-uses, and it holds whatever the process still has.
                     if let failure = tab.lastFailure {
-                        WebPageErrorView(
-                            failure: failure,
-                            canGoBack: tabManager.webView(for: tab.id)?.canGoBack ?? false,
-                            onReload: { retry(tab) },
-                            onGoBack: {
-                                env.webCoordinator.goBack()
-                            },
-                            onCopyAddress: {},
-                            onHome: { goHome(tab) }
+                        swipeBackTransformed(
+                            WebPageErrorView(
+                                failure: failure,
+                                canGoBack: tabManager.webView(for: tab.id)?.canGoBack ?? false,
+                                onReload: { retry(tab) },
+                                onGoBack: {
+                                    env.webCoordinator.goBack()
+                                },
+                                onCopyAddress: {},
+                                onHome: { goHome(tab) }
+                            )
                         )
                         .id("error-\(tab.id)-\(tab.navigationSerial)")
                         .safeAreaInset(edge: .top) { padTopClearance }
@@ -224,50 +228,55 @@ extension BrowserShellView {
                         // strip shows the surface colour, so the page never paints
                         // there at all.
                         let protectsTop = env.settings.preferences.topProtectionEnabled
-                        WebViewHost(
-                            webView: webView,
-                            // Where the page's content should start, measured from
-                            // the window's top edge. The host subtracts its own
-                            // position and reserves the uncovered status-bar strip
-                            // when protection is on, so this value is absolute
-                            // rather than a scroll inset.
-                            //
-                            // On the iPad layout the page normally runs under the
-                            // floating top bar; 顶部保护 adds the status-bar strip
-                            // on top of that. The bar itself still floats over the
-                            // page, so the content offset always includes its
-                            // height.
-                            topContentOffset: usesPadLayout
-                                ? padTopChromeHeight
-                                : safeTop,
-                            protectsStatusBar: protectsTop,
-                            statusBarStrip: safeTop,
-                            // The page is full bleed: it paints to the
-                            // screen's bottom edge and its own bottom UI —
-                            // a fixed footer, a sheet's last row — reaches
-                            // the edge. The bar floats over it and the page
-                            // shows through the glass; nothing is reserved
-                            // for the bar underneath the page.
-                            //
-                            // Behind the page while it bounces. Chrome keeps its
-                            // own palette surface rather than sampling this color.
-                            pageColor: Color(cssColor: tab.pageBackground) ?? palette.surface,
-                            // Applied when the view is actually attached: an
-                            // off-screen web view has no zoomable geometry.
-                            allowsGestureZoom: env.settings.preferences.allowsPinchZoom,
-                            onScroll: { offset in
-                                handleScroll(offset: offset)
-                            },
-                            onProgress: { progress in
-                                env.tabManager.updateProgress(progress, id: tab.id)
-                            },
-                            // 下拉刷新: the page pulled past its top reloads,
-                            // the way Safari does. Nil turns the gesture off.
-                            onPullToRefresh: env.settings.preferences.pullsToRefresh
-                                ? { _ = navigationActions.reload(tab) }
-                                : nil
+                        // Apply edge-swipe-back inside `.ignoresSafeArea(...)` so
+                        // non-identity swipe transforms never invalidate safe-area
+                        // propagation or shrink `WebViewHost` above the bottom edge.
+                        swipeBackTransformed(
+                            WebViewHost(
+                                webView: webView,
+                                // Where the page's content should start, measured from
+                                // the window's top edge. The host subtracts its own
+                                // position and reserves the uncovered status-bar strip
+                                // when protection is on, so this value is absolute
+                                // rather than a scroll inset.
+                                //
+                                // On the iPad layout the page normally runs under the
+                                // floating top bar; 顶部保护 adds the status-bar strip
+                                // on top of that. The bar itself still floats over the
+                                // page, so the content offset always includes its
+                                // height.
+                                topContentOffset: usesPadLayout
+                                    ? padTopChromeHeight
+                                    : safeTop,
+                                protectsStatusBar: protectsTop,
+                                statusBarStrip: safeTop,
+                                // The page is full bleed: it paints to the
+                                // screen's bottom edge and its own bottom UI —
+                                // a fixed footer, a sheet's last row — reaches
+                                // the edge. The bar floats over it and the page
+                                // shows through the glass; nothing is reserved
+                                // for the bar underneath the page.
+                                //
+                                // Behind the page while it bounces. Chrome keeps its
+                                // own palette surface rather than sampling this color.
+                                pageColor: Color(cssColor: tab.pageBackground) ?? palette.surface,
+                                // Applied when the view is actually attached: an
+                                // off-screen web view has no zoomable geometry.
+                                allowsGestureZoom: env.settings.preferences.allowsPinchZoom,
+                                onScroll: { offset in
+                                    handleScroll(offset: offset)
+                                },
+                                onProgress: { progress in
+                                    env.tabManager.updateProgress(progress, id: tab.id)
+                                },
+                                // 下拉刷新: the page pulled past its top reloads,
+                                // the way Safari does. Nil turns the gesture off.
+                                onPullToRefresh: env.settings.preferences.pullsToRefresh
+                                    ? { _ = navigationActions.reload(tab) }
+                                    : nil
+                            )
+                            .id("web-\(tab.id)")
                         )
-                        .id("web-\(tab.id)")
                         // 顶部保护 on: let SwiftUI end the host at the top safe
                         // area, so the page cannot paint under the clock
                         // regardless of what the window's inset reports say. Off:

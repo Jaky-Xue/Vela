@@ -286,29 +286,49 @@ final class EdgeSwipeBackTests: XCTestCase {
             .compactMap { $0 as? UIWindowScene }.first
         defer { window.isHidden = true }
 
-        // Verify both idle (progress == 0) and active swipe (progress == 0.5)
-        // let an edge-to-edge child render into the bottom safe area without
-        // clipping to the safe-area container bounds.
-        for (label, progress, sampleX, sampleY) in [
-            ("idle", CGFloat(0), Int(size.width / 2), Int(size.height - 6)),
-            ("active-swipe", CGFloat(0.5), Int(size.width - 20), Int(size.height - 20))
-        ] {
+        // 1. Verify an outer EdgeSwipeBackSurfaceModifier at rest (progress == 0)
+        //    never clips an inner `.ignoresSafeArea(.bottom)` child (matching
+        //    overlay layers such as TabsOverviewView / NovelReaderView).
+        // 2. Verify full-bleed `.ignoresSafeArea(edges: [.bottom, .horizontal])`
+        //    applied outside EdgeSwipeBackSurfaceModifier (matching WebViewHost)
+        //    paints into the bottom safe area both at rest and mid-swipe.
+        enum Placement { case innerIgnoresSafeArea, outerIgnoresSafeArea }
+        let cases: [(String, Placement, CGFloat, Int, Int)] = [
+            ("idle-inner", .innerIgnoresSafeArea, 0, Int(size.width / 2), Int(size.height - 6)),
+            ("idle-outer", .outerIgnoresSafeArea, 0, Int(size.width / 2), Int(size.height - 6)),
+            ("active-swipe-outer", .outerIgnoresSafeArea, 0.5, Int(size.width - 20), Int(size.height - 20))
+        ]
+        for (label, placement, progress, sampleX, sampleY) in cases {
             let root = ZStack {
                 Color(red: 0, green: 0, blue: 1)
                     .ignoresSafeArea()
 
-                ZStack {
+                switch placement {
+                case .innerIgnoresSafeArea:
+                    ZStack {
+                        Color(red: 1, green: 0, blue: 0)
+                            .ignoresSafeArea(edges: [.bottom, .horizontal])
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .modifier(
+                        EdgeSwipeBackSurfaceModifier(
+                            progress: progress,
+                            isCompleting: false,
+                            reduceMotion: false
+                        )
+                    )
+                case .outerIgnoresSafeArea:
                     Color(red: 1, green: 0, blue: 0)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .modifier(
+                            EdgeSwipeBackSurfaceModifier(
+                                progress: progress,
+                                isCompleting: false,
+                                reduceMotion: false
+                            )
+                        )
                         .ignoresSafeArea(edges: [.bottom, .horizontal])
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .modifier(
-                    EdgeSwipeBackSurfaceModifier(
-                        progress: progress,
-                        isCompleting: false,
-                        reduceMotion: false
-                    )
-                )
             }
 
             let controller = UIHostingController(rootView: root)
