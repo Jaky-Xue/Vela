@@ -379,7 +379,14 @@ struct EdgeSwipeBackSurfaceModifier: ViewModifier {
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
             }
-            .scaleEffect(scale, anchor: .trailing)
-            .offset(x: xOffset)
+            // Render-time visual transform rather than layout-level `.scaleEffect`
+            // / `.offset`: non-identity layout transforms drop SwiftUI safe-area
+            // propagation and shrink `.ignoresSafeArea(.bottom)` children like
+            // `WebViewHost` back inside the safe area mid-swipe.
+            .visualEffect { view, _ in
+                view
+                    .scaleEffect(scale, anchor: .trailing)
+                    .offset(x: xOffset)
+            }
     }
 }
