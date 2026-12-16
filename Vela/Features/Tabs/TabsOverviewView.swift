@@ -422,6 +422,10 @@ struct TabsOverviewView: View {
 
     // MARK: - Shared Header Controls
 
+    private var headerControlSize: CGFloat {
+        isCompactLandscape ? 34 : 40
+    }
+
     private var searchToggleButton: some View {
         Button {
             closeTabMenu()
@@ -438,9 +442,9 @@ struct TabsOverviewView: View {
             }
         } label: {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: isCompactLandscape ? 13.5 : 15, weight: .semibold))
                 .foregroundStyle(isSearching ? palette.onAccent : palette.primaryText)
-                .frame(width: 40, height: 40)
+                .frame(width: headerControlSize, height: headerControlSize)
                 .background {
                     if isSearching {
                         Circle().fill(palette.accent)
@@ -458,9 +462,9 @@ struct TabsOverviewView: View {
     private var newTabHeaderButton: some View {
         Button(action: addTab) {
             Image(systemName: "plus")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: isCompactLandscape ? 14.5 : 16, weight: .semibold))
                 .foregroundStyle(palette.primaryText)
-                .frame(width: 40, height: 40)
+                .frame(width: headerControlSize, height: headerControlSize)
                 .overviewGlass(Circle())
                 .contentShape(Circle())
         }
@@ -472,10 +476,10 @@ struct TabsOverviewView: View {
     private var doneButton: some View {
         Button(action: finishOverview) {
             Text("完成")
-                .font(.subheadline.weight(.semibold))
+                .font(isCompactLandscape ? .footnote.weight(.semibold) : .subheadline.weight(.semibold))
                 .foregroundStyle(palette.onAccent)
-                .padding(.horizontal, 16)
-                .frame(height: 40)
+                .padding(.horizontal, isCompactLandscape ? 13 : 16)
+                .frame(height: headerControlSize)
                 .background(palette.accent, in: Capsule())
         }
         .buttonStyle(JellyPressButtonStyle())
@@ -510,9 +514,9 @@ struct TabsOverviewView: View {
             overflowMenuContent
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: isCompactLandscape ? 13.5 : 15, weight: .semibold))
                 .foregroundStyle(palette.primaryText)
-                .frame(width: 40, height: 40)
+                .frame(width: headerControlSize, height: headerControlSize)
                 .overviewGlass(Circle())
         }
         .hoverEffect(.highlight)
@@ -849,7 +853,9 @@ struct TabsOverviewView: View {
         let rowCount = tab.isHome || tab.url.isEmpty ? 2 : 3
         let menuSize = CGSize(width: 186, height: CGFloat(rowCount) * 44 + CGFloat(rowCount - 1) * 0.5)
         let x = overviewSize.width / 2
-        let y = max(menuSize.height / 2 + 80, overviewSize.height * 0.5)
+        let minY = menuSize.height / 2 + (isCompactLandscape ? 54 : 76)
+        let maxY = max(minY, overviewSize.height - menuSize.height / 2 - 20)
+        let y = min(maxY, max(minY, overviewSize.height * 0.5))
         return (tab, CGPoint(x: x, y: y))
     }
 

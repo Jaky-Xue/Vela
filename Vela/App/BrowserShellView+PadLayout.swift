@@ -24,6 +24,7 @@ extension BrowserShellView {
             swipeBackTransformed(contentSurface)
 
             if !omnibox.isEditing, novelSession == nil {
+                let hideForOverview = showTabsOverview || shell.tabOverviewHero != nil
                 VStack(spacing: 0) {
                     padTopBar
                         .frame(height: chromeHidden ? 0 : Self.padTopBarHeight, alignment: .top)
@@ -39,6 +40,9 @@ extension BrowserShellView {
                         isHidden: chromeHidden
                     )
                 }
+                .opacity(hideForOverview ? 0 : 1)
+                .allowsHitTesting(!hideForOverview)
+                .animation(BrowserMotion.overviewHero(reduceMotion), value: hideForOverview)
                 .zIndex(2)
             }
 

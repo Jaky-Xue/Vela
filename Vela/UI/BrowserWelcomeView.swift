@@ -277,7 +277,7 @@ struct BrowserWelcomeView: View {
             }
             .shadow(color: palette.accent.opacity(colorScheme == .dark ? 0.36 : 0.24), radius: 14, y: 6)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(JellyPressButtonStyle())
     }
 
     private var backButton: some View {

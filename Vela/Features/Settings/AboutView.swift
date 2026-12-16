@@ -94,7 +94,7 @@ struct AboutView: View {
                 Text("版本更新")
             }
 
-            // MARK: Explore & License
+            // MARK: Onboarding & Guide
             Section {
                 LazyVGrid(columns: twoColumns, spacing: 10) {
                     SettingsActionTile(
@@ -114,7 +114,17 @@ struct AboutView: View {
                     ) {
                         showsWelcome = true
                     }
+                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            } header: {
+                Text("上手引导")
+            }
 
+            // MARK: Explore & License
+            Section {
+                VStack(spacing: 10) {
                     SettingsActionTile(
                         title: String(localized: "GitHub 主页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         subtitle: String(localized: "源码与发布页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
@@ -124,22 +134,24 @@ struct AboutView: View {
                         openURLInBrowser(AppUpdateService.repositoryURL)
                     }
 
-                    SettingsActionTile(
-                        title: String(localized: "开源协议", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
-                        subtitle: "GPL-3.0",
-                        symbol: "doc.text.fill",
-                        tint: Color(uiColor: .systemBlue)
-                    ) {
-                        openURLInBrowser(URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")!)
-                    }
+                    LazyVGrid(columns: twoColumns, spacing: 10) {
+                        SettingsActionTile(
+                            title: String(localized: "开源协议", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                            subtitle: "GPL-3.0",
+                            symbol: "doc.text.fill",
+                            tint: Color(uiColor: .systemBlue)
+                        ) {
+                            openURLInBrowser(URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")!)
+                        }
 
-                    SettingsActionTile(
-                        title: String(localized: "发布记录", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
-                        subtitle: String(localized: "历史版本", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
-                        symbol: "tag.fill",
-                        tint: Color(uiColor: .systemGreen)
-                    ) {
-                        openURLInBrowser(AppUpdateService.releasesPageURL)
+                        SettingsActionTile(
+                            title: String(localized: "发布记录", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                            subtitle: String(localized: "历史版本", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                            symbol: "tag.fill",
+                            tint: Color(uiColor: .systemGreen)
+                        ) {
+                            openURLInBrowser(AppUpdateService.releasesPageURL)
+                        }
                     }
                 }
                 .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))

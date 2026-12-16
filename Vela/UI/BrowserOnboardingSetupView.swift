@@ -98,6 +98,21 @@ struct BrowserOnboardingSetupView: View {
             ?? systemLocale.identifier
     }
 
+    private var orderedBundledLanguages: [AppLanguage] {
+        let priorityCodes = ["zh-Hans", "en", "zh-Hant-TW", "zh-Hant-HK", "ja", "ko"]
+        let all = AppLanguage.bundledLanguages
+        var ordered: [AppLanguage] = []
+        for code in priorityCodes {
+            if let match = all.first(where: { $0.id == code }) {
+                ordered.append(match)
+            }
+        }
+        for lang in all where !ordered.contains(lang) {
+            ordered.append(lang)
+        }
+        return ordered
+    }
+
     var body: some View {
         let _ = env.settings.appLanguage
 
@@ -107,6 +122,7 @@ struct BrowserOnboardingSetupView: View {
 
             VStack(spacing: 0) {
                 header(compact: isCompactLandscape)
+                progressBar(compact: isCompactLandscape, isWide: isWide)
 
                 ScrollView {
                     VStack(spacing: isCompactLandscape ? 14 : 20) {
@@ -130,6 +146,34 @@ struct BrowserOnboardingSetupView: View {
         .background { AmbientBackgroundView() }
         .foregroundStyle(palette.primaryText)
         .tint(palette.accent)
+    }
+
+    // MARK: - Progress Bar
+
+    private func progressBar(compact: Bool, isWide: Bool) -> some View {
+        let fraction = CGFloat(step.rawValue + 1) / CGFloat(OnboardingSetupStep.allCases.count)
+        return GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(palette.secondaryText.opacity(0.14))
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [palette.accent, palette.accent.opacity(0.78)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .frame(width: max(12, geo.size.width * fraction))
+            }
+        }
+        .frame(height: 3.5)
+        .frame(maxWidth: isWide ? 600 : .infinity)
+        .padding(.horizontal, isWide ? 28 : 20)
+        .padding(.top, compact ? 2 : 4)
+        .padding(.bottom, compact ? 2 : 4)
+        .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.88), value: step)
+        .accessibilityHidden(true)
     }
 
     // MARK: - Header
@@ -164,7 +208,7 @@ struct BrowserOnboardingSetupView: View {
                     .frame(minWidth: 44, minHeight: compact ? 32 : 36)
                     .background(palette.controlFill.opacity(0.55), in: Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(JellyPressButtonStyle())
         }
         .padding(.horizontal, 20)
         .padding(.top, compact ? 4 : 8)
@@ -240,7 +284,7 @@ struct BrowserOnboardingSetupView: View {
             )
 
             LazyVGrid(columns: columns, spacing: 10) {
-                ForEach(AppLanguage.bundledLanguages) { language in
+                ForEach(orderedBundledLanguages) { language in
                     languageTile(
                         language: language,
                         title: language.nativeName,
@@ -318,7 +362,20 @@ struct BrowserOnboardingSetupView: View {
         let backgroundImageStamp = env.settings.preferences.backgroundImageStamp
 
         return VStack(spacing: 14) {
-            if !compactLandscape {
+            if compactLandscape {
+                onboardingCard {
+                    HStack(spacing: 10) {
+                        Circle()
+                            .fill(palette.accent)
+                            .frame(width: 14, height: 14)
+                        Text("\(env.settings.appearanceMode.displayName) · \(palette.displayName) · \(env.settings.backgroundStyle.displayName)")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(palette.primaryText)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                    }
+                }
+            } else {
                 onboardingCard {
                     AppearanceLiveBrowserPreview(
                         appearanceMode: env.settings.appearanceMode,
@@ -523,59 +580,112 @@ struct BrowserOnboardingSetupView: View {
             }
 
             onboardingCard(title: String(localized: "安全与浏览偏好", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)) {
-                VStack(spacing: 10) {
-                    SettingsToggleRow(
+                VStack(spacing: 11) {
+                    onboardingToggleRow(
                         title: String(localized: "HTTPS 优先", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                        detail: String(localized: "自动将网页升级为更安全的 HTTPS 连接", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "lock.shield.fill",
                         tint: Color(uiColor: .systemGreen),
                         isOn: Binding(
                             get: { env.settings.preferences.webSecurity.httpsFirstNavigation },
-                            set: { value in env.settings.update { $0.webSecurity.httpsFirstNavigation = value } }
+                            set: { value in
+                                BrowserHaptics.selection()
+                                env.settings.update { $0.webSecurity.httpsFirstNavigation = value }
+                            }
                         )
                     )
                     rowDivider
-                    SettingsToggleRow(
+                    onboardingToggleRow(
                         title: String(localized: "WebRTC 防泄露", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                        detail: String(localized: "避免网页通过实时通信接口暴露本机网络地址", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "network.badge.shield.half.filled",
                         tint: Color(uiColor: .systemBlue),
                         isOn: Binding(
                             get: { env.settings.webRTCProtectionEnabled },
-                            set: { env.settings.webRTCProtectionEnabled = $0 }
+                            set: { value in
+                                BrowserHaptics.selection()
+                                env.settings.webRTCProtectionEnabled = value
+                            }
                         )
                     )
                     rowDivider
-                    SettingsToggleRow(
+                    onboardingToggleRow(
                         title: String(localized: "全局顶部保护", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                        detail: String(localized: "网页内容从状态栏下方开始，避免遮挡时间与图标", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "rectangle.topthird.inset.filled",
                         tint: Color(uiColor: .systemIndigo),
                         isOn: Binding(
                             get: { env.settings.preferences.topProtectionEnabled },
-                            set: { value in env.settings.update { $0.topProtection = value } }
+                            set: { value in
+                                BrowserHaptics.selection()
+                                env.settings.update { $0.topProtection = value }
+                            }
                         )
                     )
                     rowDivider
-                    SettingsToggleRow(
+                    onboardingToggleRow(
                         title: String(localized: "启动恢复标签", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                        detail: String(localized: "重新打开 Vela 时自动恢复上次未关闭的标签页", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "arrow.counterclockwise",
                         tint: Color(uiColor: .systemTeal),
                         isOn: Binding(
                             get: { env.settings.preferences.restoreTabsOnLaunch },
-                            set: { value in env.settings.update { $0.restoreTabsOnLaunch = value } }
+                            set: { value in
+                                BrowserHaptics.selection()
+                                env.settings.update { $0.restoreTabsOnLaunch = value }
+                            }
                         )
                     )
                     rowDivider
-                    SettingsToggleRow(
+                    onboardingToggleRow(
                         title: String(localized: "无痕预览模糊", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                        detail: String(localized: "在标签页总览中自动模糊无痕页面的卡片预览", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "eyeglasses",
                         tint: Color(uiColor: .systemPurple),
                         isOn: Binding(
                             get: { env.settings.preferences.blurPrivateTabPreviews },
-                            set: { value in env.settings.update { $0.blurPrivateTabPreviews = value } }
+                            set: { value in
+                                BrowserHaptics.selection()
+                                env.settings.update { $0.blurPrivateTabPreviews = value }
+                            }
                         )
                     )
                 }
             }
         }
+    }
+
+    private func onboardingToggleRow(
+        title: String,
+        detail: String,
+        symbol: String,
+        tint: Color,
+        isOn: Binding<Bool>
+    ) -> some View {
+        Toggle(isOn: isOn) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(tint.opacity(colorScheme == .dark ? 0.24 : 0.14))
+                    Image(systemName: symbol)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(tint)
+                }
+                .frame(width: 30, height: 30)
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(palette.primaryText)
+                    Text(detail)
+                        .font(.caption2)
+                        .foregroundStyle(palette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .tint(palette.accent)
     }
 
     private var rowDivider: some View {
@@ -688,7 +798,7 @@ struct BrowserOnboardingSetupView: View {
             }
             .shadow(color: palette.accent.opacity(colorScheme == .dark ? 0.34 : 0.22), radius: 14, y: 6)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(JellyPressButtonStyle())
     }
 
     private func secondaryTourButton(height: CGFloat) -> some View {
@@ -713,7 +823,7 @@ struct BrowserOnboardingSetupView: View {
                     .strokeBorder(palette.accent.opacity(0.24), lineWidth: 0.7)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(JellyPressButtonStyle())
     }
 
     private var backButton: some View {

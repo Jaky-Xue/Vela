@@ -164,9 +164,13 @@ extension BrowserShellView {
             // bottom row, on every site. Taking the bar out of the hierarchy
             // is the only way to give that strip back.
             if novelSession == nil, !usesPadLayout, !chromeHidden, !omnibox.isEditing {
+                let hideForOverview = showTabsOverview || shell.tabOverviewHero != nil
                 commandBar
                     // The bar leaves on the reader's own curve, a beat behind
                     // its arrival, so the two read as one movement.
+                    .opacity(hideForOverview ? 0 : 1)
+                    .allowsHitTesting(!hideForOverview)
+                    .animation(BrowserMotion.overviewHero(reduceMotion), value: hideForOverview)
                     .transition(commandBarYieldTransition)
             }
         }
