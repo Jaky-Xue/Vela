@@ -338,11 +338,12 @@ struct EdgeSwipeBackIndicator: View {
 /// active edge swipe without ever altering SwiftUI structural view identity
 /// (so pooled `WKWebView` instances stay attached with zero teardown).
 ///
-/// Deliberately avoids `.clipShape(...)`: shell surfaces such as
-/// `contentSurface` are laid out inside the safe area while children like
-/// `WebViewHost` extend edge-to-edge via `.ignoresSafeArea(...)`. Clipping
-/// this container to its layout bounds slices off the bottom home-indicator
-/// strip (as well as top/horizontal safe areas) even when `cornerRadius == 0`.
+/// Deliberately avoids `.clipShape(...)` and `.shadow(...)` on `content`:
+/// shell surfaces such as `contentSurface` are laid out inside the safe area
+/// while children like `WebViewHost` extend edge-to-edge via
+/// `.ignoresSafeArea(...)`. Clipping or offscreen-shadow-rasterizing this
+/// container to its layout bounds slices off the bottom home-indicator strip
+/// (as well as top/horizontal safe areas).
 struct EdgeSwipeBackSurfaceModifier: ViewModifier {
     var progress: CGFloat
     var isCompleting: Bool
@@ -364,13 +365,21 @@ struct EdgeSwipeBackSurfaceModifier: ViewModifier {
             : 0
 
         content
+            .background(alignment: .leading) {
+                LinearGradient(
+                    colors: [
+                        Color.clear,
+                        Color.black.opacity(shadowOpacity)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: shadowOpacity > 0 ? 26 : 0)
+                .offset(x: shadowOpacity > 0 ? -26 : 0)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+            }
             .scaleEffect(scale, anchor: .trailing)
             .offset(x: xOffset)
-            .shadow(
-                color: Color.black.opacity(shadowOpacity),
-                radius: shadowOpacity > 0 ? 22 : 0,
-                x: shadowOpacity > 0 ? -6 : 0,
-                y: 0
-            )
     }
 }
