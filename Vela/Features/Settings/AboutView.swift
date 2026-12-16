@@ -22,6 +22,7 @@ struct AboutView: View {
 
     @State private var updater = AppUpdateService()
     @State private var showsWelcome = false
+    @State private var showsOnboardingSetup = false
     @State private var presentedRelease: PresentedRelease?
 
     private struct PresentedRelease: Identifiable {
@@ -97,6 +98,15 @@ struct AboutView: View {
             Section {
                 LazyVGrid(columns: twoColumns, spacing: 10) {
                     SettingsActionTile(
+                        title: String(localized: "初始设置", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                        subtitle: String(localized: "语言、外观与搜索", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                        symbol: "slider.horizontal.3",
+                        tint: palette.accent
+                    ) {
+                        showsOnboardingSetup = true
+                    }
+
+                    SettingsActionTile(
                         title: String(localized: "使用指南", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         subtitle: String(localized: "重温功能引导", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
                         symbol: "book.pages.fill",
@@ -142,8 +152,23 @@ struct AboutView: View {
         .navigationTitle("关于")
         .navigationBarTitleDisplayMode(.inline)
         .settingsList()
+        .sheet(isPresented: $showsOnboardingSetup) {
+            BrowserOnboardingSetupView { completion in
+                showsOnboardingSetup = false
+                if completion == .openGestureGuide {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        showsWelcome = true
+                    }
+                }
+            }
+            .environment(\.locale, env.settings.resolvedLocale)
+            .environment(\.layoutDirection, env.settings.appLanguage.resolvedLayoutDirection())
+            .interactiveDismissDisabled()
+        }
         .sheet(isPresented: $showsWelcome) {
             BrowserWelcomeView(layout: env.settings.interfaceLayout) { showsWelcome = false }
+                .environment(\.locale, env.settings.resolvedLocale)
+                .environment(\.layoutDirection, env.settings.appLanguage.resolvedLayoutDirection())
                 .interactiveDismissDisabled()
         }
         .sheet(item: $presentedRelease) { item in

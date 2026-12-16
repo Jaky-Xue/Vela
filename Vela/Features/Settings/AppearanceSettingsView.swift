@@ -366,7 +366,7 @@ struct AppearanceSettingsView: View {
 
 // MARK: - Live Browser Studio Preview
 
-private struct AppearanceLiveBrowserPreview: View {
+struct AppearanceLiveBrowserPreview: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.colorScheme) private var systemColorScheme
 
@@ -552,7 +552,7 @@ private struct AppearanceLiveBrowserPreview: View {
 
 // MARK: - Precision Palette Token
 
-private struct PaletteTokenButton: View {
+struct PaletteTokenButton: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -609,7 +609,7 @@ private struct PaletteTokenButton: View {
 
 // MARK: - Portrait Wallpaper Gallery Thumbnail
 
-private struct WallpaperThumbButton<Artwork: View>: View {
+struct WallpaperThumbButton<Artwork: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let title: String
@@ -663,7 +663,7 @@ private struct WallpaperThumbButton<Artwork: View>: View {
 
 // MARK: - Background Gradient Fill
 
-private struct BackgroundSwatchFill: View {
+struct BackgroundSwatchFill: View {
     var style: BrowserBackgroundStyle
     var forceDark: Bool? = nil
     @Environment(\.colorScheme) private var colorScheme

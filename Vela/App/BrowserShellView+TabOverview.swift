@@ -104,14 +104,24 @@ extension BrowserShellView {
             }
 
             let sourceFrame = resolvedViewportFrame(for: tab)
-            let isRegular = horizontalSizeClass == .regular || fullWindow.width >= 680
+            let layout = TabOverviewChromeLayout.resolve(
+                containerSize: fullWindow.size,
+                horizontalSizeClassIsRegular: horizontalSizeClass == .regular,
+                isPadIdiom: UIDevice.current.userInterfaceIdiom == .pad
+            )
             let estimatedTarget = TabOverviewMetrics.estimatedCenteredCardFrame(
                 windowFrame: fullWindow,
                 safeTop: safeTop,
                 safeBottom: safeBottom,
-                isRegularWidth: isRegular
+                isRegularWidth: layout == .regular,
+                chromeLayout: layout
             )
-            let targetCornerRadius: CGFloat = isRegular ? 22 : 20
+            let targetCornerRadius: CGFloat
+            switch layout {
+            case .regular: targetCornerRadius = 22
+            case .compactLandscape: targetCornerRadius = 16
+            case .compactPortrait: targetCornerRadius = 20
+            }
             let pageBg = Color(cssColor: tab.pageBackground) ?? palette.surface
             let isBlurred = tab.privacyMode == .private && env.settings.preferences.blurPrivateTabPreviews
 
@@ -261,6 +271,23 @@ extension BrowserShellView {
             showTabsOverview = false
             homePreview = nil
             homePreviewTabId = nil
+        }
+    }
+
+    /// Refreshes the active live webpage's preview snapshot after the window
+    /// rotates while the tab overview is open so the card immediately reflects
+    /// the newly rotated orientation.
+    func refreshActiveOverviewPreviewAfterRotation() {
+        guard showTabsOverview else { return }
+        if shell.tabOverviewHero != nil {
+            shell.resetTabOverviewTransition()
+        }
+        guard let tab = activeTab, !tab.isHome, !tab.loadState.isFailure else { return }
+        Task { @MainActor in
+            _ = await tabManager.capturePreviewIfReady(
+                for: tab.id,
+                timeoutNanoseconds: 300_000_000
+            )
         }
     }
 

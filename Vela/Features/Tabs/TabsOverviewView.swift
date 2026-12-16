@@ -35,6 +35,7 @@ struct TabsOverviewView: View {
     var chromeOpacity: Double = 1.0
     var onCardFramesChanged: (([String: CGRect]) -> Void)? = nil
     var onActivateWithHero: ((TabOverviewActivationRequest) -> Void)? = nil
+    var onOrientationSettled: (() -> Void)? = nil
     var onClose: () -> Void
 
     @State private var showPrivateTabs = false
@@ -45,11 +46,13 @@ struct TabsOverviewView: View {
     @State private var centeredDeckTabID: String? = nil
     @State private var didScrollInitialDeck = false
     @State private var cardFrameBox = TabOverviewCardFrameBox()
+    @State private var rotationSettleTask: Task<Void, Never>? = nil
     @Namespace private var modeAnimation
     @FocusState private var searchFieldFocused: Bool
 
     private static let tabDragSpace = "vela.tabs.overview.drag"
     private static let cardHeaderAllowance: CGFloat = 34
+    private static let compactLandscapeCardHeaderAllowance: CGFloat = 26
 
     @State private var overviewSize: CGSize = .zero
     @State private var canvasSize: CGSize = .zero
@@ -67,8 +70,47 @@ struct TabsOverviewView: View {
         displaysPrivateTabs ? .private : .regular
     }
 
+    private var chromeLayout: TabOverviewChromeLayout {
+        let reference = (overviewSize.width > 1 && overviewSize.height > 1) ? overviewSize : viewportSize
+        return TabOverviewChromeLayout.resolve(
+            containerSize: reference,
+            horizontalSizeClassIsRegular: horizontalSizeClass == .regular,
+            isPadIdiom: UIDevice.current.userInterfaceIdiom == .pad
+        )
+    }
+
     private var isRegularWidth: Bool {
-        horizontalSizeClass == .regular || overviewSize.width >= 680
+        chromeLayout == .regular
+    }
+
+    private var isCompactLandscape: Bool {
+        chromeLayout == .compactLandscape
+    }
+
+    private var cardCornerRadius: CGFloat {
+        switch chromeLayout {
+        case .regular: return 22
+        case .compactLandscape: return 16
+        case .compactPortrait: return 20
+        }
+    }
+
+    private var effectiveCardHeaderAllowance: CGFloat {
+        isCompactLandscape ? Self.compactLandscapeCardHeaderAllowance : Self.cardHeaderAllowance
+    }
+
+    private struct OrientationKey: Equatable {
+        let widthBucket: Int
+        let heightBucket: Int
+        let layout: TabOverviewChromeLayout
+    }
+
+    private var orientationKey: OrientationKey {
+        OrientationKey(
+            widthBucket: Int((overviewSize.width / 24).rounded()),
+            heightBucket: Int((overviewSize.height / 24).rounded()),
+            layout: chromeLayout
+        )
     }
 
     private var visibleTabs: [BrowserTabState] {
@@ -139,6 +181,10 @@ struct TabsOverviewView: View {
             }
         }
         .task { await prepare() }
+        .onDisappear {
+            rotationSettleTask?.cancel()
+            rotationSettleTask = nil
+        }
         .sheet(isPresented: $pendingPrivateUnlock) {
             PrivateUnlockSheet(
                 onUnlock: { pendingPrivateUnlock = false },
@@ -175,10 +221,14 @@ struct TabsOverviewView: View {
 
     private var contentStack: some View {
         VStack(spacing: 0) {
-            if isRegularWidth {
+            switch chromeLayout {
+            case .regular:
                 regularHeader
                     .opacity(chromeOpacity)
-            } else {
+            case .compactLandscape:
+                compactLandscapeHeader
+                    .opacity(chromeOpacity)
+            case .compactPortrait:
                 compactHeader
                     .opacity(chromeOpacity)
             }
@@ -204,7 +254,7 @@ struct TabsOverviewView: View {
                 deckCarousel
             }
 
-            if !isRegularWidth && keyboardInset < 1 {
+            if chromeLayout == .compactPortrait && keyboardInset < 1 {
                 compactBottomDock
                     .opacity(chromeOpacity)
             }
@@ -247,6 +297,35 @@ struct TabsOverviewView: View {
         .padding(.horizontal, 28)
         .padding(.top, 14)
         .padding(.bottom, 10)
+    }
+
+    // MARK: - Compact Landscape (iPhone Landscape) Slim Single-Row Header
+
+    private var compactLandscapeHeader: some View {
+        HStack(spacing: 8) {
+            modePill
+
+            Text(dockStatusLabel)
+                .font(.caption.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(palette.secondaryText)
+                .contentTransition(reduceMotion ? .identity : .numericText())
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .overviewGlass(Capsule())
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 6) {
+                searchToggleButton
+                newTabHeaderButton
+                overflowMenu
+                doneButton
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
     }
 
     // MARK: - Compact (iPhone) Header & Bottom Dock
@@ -609,86 +688,113 @@ struct TabsOverviewView: View {
         GeometryReader { geo in
             let available = CGSize(
                 width: geo.size.width,
-                height: max(220, geo.size.height - keyboardInset)
+                height: max(160, geo.size.height - keyboardInset)
             )
-            let effectiveContainerSize = (viewportSize.width > 1 && viewportSize.height > 1)
+            let overviewHasSize = overviewSize.width > 1 && overviewSize.height > 1
+            let viewportHasSize = viewportSize.width > 1 && viewportSize.height > 1
+            let orientationsMatch = !overviewHasSize || !viewportHasSize
+                || ((viewportSize.width > viewportSize.height) == (overviewSize.width > overviewSize.height))
+            let effectiveContainerSize: CGSize = (viewportHasSize && orientationsMatch)
                 ? viewportSize
-                : overviewSize
+                : (overviewHasSize ? overviewSize : available)
+
             let sizing = TabOverviewMetrics.deckCardSizing(
                 availableSize: available,
                 containerSize: effectiveContainerSize,
                 isRegularWidth: isRegularWidth,
-                headerAllowance: Self.cardHeaderAllowance
+                headerAllowance: effectiveCardHeaderAllowance,
+                chromeLayout: chromeLayout
             )
             let bucket = Int((sizing.aspect * 100).rounded())
             let isMotionReduced = reduceMotion
             let fallbackViewportWidth = available.width
             let activeCenteredID = centeredDeckTabID ?? unpinnedTabs.first?.id
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: sizing.cardSpacing) {
-                    ForEach(unpinnedTabs) { tab in
-                        let isCentered = tab.id == activeCenteredID
-                        TabOverviewCardItem(
-                            tab: tab,
-                            cardWidth: sizing.cardWidth,
-                            faceHeight: sizing.faceHeight,
-                            cellHeight: sizing.cellHeight,
-                            aspect: sizing.aspect,
-                            aspectBucket: bucket,
-                            cornerRadius: isRegularWidth ? 22 : 20,
-                            isActive: tab.id == tabManager.activeTabId,
-                            isCentered: isCentered,
-                            isHeroHidden: tab.id == hiddenHeroTabId,
-                            chromeOpacity: chromeOpacity,
-                            blurPreview: tab.privacyMode == .private && env.settings.preferences.blurPrivateTabPreviews,
-                            homePreview: tab.id == homePreviewTabId ? homePreview : nil,
-                            isSwipeUpEnabled: menuTabID == nil && hiddenHeroTabId == nil,
-                            onActivate: { activateCard(tab) },
-                            onCommitClose: { commitCloseTab(id: tab.id) },
-                            onLongPressBegan: { showTabMenu(id: tab.id) }
-                        )
-                        .id(tab.id)
-                        .visualEffect { content, proxy in
-                            let frame = proxy.frame(in: .scrollView(axis: .horizontal))
-                            let viewportWidth = proxy.bounds(of: .scrollView(axis: .horizontal))?.width ?? fallbackViewportWidth
-                            let distance = abs(frame.midX - viewportWidth / 2) / max(viewportWidth, 1)
-                            let scale: CGFloat = (isMotionReduced || distance < 0.035)
-                                ? 1.0
-                                : max(0.92, 1.0 - distance * 0.11)
-                            let opacity: Double = (isMotionReduced || distance < 0.035)
-                                ? 1.0
-                                : max(0.82, 1.0 - Double(distance) * 0.24)
-                            return content
-                                .scaleEffect(scale, anchor: .center)
-                                .opacity(opacity)
+            ScrollViewReader { scrollProxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: sizing.cardSpacing) {
+                        ForEach(unpinnedTabs) { tab in
+                            let isCentered = tab.id == activeCenteredID
+                            TabOverviewCardItem(
+                                tab: tab,
+                                cardWidth: sizing.cardWidth,
+                                faceHeight: sizing.faceHeight,
+                                cellHeight: sizing.cellHeight,
+                                aspect: sizing.aspect,
+                                aspectBucket: bucket,
+                                cornerRadius: cardCornerRadius,
+                                isCompactHeader: isCompactLandscape,
+                                isActive: tab.id == tabManager.activeTabId,
+                                isCentered: isCentered,
+                                isHeroHidden: tab.id == hiddenHeroTabId,
+                                chromeOpacity: chromeOpacity,
+                                blurPreview: tab.privacyMode == .private && env.settings.preferences.blurPrivateTabPreviews,
+                                homePreview: tab.id == homePreviewTabId ? homePreview : nil,
+                                isSwipeUpEnabled: menuTabID == nil && hiddenHeroTabId == nil,
+                                onActivate: { activateCard(tab) },
+                                onCommitClose: { commitCloseTab(id: tab.id) },
+                                onLongPressBegan: { showTabMenu(id: tab.id) }
+                            )
+                            .id(tab.id)
+                            .visualEffect { content, proxy in
+                                let frame = proxy.frame(in: .scrollView(axis: .horizontal))
+                                let viewportWidth = proxy.bounds(of: .scrollView(axis: .horizontal))?.width ?? fallbackViewportWidth
+                                let distance = abs(frame.midX - viewportWidth / 2) / max(viewportWidth, 1)
+                                let scale: CGFloat = (isMotionReduced || distance < 0.035)
+                                    ? 1.0
+                                    : max(0.92, 1.0 - distance * 0.11)
+                                let opacity: Double = (isMotionReduced || distance < 0.035)
+                                    ? 1.0
+                                    : max(0.82, 1.0 - Double(distance) * 0.24)
+                                return content
+                                    .scaleEffect(scale, anchor: .center)
+                                    .opacity(opacity)
+                            }
                         }
                     }
+                    .scrollTargetLayout()
+                    .frame(minHeight: available.height, alignment: .center)
+                    .padding(.horizontal, sizing.horizontalInset)
                 }
-                .scrollTargetLayout()
-                .frame(minHeight: available.height, alignment: .center)
-                .padding(.horizontal, sizing.horizontalInset)
-            }
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $centeredDeckTabID, anchor: .center)
-            .scrollClipDisabled()
-            .scrollDismissesKeyboard(.interactively)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background {
-                Color.clear.preference(key: TabGridAvailableSizeKey.self, value: available)
-            }
-            .onPreferenceChange(TabGridAvailableSizeKey.self) { size in
-                canvasSize = size
-            }
-            .onPreferenceChange(TabOverviewCardFramesKey.self) { frames in
-                cardFrameBox.frames = frames
-                onCardFramesChanged?(frames)
-            }
-            .onAppear {
-                scrollDeckToActiveTabIfNeeded()
-            }
-            .onChange(of: displaysPrivateTabs) { _, _ in
-                scrollDeckToActiveTabIfNeeded()
+                .scrollTargetBehavior(.viewAligned)
+                .scrollPosition(id: $centeredDeckTabID, anchor: .center)
+                .scrollClipDisabled()
+                .scrollDismissesKeyboard(.interactively)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background {
+                    Color.clear.preference(key: TabGridAvailableSizeKey.self, value: available)
+                }
+                .onPreferenceChange(TabGridAvailableSizeKey.self) { size in
+                    canvasSize = size
+                }
+                .onPreferenceChange(TabOverviewCardFramesKey.self) { frames in
+                    cardFrameBox.frames = frames
+                    onCardFramesChanged?(frames)
+                }
+                .onAppear {
+                    scrollDeckToActiveTabIfNeeded()
+                }
+                .onChange(of: displaysPrivateTabs) { _, _ in
+                    scrollDeckToActiveTabIfNeeded()
+                }
+                .onChange(of: orientationKey) { oldKey, newKey in
+                    guard oldKey.widthBucket > 0, oldKey.heightBucket > 0, oldKey != newKey else { return }
+                    closeTabMenu()
+                    rotationSettleTask?.cancel()
+                    let targetID = centeredDeckTabID ?? unpinnedTabs.first?.id
+                    rotationSettleTask = Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 60_000_000)
+                        guard !Task.isCancelled else { return }
+                        if let targetID {
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                                scrollProxy.scrollTo(targetID, anchor: .center)
+                            }
+                        }
+                        try? await Task.sleep(nanoseconds: 180_000_000)
+                        guard !Task.isCancelled else { return }
+                        onOrientationSettled?()
+                    }
+                }
             }
         }
         .padding(.bottom, keyboardInset)
@@ -849,7 +955,7 @@ struct TabsOverviewView: View {
                 TabOverviewActivationRequest(
                     tab: tab,
                     cardFrame: frame,
-                    cornerRadius: isRegularWidth ? 22 : 20,
+                    cornerRadius: cardCornerRadius,
                     previewImage: preview,
                     isBlurred: blur
                 )
@@ -927,6 +1033,7 @@ private struct TabOverviewCardItem: View {
     var aspect: CGFloat
     var aspectBucket: Int
     var cornerRadius: CGFloat
+    var isCompactHeader: Bool
     var isActive: Bool
     var isCentered: Bool
     var isHeroHidden: Bool
@@ -972,7 +1079,7 @@ private struct TabOverviewCardItem: View {
     }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: isCompactHeader ? 4 : 6) {
             minimalHeaderRow
                 .opacity(chromeOpacity)
             cardFace
@@ -1049,7 +1156,7 @@ private struct TabOverviewCardItem: View {
 
             Spacer(minLength: 4)
         }
-        .frame(height: 28)
+        .frame(height: isCompactHeader ? 22 : 28)
         .padding(.horizontal, 4)
     }
 

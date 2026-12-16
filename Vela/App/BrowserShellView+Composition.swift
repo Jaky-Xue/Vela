@@ -208,6 +208,9 @@ extension BrowserShellView {
                         onActivateWithHero: { request in
                             dismissTabsOverviewWithHero(request)
                         },
+                        onOrientationSettled: {
+                            refreshActiveOverviewPreviewAfterRotation()
+                        },
                         onClose: {
                             dismissTabsOverviewImmediately()
                         }

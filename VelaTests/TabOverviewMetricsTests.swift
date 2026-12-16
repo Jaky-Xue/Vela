@@ -350,4 +350,71 @@ final class TabOverviewMetricsTests: XCTestCase {
         XCTAssertEqual(padCard.midX, padWindow.midX, accuracy: 0.5)
         XCTAssertEqual(padCard.width / padCard.height, 1194.0 / 834.0, accuracy: 0.005)
     }
+
+    func testChromeLayoutResolvesPhonePortraitLandscapeAndPadAccurately() {
+        XCTAssertEqual(
+            TabOverviewChromeLayout.resolve(
+                containerSize: CGSize(width: 393, height: 852),
+                horizontalSizeClassIsRegular: false,
+                isPadIdiom: false
+            ),
+            .compactPortrait
+        )
+        XCTAssertEqual(
+            TabOverviewChromeLayout.resolve(
+                containerSize: CGSize(width: 852, height: 393),
+                horizontalSizeClassIsRegular: false,
+                isPadIdiom: false
+            ),
+            .compactLandscape
+        )
+        // iPhone Pro Max reports `.regular` horizontal size class in landscape,
+        // yet must still use `.compactLandscape` because vertical height is short.
+        XCTAssertEqual(
+            TabOverviewChromeLayout.resolve(
+                containerSize: CGSize(width: 932, height: 430),
+                horizontalSizeClassIsRegular: true,
+                isPadIdiom: false
+            ),
+            .compactLandscape
+        )
+        XCTAssertEqual(
+            TabOverviewChromeLayout.resolve(
+                containerSize: CGSize(width: 834, height: 1194),
+                horizontalSizeClassIsRegular: true,
+                isPadIdiom: true
+            ),
+            .regular
+        )
+        XCTAssertEqual(
+            TabOverviewChromeLayout.resolve(
+                containerSize: CGSize(width: 1194, height: 834),
+                horizontalSizeClassIsRegular: true,
+                isPadIdiom: true
+            ),
+            .regular
+        )
+        XCTAssertEqual(
+            TabOverviewChromeLayout.resolve(
+                containerSize: CGSize(width: 375, height: 1024),
+                horizontalSizeClassIsRegular: false,
+                isPadIdiom: true
+            ),
+            .compactPortrait
+        )
+    }
+
+    func testCompactLandscapeDeckCardSizingFitsShortHeightAndCentersCard() {
+        let sizing = TabOverviewMetrics.deckCardSizing(
+            availableSize: CGSize(width: 852, height: 326),
+            containerSize: CGSize(width: 852, height: 393),
+            isRegularWidth: false,
+            headerAllowance: 26,
+            chromeLayout: .compactLandscape
+        )
+        XCTAssertEqual(sizing.aspect, 852.0 / 393.0, accuracy: 0.001)
+        XCTAssertGreaterThan(sizing.cardWidth, 380)
+        XCTAssertLessThanOrEqual(sizing.cellHeight, 326)
+        XCTAssertEqual(sizing.horizontalInset, (852 - sizing.cardWidth) / 2, accuracy: 0.5)
+    }
 }

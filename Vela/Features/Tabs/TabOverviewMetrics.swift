@@ -12,6 +12,41 @@
 
 import CoreGraphics
 
+enum TabOverviewChromeLayout: Equatable {
+    /// Portrait phone or narrow Split View: header + floating bottom dock.
+    case compactPortrait
+    /// Landscape phone (short vertical height): slim single-row top bar and no
+    /// bottom dock so landscape cards keep maximum vertical breathing room.
+    case compactLandscape
+    /// Regular-width iPad (portrait, landscape, or wide multitasking).
+    case regular
+
+    static func resolve(
+        containerSize: CGSize,
+        horizontalSizeClassIsRegular: Bool,
+        isPadIdiom: Bool = false
+    ) -> TabOverviewChromeLayout {
+        let width = containerSize.width
+        let height = containerSize.height
+        let isLandscape = width > 1 && height > 1 && width > height * 1.05
+
+        // Landscape phones (including Pro Max whose horizontalSizeClass is
+        // `.regular`) have short vertical height and must use compactLandscape.
+        if height > 1 && height < 500 && isLandscape && !isPadIdiom {
+            return .compactLandscape
+        }
+        if horizontalSizeClassIsRegular
+            || (isPadIdiom && width >= 640)
+            || (width >= 680 && height >= 520) {
+            return .regular
+        }
+        if isLandscape && height > 1 && height < 520 {
+            return .compactLandscape
+        }
+        return .compactPortrait
+    }
+}
+
 enum TabOverviewLayoutMode: String, CaseIterable, Equatable {
     /// Single-row horizontal card deck (iOS App Switcher style).
     case deck
@@ -126,34 +161,57 @@ enum TabOverviewMetrics {
 
     /// Single-row App Switcher deck sizing: generous cards with symmetric
     /// centering inset so adjacent cards peek cleanly on both edges and every
-    /// swipe left/right glides smoothly even with just 2 tabs.
+    /// swipe left/right glides smoothly across portrait and landscape.
     static func deckCardSizing(
         availableSize: CGSize,
         containerSize: CGSize,
         isRegularWidth: Bool,
-        headerAllowance: CGFloat
+        headerAllowance: CGFloat,
+        chromeLayout: TabOverviewChromeLayout? = nil
     ) -> DeckCardSizing {
         let safeWidth = max(availableSize.width, 320)
-        let safeHeight = max(availableSize.height, 260)
+        let safeHeight = max(availableSize.height, 180)
         let isLandscape = safeWidth > safeHeight * 1.08
-        let aspect = cardAspect(containerSize: containerSize, isRegularWidth: isRegularWidth)
+        let layout = chromeLayout ?? (
+            isRegularWidth
+                ? .regular
+                : ((isLandscape && safeHeight < 460) ? .compactLandscape : .compactPortrait)
+        )
+        let aspect = cardAspect(containerSize: containerSize, isRegularWidth: layout == .regular)
 
-        let maxFaceHeight = max(160, safeHeight - headerAllowance - (isRegularWidth ? 56 : 44))
+        let verticalMargin: CGFloat
+        let minFaceHeight: CGFloat
         let widthFraction: CGFloat
         let maxCardWidthCap: CGFloat
-        if isRegularWidth {
+        let spacing: CGFloat
+
+        switch layout {
+        case .regular:
+            verticalMargin = 56
+            minFaceHeight = 160
             widthFraction = isLandscape ? 0.48 : 0.56
             maxCardWidthCap = isLandscape ? 560 : 540
-        } else {
+            spacing = 24
+        case .compactLandscape:
+            verticalMargin = 18
+            minFaceHeight = 120
+            widthFraction = 0.66
+            maxCardWidthCap = 520
+            spacing = 16
+        case .compactPortrait:
+            verticalMargin = 44
+            minFaceHeight = 160
             widthFraction = isLandscape ? 0.62 : 0.74
             maxCardWidthCap = isLandscape ? 460 : 340
+            spacing = 16
         }
+
+        let maxFaceHeight = max(minFaceHeight, safeHeight - headerAllowance - verticalMargin)
         let targetWidth = min(safeWidth * widthFraction, maxCardWidthCap)
         let widthFromHeight = maxFaceHeight * aspect
         let cardWidth = max(168, min(targetWidth, widthFromHeight))
         let faceHeight = cardWidth / max(aspect, 0.1)
         let cellHeight = faceHeight + headerAllowance
-        let spacing: CGFloat = isRegularWidth ? 24 : 16
         let inset = max(16, (safeWidth - cardWidth) / 2)
 
         return DeckCardSizing(
@@ -427,25 +485,45 @@ enum TabOverviewMetrics {
         safeTop: CGFloat,
         safeBottom: CGFloat,
         isRegularWidth: Bool,
-        headerAllowance: CGFloat = 34
+        headerAllowance: CGFloat = 34,
+        chromeLayout: TabOverviewChromeLayout? = nil
     ) -> CGRect {
-        let topBarAllowance: CGFloat = isRegularWidth ? 64 : 58
-        let bottomDockAllowance: CGFloat = isRegularWidth ? 16 : 68
+        let isLandscape = windowFrame.width > windowFrame.height * 1.05
+        let layout = chromeLayout ?? (
+            isRegularWidth
+                ? .regular
+                : ((isLandscape && windowFrame.height < 500) ? .compactLandscape : .compactPortrait)
+        )
+        let effectiveHeaderAllowance: CGFloat = layout == .compactLandscape ? 26 : headerAllowance
+        let topBarAllowance: CGFloat
+        let bottomDockAllowance: CGFloat
+        switch layout {
+        case .regular:
+            topBarAllowance = 64
+            bottomDockAllowance = 16
+        case .compactLandscape:
+            topBarAllowance = 48
+            bottomDockAllowance = 8
+        case .compactPortrait:
+            topBarAllowance = 58
+            bottomDockAllowance = 68
+        }
         let deckOriginY = windowFrame.minY + safeTop + topBarAllowance
         let deckHeight = max(
-            220,
+            180,
             windowFrame.height - safeTop - safeBottom - topBarAllowance - bottomDockAllowance
         )
         let available = CGSize(width: windowFrame.width, height: deckHeight)
         let sizing = deckCardSizing(
             availableSize: available,
             containerSize: windowFrame.size,
-            isRegularWidth: isRegularWidth,
-            headerAllowance: headerAllowance
+            isRegularWidth: layout == .regular,
+            headerAllowance: effectiveHeaderAllowance,
+            chromeLayout: layout
         )
         let x = windowFrame.minX + (windowFrame.width - sizing.cardWidth) / 2
         let cellTopY = deckOriginY + (deckHeight - sizing.cellHeight) / 2
-        let faceY = cellTopY + headerAllowance
+        let faceY = cellTopY + effectiveHeaderAllowance
         return CGRect(x: x, y: faceY, width: sizing.cardWidth, height: sizing.faceHeight)
     }
 }

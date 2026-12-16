@@ -62,6 +62,7 @@ struct VelaApp: App {
 /// needs it.
 private struct BrowserWindowRoot: View {
     @AppStorage(BrowserWelcomeView.completionKey) private var welcomeCompleted = false
+    @State private var showsFirstLaunchTour = false
     @StateObject private var store: WindowEnvironmentStore
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var systemColorScheme
@@ -227,8 +228,22 @@ private struct BrowserWindowRoot: View {
         Group {
             if welcomeCompleted {
                 BrowserShellView(environment: environment)
+            } else if showsFirstLaunchTour {
+                BrowserWelcomeView(layout: environment.settings.interfaceLayout) {
+                    showsFirstLaunchTour = false
+                    welcomeCompleted = true
+                }
             } else {
-                BrowserWelcomeView(layout: environment.settings.interfaceLayout) { welcomeCompleted = true }
+                BrowserOnboardingSetupView { completion in
+                    switch completion {
+                    case .startBrowsing:
+                        welcomeCompleted = true
+                    case .openGestureGuide:
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            showsFirstLaunchTour = true
+                        }
+                    }
+                }
             }
         }
             .environment(environment)

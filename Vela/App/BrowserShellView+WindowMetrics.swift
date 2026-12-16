@@ -51,7 +51,14 @@ extension BrowserShellView {
             shellOriginY = metrics.originY
         }
         if shell.windowFrameOnScreen != metrics.windowFrameOnScreen {
+            let oldSize = shell.windowFrameOnScreen.size
+            let newSize = metrics.windowFrameOnScreen.size
             shell.windowFrameOnScreen = metrics.windowFrameOnScreen
+            if oldSize.width > 1, oldSize.height > 1,
+               (abs(oldSize.width - newSize.width) > 4 || abs(oldSize.height - newSize.height) > 4),
+               shell.tabOverviewHero != nil {
+                shell.resetTabOverviewTransition()
+            }
         }
         if abs(windowHeight - metrics.windowHeight) > 0.5 {
             windowHeight = metrics.windowHeight
