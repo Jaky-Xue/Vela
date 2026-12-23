@@ -76,6 +76,34 @@ struct PrivateBrowsingSettingsView: View {
             } header: {
                 Text("安全选项")
             }
+
+            // MARK: Userscripts in Private Mode
+            Section {
+                SettingsToggleRow(
+                    title: String(localized: "无痕模式启用脚本", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale),
+                    symbol: "chevron.left.forwardslash.chevron.right",
+                    tint: Color(uiColor: .systemTeal),
+                    isOn: Binding(
+                        get: { env.settings.preferences.allowsUserScriptsInPrivateMode },
+                        set: { next in
+                            env.settings.update { $0.allowUserScriptsInPrivateMode = next }
+                            if let activeTab = env.tabManager.activeTab,
+                               activeTab.privacyMode == .private,
+                               !activeTab.isHome {
+                                _ = env.tabManager.reload(tab: activeTab)
+                            }
+                        }
+                    )
+                )
+            } header: {
+                Text("用户脚本")
+            } footer: {
+                if env.settings.preferences.userScriptsEnabled {
+                    Text("开启后，无痕标签页可运行已启用的用户脚本。脚本可读取普通模式配置，无痕内的写入仅保存在内存中，退出无痕后自动清除。")
+                } else {
+                    Text("全局「用户脚本」当前已关闭；开启全局用户脚本后此选项才会生效。")
+                }
+            }
         }
         .navigationTitle("无痕模式")
         .navigationBarTitleDisplayMode(.inline)

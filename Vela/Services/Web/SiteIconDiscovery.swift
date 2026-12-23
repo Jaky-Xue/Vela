@@ -85,6 +85,16 @@ actor SiteIconDiscovery {
         return urls
     }
 
+    /// Clears the cached discovery result for a host so a manual icon refresh
+    /// re-reads the site's declared icons.
+    func clear(forHost host: String) {
+        let key = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !key.isEmpty else { return }
+        entries.removeValue(forKey: key)
+        inFlight[key]?.cancel()
+        inFlight.removeValue(forKey: key)
+    }
+
     private func discover(host: String) async -> [URL] {
         guard let home = URL(string: "https://\(host)/"),
               let page = await fetch(home),

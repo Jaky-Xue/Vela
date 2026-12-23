@@ -37,7 +37,10 @@ public final class SettingsService {
     public private(set) var preferences: BrowserPreferences {
         didSet {
             persistPreferences()
-            if oldValue.userScriptsEnabled != preferences.userScriptsEnabled { NotificationCenter.default.post(name: .velaScriptPolicyChanged, object: self) }
+            if oldValue.userScriptsEnabled != preferences.userScriptsEnabled
+                || oldValue.allowsUserScriptsInPrivateMode != preferences.allowsUserScriptsInPrivateMode {
+                NotificationCenter.default.post(name: .velaScriptPolicyChanged, object: self)
+            }
         }
     }
 

@@ -10,7 +10,7 @@ struct SiteCapabilitiesView: View {
     private var host: String { url?.host ?? "" }
 
     private var scripts: [InstalledUserScriptState] {
-        guard tab.privacyMode != .private, let url else { return [] }
+        guard env.settings.preferences.allowsUserScripts(for: tab.privacyMode), let url else { return [] }
         return env.userScripts.scripts.filter {
             $0.enabled && (UserScriptMatcher.matches($0, url: url) || env.webCoordinator.hasScriptFrame(id: $0.id, tabId: tab.id))
         }

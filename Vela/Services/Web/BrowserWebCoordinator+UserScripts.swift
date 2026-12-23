@@ -24,7 +24,9 @@ extension BrowserWebCoordinator {
                     let parts = key.split(separator: "|").map(String.init)
                     guard parts.count == 2 else { continue }
                     let script = try? self.userScripts.script(id: parts[1])
-                    guard !self.settings.preferences.userScriptsEnabled || script?.enabled != true || script?.updatedAt != self.userScriptVersions[key] else { continue }
+                    let tabPrivacy = self.webView(for: parts[0]).flatMap { self.tab(for: $0)?.privacyMode } ?? .regular
+                    let allowed = self.settings.preferences.allowsUserScripts(for: tabPrivacy)
+                    guard !allowed || script?.enabled != true || script?.updatedAt != self.userScriptVersions[key] else { continue }
                     for taskKey in Array(self.userScriptXHRTasks.keys) where taskKey.hasPrefix(key + "|") { self.userScriptXHRTasks.removeValue(forKey: taskKey)?.cancel() }
                     self.webView(for: parts[0])?.configuration.userContentController.removeScriptMessageHandler(forName: UserScriptInjector.messageHandlerName, contentWorld: .world(name: world))
                     self.userScriptWorlds.removeValue(forKey: key); self.userScriptVersions.removeValue(forKey: key)
@@ -41,7 +43,7 @@ extension BrowserWebCoordinator {
               let type = payload["type"] as? String,
               let scriptId = payload["scriptId"] as? String else { return }
         let contextKey = tab.id + "|" + scriptId
-        guard settings.preferences.userScriptsEnabled, tab.privacyMode != .private,
+        guard settings.preferences.allowsUserScripts(for: tab.privacyMode),
               let world = userScriptWorlds[contextKey], message.world.name == world,
               let script = try? userScripts.script(id: scriptId),
               (message.frameInfo.isMainFrame || !script.noframes),
@@ -61,7 +63,7 @@ extension BrowserWebCoordinator {
                 return
             }
             guard UserScriptInjector.hasCompleteDependencies(script),
-                  let snapshot = try? userScripts.storageSnapshot(scriptId: scriptId) else { return }
+                  let snapshot = try? effectiveUserScriptStorageSnapshot(scriptId: scriptId, privacyMode: tab.privacyMode) else { return }
             let cacheKey = "\(scriptId)|\(script.updatedAt.timeIntervalSinceReferenceDate)" as NSString
             if let cached = preparedUserScriptSources.object(forKey: cacheKey) {
                 let start = UserScriptInjector.authorizedSource(cached as String, token: token, tabId: tab.id,
@@ -93,11 +95,11 @@ extension BrowserWebCoordinator {
                   let current = try? JSONDecoder().decode([String].self, from: data), current.count == 2,
                   current[0] == token, let currentURL = URL(string: current[1]),
                   self.userScriptWorlds[contextKey] == world,
-                  self.settings.preferences.userScriptsEnabled,
+                  let liveTab = self.tab(for: webView),
+                  self.settings.preferences.allowsUserScripts(for: liveTab.privacyMode),
                   let live = try? self.userScripts.script(id: scriptId), live.enabled,
                   live.updatedAt == self.userScriptVersions[contextKey],
-                  UserScriptMatcher.matches(live, url: currentURL),
-                  self.tab(for: webView)?.privacyMode != .private else { return }
+                  UserScriptMatcher.matches(live, url: currentURL) else { return }
             payload["_world"] = world
             self.dispatchUserScriptMessage(payload, script: live, origin: currentURL, tab: tab, webView: webView, frame: frame)
         }
@@ -128,7 +130,7 @@ extension BrowserWebCoordinator {
         case "getValue", "getValues", "listValues":
             guard let requestId = payload["requestId"] as? String else { return }
             do {
-                let snapshot = try userScripts.storageSnapshot(scriptId: scriptId)
+                let snapshot = try effectiveUserScriptStorageSnapshot(scriptId: scriptId, privacyMode: tab.privacyMode)
                 var values = snapshot.values
                 if type == "listValues" {
                     resolveUserScript(scriptId: scriptId, requestId: requestId,
@@ -151,11 +153,19 @@ extension BrowserWebCoordinator {
         case "setValue", "deleteValue":
             guard let key = payload["key"] as? String else { return }
             var response: [String: Any] = ["success": true]
+            let origin = world + "|" + (payload["documentToken"] as? String ?? "")
             do {
-                if type == "setValue" {
+                if tab.privacyMode == .private {
+                    if type == "setValue" {
+                        guard let value = payload["value"] as? String else { throw FilterError.invalid("GM 值必须能被 JSON 编码") }
+                        response["revision"] = setPrivateUserScriptValue(value, key: key, scriptId: scriptId, origin: origin)
+                    } else {
+                        response["revision"] = removePrivateUserScriptValue(key: key, scriptId: scriptId, origin: origin)
+                    }
+                } else if type == "setValue" {
                     guard let value = payload["value"] as? String else { throw FilterError.invalid("GM 值必须能被 JSON 编码") }
-                    response["revision"] = try userScripts.setValue(value, key: key, scriptId: scriptId, origin: world + "|" + (payload["documentToken"] as? String ?? ""))
-                } else { response["revision"] = try userScripts.removeValue(key: key, scriptId: scriptId, origin: world + "|" + (payload["documentToken"] as? String ?? "")) }
+                    response["revision"] = try userScripts.setValue(value, key: key, scriptId: scriptId, origin: origin)
+                } else { response["revision"] = try userScripts.removeValue(key: key, scriptId: scriptId, origin: origin) }
             } catch {
                 response = ["error": error.localizedDescription]
                 overlays.userScriptRuntimeErrors[contextKey] = "存储失败：" + error.localizedDescription
@@ -267,6 +277,105 @@ extension BrowserWebCoordinator {
         }
     }
 
+    /// Discards all in-memory GM storage writes made during a private session.
+    public func clearPrivateUserScriptStorage() {
+        privateUserScriptStorageOverrides.removeAll()
+        privateUserScriptStorageRevisions.removeAll()
+    }
+
+    /// Returns GM storage for `scriptId`. Private tabs read through to the
+    /// regular store so saved script configurations remain usable, layered
+    /// with any in-memory writes made during the current private session.
+    public func effectiveUserScriptStorageSnapshot(
+        scriptId: String,
+        privacyMode: BrowserSessionPrivacyMode
+    ) throws -> (values: [String: String], revision: Int) {
+        let base = try userScripts.storageSnapshot(scriptId: scriptId)
+        guard privacyMode == .private else { return base }
+        var merged = base.values
+        if let overrides = privateUserScriptStorageOverrides[scriptId] {
+            for (key, value) in overrides {
+                if let value {
+                    merged[key] = value
+                } else {
+                    merged.removeValue(forKey: key)
+                }
+            }
+        }
+        let revision = max(base.revision, privateUserScriptStorageRevisions[scriptId] ?? 0)
+        return (values: merged, revision: revision)
+    }
+
+    @discardableResult
+    public func setPrivateUserScriptValue(
+        _ value: String,
+        key: String,
+        scriptId: String,
+        origin: String = ""
+    ) -> Int {
+        var overrides = privateUserScriptStorageOverrides[scriptId] ?? [:]
+        overrides[key] = value
+        privateUserScriptStorageOverrides[scriptId] = overrides
+        let baseRev = (try? userScripts.storageSnapshot(scriptId: scriptId).revision) ?? 0
+        let nextRevision = max(baseRev, privateUserScriptStorageRevisions[scriptId] ?? 0) + 1
+        privateUserScriptStorageRevisions[scriptId] = nextRevision
+        broadcastPrivateUserScriptValue(
+            scriptId: scriptId,
+            key: key,
+            value: value,
+            origin: origin,
+            removed: false,
+            revision: nextRevision
+        )
+        return nextRevision
+    }
+
+    @discardableResult
+    public func removePrivateUserScriptValue(
+        key: String,
+        scriptId: String,
+        origin: String = ""
+    ) -> Int {
+        var overrides = privateUserScriptStorageOverrides[scriptId] ?? [:]
+        overrides.updateValue(nil, forKey: key)
+        privateUserScriptStorageOverrides[scriptId] = overrides
+        let baseRev = (try? userScripts.storageSnapshot(scriptId: scriptId).revision) ?? 0
+        let nextRevision = max(baseRev, privateUserScriptStorageRevisions[scriptId] ?? 0) + 1
+        privateUserScriptStorageRevisions[scriptId] = nextRevision
+        broadcastPrivateUserScriptValue(
+            scriptId: scriptId,
+            key: key,
+            value: "",
+            origin: origin,
+            removed: true,
+            revision: nextRevision
+        )
+        return nextRevision
+    }
+
+    private func broadcastPrivateUserScriptValue(
+        scriptId: String,
+        key: String,
+        value: String,
+        origin: String,
+        removed: Bool,
+        revision: Int
+    ) {
+        guard settings.preferences.allowsUserScripts(for: .private),
+              let installed = try? userScripts.script(id: scriptId), installed.enabled else { return }
+        for (frameKey, frame) in userScriptFrames {
+            let parts = frameKey.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 3, parts[1] == scriptId else { continue }
+            let context = parts[0] + "|" + scriptId
+            guard let world = userScriptWorlds[context], world + "|" + parts[2] != origin,
+                  let web = webView(for: parts[0]), let tab = tab(for: web), tab.privacyMode == .private,
+                  installed.updatedAt == userScriptVersions[context],
+                  let url = frame.request.url, UserScriptMatcher.matches(installed, url: url) else { continue }
+            let source = "if(window.__velaDocument === \(jsonLiteral(parts[2]))) { window.__velaUserScriptBridge && window.__velaUserScriptBridge.applyValue && window.__velaUserScriptBridge.applyValue(\(jsonLiteral(key)), \(jsonLiteral(value)), \(removed ? "true" : "false"), false, \(revision), true); }"
+            web.evaluateJavaScript(source, in: frame, in: .world(name: world)) { _ in }
+        }
+    }
+
     /// All windows observe writes from the shared repository, then update only
     /// this script's live, eligible contexts. The sender already updates locally.
     func broadcastUserScriptValue(scriptId: String, key: String, value: String,
@@ -309,7 +418,7 @@ extension BrowserWebCoordinator {
         window.__velaUserScriptBridge.resolve(\(jsonLiteral(scriptId)), \(jsonLiteral(requestId)), \(json));
         """
         guard let frame, let tab = tab(for: webView),
-              settings.preferences.userScriptsEnabled, tab.privacyMode != .private,
+              settings.preferences.allowsUserScripts(for: tab.privacyMode),
               let world = userScriptWorlds[tab.id + "|" + scriptId],
               requestId.hasPrefix(world + "|"),
               let installed = try? userScripts.script(id: scriptId), installed.enabled,
@@ -333,7 +442,7 @@ extension BrowserWebCoordinator {
         window.__velaUserScriptBridge.reportProgress(\(jsonLiteral(scriptId)), \(jsonLiteral(requestId)), \(json));
         """
         guard let frame, let tab = tab(for: webView),
-              settings.preferences.userScriptsEnabled, tab.privacyMode != .private,
+              settings.preferences.allowsUserScripts(for: tab.privacyMode),
               let world = userScriptWorlds[tab.id + "|" + scriptId],
               requestId.hasPrefix(world + "|"),
               let installed = try? userScripts.script(id: scriptId), installed.enabled,
@@ -763,9 +872,10 @@ extension BrowserWebCoordinator {
     }
 
     public func runMenuScript(id: String, tabId: String) {
-        guard settings.preferences.userScriptsEnabled, let installed = try? userScripts.script(id: id),
+        guard let installed = try? userScripts.script(id: id),
               installed.enabled, !installed.runAt.injectsOnLoad, let target = webView(for: tabId),
-              tab(for: target)?.privacyMode != .private,
+              let targetTab = tab(for: target),
+              settings.preferences.allowsUserScripts(for: targetTab.privacyMode),
               let world = userScriptWorlds[tabId + "|" + id], installed.updatedAt == userScriptVersions[tabId + "|" + id] else { return }
         for (key, frame) in userScriptFrames where key.hasPrefix(tabId + "|" + id + "|") {
             guard let url = frame.request.url, UserScriptMatcher.matches(installed, url: url) else { continue }
@@ -783,8 +893,8 @@ extension BrowserWebCoordinator {
         window.__velaUserScriptBridge.menuCommands[\(jsonLiteral(command.commandId))]();
         """
         let key = command.tabId + "|" + command.scriptId
-        guard settings.preferences.userScriptsEnabled,
-              let tab = tab(for: target), tab.privacyMode != .private,
+        guard let tab = tab(for: target),
+              settings.preferences.allowsUserScripts(for: tab.privacyMode),
               let installed = try? userScripts.script(id: command.scriptId), installed.enabled,
               installed.updatedAt == userScriptVersions[key],
               let world = userScriptWorlds[key],

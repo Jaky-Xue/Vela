@@ -716,7 +716,7 @@ struct TabsOverviewView: View {
 
             ScrollViewReader { scrollProxy in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: sizing.cardSpacing) {
+                    LazyHStack(spacing: sizing.cardSpacing) {
                         ForEach(unpinnedTabs) { tab in
                             let isCentered = tab.id == activeCenteredID
                             TabOverviewCardItem(
@@ -769,11 +769,18 @@ struct TabsOverviewView: View {
                     Color.clear.preference(key: TabGridAvailableSizeKey.self, value: available)
                 }
                 .onPreferenceChange(TabGridAvailableSizeKey.self) { size in
-                    canvasSize = size
+                    if abs(canvasSize.width - size.width) > 0.5 || abs(canvasSize.height - size.height) > 0.5 {
+                        canvasSize = size
+                    }
                 }
                 .onPreferenceChange(TabOverviewCardFramesKey.self) { frames in
                     cardFrameBox.frames = frames
-                    onCardFramesChanged?(frames)
+                    // Only push frame updates into the parent shell when a Hero
+                    // transition is waiting for the target rect, avoiding
+                    // parent view invalidation on every scroll/drag frame.
+                    if hiddenHeroTabId != nil {
+                        onCardFramesChanged?(frames)
+                    }
                 }
                 .onAppear {
                     scrollDeckToActiveTabIfNeeded()
@@ -997,9 +1004,9 @@ struct TabsOverviewView: View {
 
         let animation: Animation? = reduceMotion
             ? .easeOut(duration: 0.14)
-            : .spring(response: 0.34, dampingFraction: 0.86)
+            : .snappy(duration: 0.30, extraBounce: 0.02)
         withAnimation(animation) {
-            tabManager.closeTab(id: id, preferAdjacent: true)
+            tabManager.closeTab(id: id, preferAdjacent: true, deferCleanup: true)
             if shouldUpdateCenter {
                 centeredDeckTabID = nextCentered
             }
@@ -1063,8 +1070,8 @@ private struct TabOverviewCardItem: View {
     }
 
     private var resolvedSnapshot: UIImage? {
-        let _ = env.tabManager.previewVersion
-        return env.tabManager.cachedPreview(for: tab.id) ?? snapshot
+        if let snapshot { return snapshot }
+        return env.tabManager.cachedPreview(for: tab.id)
     }
 
     private var pullFraction: Double {
@@ -1175,11 +1182,13 @@ private struct TabOverviewCardItem: View {
         return Color.clear
             .aspectRatio(aspect, contentMode: .fit)
             .background {
-                GeometryReader { faceGeo in
-                    Color.clear.preference(
-                        key: TabOverviewCardFramesKey.self,
-                        value: [tab.id: faceGeo.frame(in: .global)]
-                    )
+                if !isDismissing && dragY == 0 {
+                    GeometryReader { faceGeo in
+                        Color.clear.preference(
+                            key: TabOverviewCardFramesKey.self,
+                            value: [tab.id: faceGeo.frame(in: .global)]
+                        )
+                    }
                 }
             }
             .overlay {
@@ -1204,13 +1213,21 @@ private struct TabOverviewCardItem: View {
                     )
                     .allowsHitTesting(false)
             }
-            .shadow(
-                color: isHighlighted
-                    ? palette.accent.opacity(colorScheme == .dark ? 0.28 : 0.18)
-                    : Color.black.opacity(colorScheme == .dark ? 0.35 : 0.12),
-                radius: isHighlighted ? 18 : 14,
-                y: isHighlighted ? 8 : 6
-            )
+            .background {
+                // Analytic shadow placed after clipShape on a simple opaque
+                // rounded rectangle avoids per-frame offscreen alpha shadow
+                // passes on the full-resolution snapshot bitmap while keeping
+                // the shadow unclipped.
+                shape
+                    .fill(palette.surface)
+                    .shadow(
+                        color: isHighlighted
+                            ? palette.accent.opacity(colorScheme == .dark ? 0.26 : 0.16)
+                            : Color.black.opacity(colorScheme == .dark ? 0.28 : 0.10),
+                        radius: isHighlighted ? 14 : 10,
+                        y: isHighlighted ? 6 : 4
+                    )
+            }
     }
 
     @ViewBuilder
@@ -1336,11 +1353,11 @@ private struct TabOverviewCardItem: View {
         }
 
         let duration = TabOverviewMetrics.dismissFlyOutDuration(velocityY: velocityY)
-        let targetY = -(faceHeight + 340)
+        let targetY = -(faceHeight + 300)
         withAnimation(.easeOut(duration: duration)) {
             dragY = targetY
         }
-        let removeDelay = max(0.11, duration * 0.78)
+        let removeDelay = max(0.09, duration * 0.68)
         DispatchQueue.main.asyncAfter(deadline: .now() + removeDelay) {
             onCommitClose()
         }

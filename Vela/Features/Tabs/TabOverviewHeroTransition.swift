@@ -144,11 +144,17 @@ struct TabOverviewHeroOverlay: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .shadow(
-                    color: Color.black.opacity(isCardState ? (colorScheme == .dark ? 0.34 : 0.16) : 0),
-                    radius: isCardState ? 18 : 0,
-                    y: isCardState ? 8 : 0
-                )
+                .background {
+                    if isCardState {
+                        shape
+                            .fill(hero.pageBackground)
+                            .shadow(
+                                color: Color.black.opacity(colorScheme == .dark ? 0.30 : 0.15),
+                                radius: 14,
+                                y: 6
+                            )
+                    }
+                }
                 .position(x: localCenterX, y: localCenterY)
                 .opacity(hero.isFadingOut ? 0 : 1)
         }

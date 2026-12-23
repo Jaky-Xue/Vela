@@ -57,6 +57,9 @@ struct MenuPanelView: View {
     /// Optional deep link into a specific Settings screen from a tile's
     /// context menu. Nil in standalone preview/test hosts.
     var onOpenSettings: ((SettingsDestination) -> Void)? = nil
+    /// Called when the user toggles userscripts for private mode from the
+    /// incognito quick strip in the menu panel.
+    var onTogglePrivateUserScripts: ((Bool) -> Void)? = nil
     /// Live download activity state, shown as an animated progress ring/badge on
     /// the 下载管理 tile.
     var activeDownloadCount: Int = 0
@@ -170,6 +173,9 @@ struct MenuPanelView: View {
                 editingList
             } else {
                 headerRow
+                if isPrivateMode {
+                    privateScriptsQuickStrip
+                }
                 tileGrid
             }
         }
@@ -348,6 +354,64 @@ struct MenuPanelView: View {
             .buttonStyle(.plain)
             .hoverEffect(.highlight)
             .accessibilityLabel("设置")
+        }
+        .frame(maxWidth: 420)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, BrowserSpacing.regular)
+    }
+
+    private var privateScriptsQuickStrip: some View {
+        let globalEnabled = settings.preferences.userScriptsEnabled
+        let privateAllowed = settings.preferences.allowsUserScriptsInPrivateMode
+        let effectiveOn = globalEnabled && privateAllowed
+        return HStack(spacing: 10) {
+            Image(systemName: "chevron.left.forwardslash.chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(effectiveOn ? palette.accent : BrowserFeedbackStyle.privateBadge)
+                .frame(width: 28, height: 28)
+                .background(
+                    (effectiveOn ? palette.accent : BrowserFeedbackStyle.privateBadge).opacity(0.14),
+                    in: Circle()
+                )
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(String(localized: "无痕模式启用脚本", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(palette.primaryText)
+                if !globalEnabled {
+                    Text(String(localized: "全局用户脚本已关闭", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale))
+                        .font(.caption2)
+                        .foregroundStyle(palette.secondaryText)
+                }
+            }
+
+            Spacer(minLength: 6)
+
+            Toggle("", isOn: Binding(
+                get: { privateAllowed },
+                set: { next in
+                    BrowserHaptics.selection()
+                    if let onTogglePrivateUserScripts {
+                        onTogglePrivateUserScripts(next)
+                    } else {
+                        settings.update { $0.allowUserScriptsInPrivateMode = next }
+                    }
+                    let label = next
+                        ? String(localized: "已开启 · 无痕脚本", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+                        : String(localized: "已关闭 · 无痕脚本", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale)
+                    showToggleNotice(label)
+                }
+            ))
+            .labelsHidden()
+            .tint(palette.accent)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(palette.controlFill.opacity(0.75), in: RoundedRectangle(cornerRadius: BrowserRadius.card, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: BrowserRadius.card, style: .continuous)
+                .strokeBorder(palette.cardStroke, lineWidth: BrowserControlSize.hairline)
+                .allowsHitTesting(false)
         }
         .frame(maxWidth: 420)
         .frame(maxWidth: .infinity)

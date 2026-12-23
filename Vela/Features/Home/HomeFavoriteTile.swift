@@ -27,6 +27,8 @@ struct HomeFavoriteTile: View {
     /// that; a preview with a fixed number of tiles also wants it, so the
     /// default is on.
     var fillsWidth: Bool = true
+    /// Bumped when the user manually requests an icon refresh for this tile.
+    var iconRefreshToken: Int = 0
     @Environment(\.browserPalette) private var palette
 
     var body: some View {
@@ -38,7 +40,9 @@ struct HomeFavoriteTile: View {
                 cornerRadius: cornerRadius,
                 // The shelf draws the largest icons in the app, so it is the
                 // one place a page's declared 512-pixel icon is worth a fetch.
-                allowsPageDiscovery: !isPrivate
+                allowsPageDiscovery: !isPrivate,
+                persistentCacheKey: isPrivate ? nil : favorite.id,
+                refreshToken: iconRefreshToken
             )
             .padding(BrowserSpacing.tight)
             .browserFloatingChrome(

@@ -140,10 +140,14 @@ public final class HomeFavoritesService {
     ) -> Bool {
         guard let index = favorites.firstIndex(where: { $0.id == id }),
               let normalized = Self.normalizedUrl(url) else { return false }
+        let oldUrl = favorites[index].url
         favorites[index].title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         favorites[index].url = normalized
         favorites[index].showsTitle = showsTitle
         favorites[index].updatedAt = Date()
+        if !isPrivate, oldUrl != normalized {
+            HomeFavoriteIconStore.shared.remove(forKey: id)
+        }
         persist()
         return true
     }
@@ -200,6 +204,7 @@ public final class HomeFavoritesService {
         guard favorites.contains(where: { $0.id == id }) else { return }
         favorites.removeAll { $0.id == id }
         if !isPrivate {
+            HomeFavoriteIconStore.shared.remove(forKey: id)
             var tombstones = loadTombstones()
             tombstones[id] = Date().milliseconds
             saveTombstones(tombstones)
@@ -258,6 +263,15 @@ public final class HomeFavoritesService {
         for item in records {
             if let deletedAt = item.deletedAtMs {
                 tombstones[item.id] = deletedAt
+                if !isPrivate {
+                    HomeFavoriteIconStore.shared.remove(forKey: item.id)
+                }
+            }
+        }
+        if !isPrivate {
+            let oldById = Dictionary(uniqueKeysWithValues: favorites.map { ($0.id, $0.url) })
+            for item in live where oldById[item.id] != nil && oldById[item.id] != item.url {
+                HomeFavoriteIconStore.shared.remove(forKey: item.id)
             }
         }
         favorites = live

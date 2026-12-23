@@ -66,6 +66,8 @@ struct NewTabHomeView: View {
     @State private var suppressChromeSwipe = false
     /// The tile whose edit menu appeared during a stationary hold.
     @State private var menuFavoriteID: String?
+    /// Per-favorite token bumped when the user manually refreshes its cached icon.
+    @State private var iconRefreshTokens: [String: Int] = [:]
     /// The page's own height, so the blank-page add door can fill it.
     @State private var homeViewportHeight: CGFloat = 0
     /// The custom background, reloaded whenever the settings document's stamp
@@ -434,7 +436,8 @@ struct NewTabHomeView: View {
             cornerRadius: tileCornerRadius,
             titleColor: homePrimaryText,
             titleShadow: homeTextShadow,
-            titleHasBackdrop: backgroundImage != nil
+            titleHasBackdrop: backgroundImage != nil,
+            iconRefreshToken: iconRefreshTokens[favorite.id] ?? 0
         )
         .contentShape(Rectangle())
     }
@@ -467,6 +470,11 @@ struct NewTabHomeView: View {
                 onEdit: {
                     closeFavoriteMenu()
                     editingFavorite = anchor.favorite
+                },
+                onRefreshIcon: {
+                    let target = anchor.favorite
+                    closeFavoriteMenu()
+                    refreshFavoriteIcon(target)
                 },
                 onToggleTitle: {
                     let visible = showsTitle(for: anchor.favorite)
@@ -509,8 +517,18 @@ struct NewTabHomeView: View {
         return (favorite, CGPoint(x: x, y: y))
     }
 
-    /// The panel's size: four 44-point rows and three hairlines.
-    private static let menuSize = CGSize(width: 186, height: 178)
+    /// The panel's size: five 44-point rows and four hairlines.
+    private static let menuSize = CGSize(width: 186, height: 222)
+
+    private func refreshFavoriteIcon(_ favorite: HomeFavorite) {
+        HomeFavoriteIconStore.shared.remove(forKey: favorite.id)
+        SiteIconView.clearMemoryCache()
+        Task { @MainActor in
+            await SiteIconDiscovery.shared.clear(forHost: favorite.displayHost)
+            await SiteIconLoader.shared.clearFailures(forHost: favorite.displayHost)
+            iconRefreshTokens[favorite.id, default: 0] += 1
+        }
+    }
 
     private func closeFavoriteMenu() {
         guard menuFavoriteID != nil else { return }
@@ -796,6 +814,7 @@ private struct FavoriteActionMenu: View {
     var showsTitle: Bool
     var onOpenInNewTab: () -> Void
     var onEdit: () -> Void
+    var onRefreshIcon: () -> Void
     var onToggleTitle: () -> Void
     var onRemove: () -> Void
 
@@ -804,6 +823,8 @@ private struct FavoriteActionMenu: View {
             row(String(localized: "在新标签页打开", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), "plus.square.on.square", action: onOpenInNewTab)
             hairline
             row(String(localized: "编辑", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), "pencil", action: onEdit)
+            hairline
+            row(String(localized: "刷新图标", bundle: AppLocalization.currentBundle, locale: AppLocalization.currentLocale), "arrow.clockwise", action: onRefreshIcon)
             hairline
             row(
                 showsTitle ? "隐藏名称" : "显示名称",

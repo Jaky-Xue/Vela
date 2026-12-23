@@ -579,6 +579,9 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
     /// 下拉刷新：页面在顶部继续往下拉时重新载入。Optional for decode
     /// compatibility; absent means on, which is what Safari ships.
     public var pullToRefreshEnabled: Bool?
+    /// 无痕模式下允许运行用户脚本。Optional for decode compatibility; absent
+    /// means off so private browsing keeps scripts blocked until opted in.
+    public var allowUserScriptsInPrivateMode: Bool?
 
     public init(
         searchEngine: SearchEngineSettings = .default,
@@ -628,7 +631,8 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
         novelPageMode: String? = nil,
         forcedZoomEnabled: Bool? = nil,
         desktopViewportEnabled: Bool? = nil,
-        pullToRefreshEnabled: Bool? = nil
+        pullToRefreshEnabled: Bool? = nil,
+        allowUserScriptsInPrivateMode: Bool? = nil
     ) {
         self.searchEngine = searchEngine
         self.webSecurity = webSecurity
@@ -678,6 +682,19 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
         self.forcedZoomEnabled = forcedZoomEnabled
         self.desktopViewportEnabled = desktopViewportEnabled
         self.pullToRefreshEnabled = pullToRefreshEnabled
+        self.allowUserScriptsInPrivateMode = allowUserScriptsInPrivateMode
+    }
+
+    /// The resolved switch: 无痕模式启用脚本 is off unless explicitly turned on.
+    public var allowsUserScriptsInPrivateMode: Bool { allowUserScriptsInPrivateMode ?? false }
+
+    /// Whether user scripts may run in tabs of the given privacy mode.
+    public func allowsUserScripts(for privacyMode: BrowserSessionPrivacyMode) -> Bool {
+        guard userScriptsEnabled else { return false }
+        if privacyMode == .private {
+            return allowsUserScriptsInPrivateMode
+        }
+        return true
     }
 
     /// The resolved switch: 下拉刷新 is on unless explicitly turned off.

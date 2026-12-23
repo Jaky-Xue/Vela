@@ -171,6 +171,12 @@ extension BrowserShellView {
                 onPerform: handleMenuAction,
                 onOpenShortcut: handleMenuShortcut,
                 onOpenSettings: handleMenuSettingsDestination,
+                onTogglePrivateUserScripts: { next in
+                    env.settings.update { $0.allowUserScriptsInPrivateMode = next }
+                    if let tab = activeTab, tab.privacyMode == .private, !tab.isHome {
+                        _ = tabManager.reload(tab: tab)
+                    }
+                },
                 activeDownloadCount: activeWindowDownloads.count,
                 downloadProgress: activeDownloadAggregateProgress
             )

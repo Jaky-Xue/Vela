@@ -745,7 +745,7 @@ public final class TabManager {
     /// real tab — or the home tab when it is already the only one — leaves
     /// exactly one home tab, activated, which is the surface an emptied strip
     /// shows.
-    public func closeTab(id: String, preferAdjacent: Bool = false) {
+    public func closeTab(id: String, preferAdjacent: Bool = false, deferCleanup: Bool = false) {
         guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
         let closing = tabs[index]
         let mode = closing.privacyMode
@@ -760,6 +760,7 @@ public final class TabManager {
         // the retention the switch is asking to stop. 记录最近关闭的标签页
         // is the narrower switch: it stops the list without touching the
         // session or the previews.
+        var closedRecordToPersist: RecentlyClosedTabRecord?
         if !closing.isHome, persistsSession, recordsRecentlyClosed {
             let record = RecentlyClosedTabRecord(
                 title: closing.displayTitle,
@@ -770,14 +771,14 @@ public final class TabManager {
             if recentlyClosed.count > Self.recentlyClosedLimit {
                 recentlyClosed.removeLast(recentlyClosed.count - Self.recentlyClosedLimit)
             }
-            try? sessionRepository?.recordClosed(record)
+            closedRecordToPersist = record
         }
 
         previews.remove(id)
-        destroyWebView(for: id)
         tabs.remove(at: index)
 
         let remainingModeRealTabs = tabs.filter { $0.privacyMode == mode && !$0.isHome }
+        var nextActiveId: String?
         if !remainingModeRealTabs.isEmpty {
             if activeTabId == id {
                 let nextId: String
@@ -792,12 +793,38 @@ public final class TabManager {
                         ? parentId
                         : tabs[min(index, tabs.count - 1)].id
                 }
-                activateTab(id: nextId)
+                nextActiveId = nextId
             }
         } else {
-            activateTab(id: availableHomeTab(privacyMode: mode).id)
+            nextActiveId = availableHomeTab(privacyMode: mode).id
         }
-        persistSession()
+
+        if deferCleanup {
+            // Keep the animation frame budget free of synchronous SQLite I/O and
+            // WKWebView teardown/cold-start creation; commit them right after
+            // the card-removal spring settles.
+            if let nextActiveId {
+                activeTabId = nextActiveId
+            }
+            let record = closedRecordToPersist
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) { [weak self] in
+                guard let self else { return }
+                if let record {
+                    try? self.sessionRepository?.recordClosed(record)
+                }
+                self.destroyWebView(for: id)
+                self.persistSession()
+            }
+        } else {
+            if let record = closedRecordToPersist {
+                try? sessionRepository?.recordClosed(record)
+            }
+            destroyWebView(for: id)
+            if let nextActiveId {
+                activateTab(id: nextActiveId)
+            }
+            persistSession()
+        }
     }
 
     /// Closes every tab of one privacy mode.

@@ -77,14 +77,14 @@ public enum UserScriptMatcher {
 
     /// Which scripts may run on a URL.
     ///
-    /// Private browsing blocks user scripts outright: a script runs with page
-    /// privileges and can read and modify everything on the page, which would
-    /// defeat the session.
+    /// Private browsing blocks user scripts by default unless the user
+    /// explicitly opts in via `allowInPrivateMode`.
     public static func eligibility(
         scripts: [InstalledUserScriptState],
         url: URL,
         privacyMode: BrowserSessionPrivacyMode,
-        userScriptsEnabled: Bool
+        userScriptsEnabled: Bool,
+        allowInPrivateMode: Bool = false
     ) -> UserScriptRuntimeEligibility {
         guard userScriptsEnabled else {
             return UserScriptRuntimeEligibility(
@@ -93,7 +93,7 @@ public enum UserScriptMatcher {
                 matchingScripts: []
             )
         }
-        guard privacyMode != .private else {
+        guard privacyMode != .private || allowInPrivateMode else {
             return UserScriptRuntimeEligibility(
                 executionAllowed: false,
                 blockReason: .privateMode,

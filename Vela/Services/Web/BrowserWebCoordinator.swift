@@ -90,6 +90,10 @@ public final class BrowserWebCoordinator: NSObject {
         return cache
     }()
     var userScriptCommandFrames: [String: WKFrameInfo] = [:]
+    /// In-memory GM storage overlay for private tabs (read-through from regular
+    /// storage, write-isolated per private session; discarded when the session ends).
+    var privateUserScriptStorageOverrides: [String: [String: String?]] = [:]
+    var privateUserScriptStorageRevisions: [String: Int] = [:]
     var cachedEnabledScripts: [InstalledUserScriptState]?
     @ObservationIgnored private let userScriptValueObserver = UserScriptValueObserver()
     @ObservationIgnored let userScriptPolicyObserver = UserScriptValueObserver()
@@ -970,8 +974,7 @@ extension BrowserWebCoordinator: BrowserWebViewConfigurationProviding {
         // sign-in page: a user script that reads the DOM there reads a
         // password, and an installed script is the one piece of third-party
         // code the browser runs.
-        if settings.preferences.userScriptsEnabled,
-           tab.privacyMode != .private,
+        if settings.preferences.allowsUserScripts(for: tab.privacyMode),
            let pageURL = url,
            !WebAccountProvider.isProtectedSignInHost(pageURL.host ?? "") {
             let installed: [InstalledUserScriptState]
@@ -1054,6 +1057,7 @@ extension BrowserWebCoordinator: BrowserWebViewConfigurationProviding {
     /// or a concurrent end has already taken the store; in both cases there is
     /// nothing for this caller to clear.
     func takePrivateWebsiteDataStoreForCleanup() -> WKWebsiteDataStore? {
+        clearPrivateUserScriptStorage()
         let store = sharedPrivateDataStore
         sharedPrivateDataStore = nil
         return store
@@ -1108,6 +1112,7 @@ extension BrowserWebCoordinator: BrowserWebViewConfigurationProviding {
     /// private web view creates a fresh one. The old store is unreachable from
     /// the new session even while its clear is still running.
     func beginNewPrivateSession() {
+        clearPrivateUserScriptStorage()
         guard let store = takePrivateWebsiteDataStoreForCleanup() else { return }
         Task { await clearPrivateWebsiteData(store) }
     }

@@ -36,6 +36,11 @@ struct SiteIconView: View {
     /// and a list of history rows leaves it off, where one page fetch per
     /// host would be paid by every row for a 15-point picture.
     var allowsPageDiscovery: Bool = false
+    /// When set, the resolved icon is persisted on disk and reused across
+    /// launches without re-fetching from the network.
+    var persistentCacheKey: String? = nil
+    /// Bumped when the user manually refreshes a persisted icon.
+    var refreshToken: Int = 0
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
@@ -48,6 +53,34 @@ struct SiteIconView: View {
     /// transparency. Only a canvas has corners to round, so only a canvas is
     /// masked to the tile's shape.
     @State private var hasOpaqueCanvas = false
+
+    init(
+        host: String,
+        size: CGFloat = 28,
+        faviconUrl: String? = nil,
+        allowsThirdPartyLookup: Bool = true,
+        cornerRadius: CGFloat? = nil,
+        allowsPageDiscovery: Bool = false,
+        persistentCacheKey: String? = nil,
+        refreshToken: Int = 0
+    ) {
+        self.host = host
+        self.size = size
+        self.faviconUrl = faviconUrl
+        self.allowsThirdPartyLookup = allowsThirdPartyLookup
+        self.cornerRadius = cornerRadius
+        self.allowsPageDiscovery = allowsPageDiscovery
+        self.persistentCacheKey = persistentCacheKey
+        self.refreshToken = refreshToken
+        if let persistentCacheKey,
+           let cached = HomeFavoriteIconStore.shared.cachedIcon(forKey: persistentCacheKey) {
+            _image = State(initialValue: cached.image)
+            _hasOpaqueCanvas = State(initialValue: cached.hasOpaqueCanvas)
+        } else {
+            _image = State(initialValue: nil)
+            _hasOpaqueCanvas = State(initialValue: false)
+        }
+    }
 
     /// Decoded icons for this process, keyed by URL. `URLSession`'s own cache
     /// answers the bytes; this one answers the decode, so a tile that scrolls
@@ -98,7 +131,7 @@ struct SiteIconView: View {
                 .allowsHitTesting(false)
         }
         .frame(width: size, height: size)
-        .task(id: "\(host)|\(faviconUrl ?? "")|\(allowsThirdPartyLookup)") {
+        .task(id: "\(host)|\(faviconUrl ?? "")|\(allowsThirdPartyLookup)|\(persistentCacheKey ?? "")|\(refreshToken)") {
             await loadIcon()
         }
     }
@@ -173,6 +206,12 @@ struct SiteIconView: View {
     /// the strength of its *guess*, and a site can answer a weak guess with a
     /// better picture than its next guess returns.
     private func loadIcon() async {
+        if let persistentCacheKey,
+           let cached = HomeFavoriteIconStore.shared.cachedIcon(forKey: persistentCacheKey) {
+            present(cached.image, opaque: cached.hasOpaqueCanvas)
+            return
+        }
+
         image = nil
         hasOpaqueCanvas = false
         let target = Self.sharpEdge(for: size, displayScale: displayScale)
@@ -217,12 +256,22 @@ struct SiteIconView: View {
             guard let candidate = await Self.consume(url) else { continue }
             guard !Task.isCancelled else { return }
             if accept(candidate) {
-                present(candidate)
+                let opaque = Self.isOpaqueCanvas(candidate)
+                present(candidate, opaque: opaque)
+                if let persistentCacheKey {
+                    HomeFavoriteIconStore.shared.save(candidate, hasOpaqueCanvas: opaque, forKey: persistentCacheKey)
+                }
                 return
             }
         }
 
-        if let best { present(best) }
+        if let best {
+            let opaque = Self.isOpaqueCanvas(best)
+            present(best, opaque: opaque)
+            if let persistentCacheKey {
+                HomeFavoriteIconStore.shared.save(best, hasOpaqueCanvas: opaque, forKey: persistentCacheKey)
+            }
+        }
     }
 
     /// One candidate, from the decode cache when this process already has it.
@@ -239,11 +288,17 @@ struct SiteIconView: View {
         return prepared
     }
 
+    /// Clears the in-memory decoded cache for URLs belonging to a host, used
+    /// when the user manually refreshes a favorite's icon.
+    static func clearMemoryCache() {
+        iconCache.removeAllObjects()
+    }
+
     /// Puts an icon on the tile together with the property the tile draws it
     /// by, so the two can never disagree about the same picture.
-    private func present(_ image: UIImage) {
+    private func present(_ image: UIImage, opaque: Bool? = nil) {
         self.image = image
-        hasOpaqueCanvas = Self.isOpaqueCanvas(image)
+        hasOpaqueCanvas = opaque ?? Self.isOpaqueCanvas(image)
     }
 
     /// Whether a decoded icon is a filled canvas rather than a mark.
@@ -805,6 +860,16 @@ actor SiteIconLoader {
         failures[key] = Failure(at: Date())
         pruneFailures()
         return nil
+    }
+
+    /// Clears negative-cache entries matching a host so a manual refresh can
+    /// immediately retry fetching the site's icon.
+    func clearFailures(forHost host: String) {
+        let normalized = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !normalized.isEmpty else { return }
+        failures = failures.filter { key, _ in
+            !key.lowercased().contains(normalized)
+        }
     }
 
     private func acquireFetchSlot() async {
