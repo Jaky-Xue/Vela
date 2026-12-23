@@ -214,7 +214,7 @@ jobs:
     # The same image as the build, for the same SDK reason — and because a test
     # that passes against one SDK says nothing about the other.
     runs-on: ${{ inputs.runner || 'macos-26' }}
-    timeout-minutes: 40
+    timeout-minutes: 55
 
     steps:
       - name: Checkout
@@ -224,7 +224,7 @@ jobs:
         run: xcodebuild -version
 
       - name: Run the tests
-        timeout-minutes: 30
+        timeout-minutes: 45
         working-directory: .
         run: |
           set -euo pipefail

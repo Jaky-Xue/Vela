@@ -155,6 +155,7 @@ final class EnhancementRegressionTests: XCTestCase {
 
     func testDeferredTabCloseRemovesTabImmediatelyAndSelectsAdjacent() throws {
         let harness = try BrowserHarness()
+        // New tabs insert at the front of the unpinned strip, so the order is [third, second, first].
         let first = harness.tabManager.openTab(url: URL(string: "https://one.example")!, privacyMode: .regular, openSource: .user)
         let second = harness.tabManager.openTab(url: URL(string: "https://two.example")!, privacyMode: .regular, openSource: .user)
         let third = harness.tabManager.openTab(url: URL(string: "https://three.example")!, privacyMode: .regular, openSource: .user)
@@ -163,8 +164,8 @@ final class EnhancementRegressionTests: XCTestCase {
         harness.tabManager.closeTab(id: second.id, preferAdjacent: true, deferCleanup: true)
 
         XCTAssertFalse(harness.tabManager.tabs.contains(where: { $0.id == second.id }))
-        XCTAssertEqual(harness.tabManager.activeTabId, third.id)
-        XCTAssertTrue(harness.tabManager.tabs.contains(where: { $0.id == first.id }))
+        XCTAssertEqual(harness.tabManager.activeTabId, first.id)
+        XCTAssertTrue(harness.tabManager.tabs.contains(where: { $0.id == third.id }))
     }
 
     // MARK: - Helpers
