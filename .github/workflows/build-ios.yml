@@ -122,8 +122,9 @@ jobs:
 
           VERSION=$(python3 -c '
           import plistlib, sys
-          info = plistlib.loads(open(sys.argv[1], "rb").read())
-          print(f"{info[\"CFBundleShortVersionString\"]}.{info[\"CFBundleVersion\"]}")
+          with open(sys.argv[1], "rb") as f:
+              info = plistlib.load(f)
+          print(str(info["CFBundleShortVersionString"]) + "." + str(info["CFBundleVersion"]))
           ' "$APP_PATH/Info.plist")
 
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
@@ -279,6 +280,7 @@ jobs:
 
       - name: Upload the test results
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: test-results-${{ matrix.label }}
@@ -295,6 +297,7 @@ jobs:
 
       - name: Upload UI previews
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: ui-previews-${{ matrix.label }}
