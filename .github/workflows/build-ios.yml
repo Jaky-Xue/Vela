@@ -33,15 +33,15 @@ on:
           - Release
           - Debug
       runner:
-        description: "Runner image. macos-26 ships Xcode 26 and the iOS 26 SDK; macos-15 ships Xcode 16 and the iOS 18 SDK. macos-15-intel and macos-26-intel are x64 fallbacks when the arm64 pool is backed up."
+        description: "Runner image. macos-26-intel (default) and macos-26 both ship Xcode 26 and the iOS 26 SDK; macos-26-intel avoids the arm64 capacity queue timeouts. macos-15-intel and macos-15 ship Xcode 16 and the iOS 18 SDK."
         required: true
-        default: macos-26
+        default: macos-26-intel
         type: choice
         options:
-          - macos-26
-          - macos-15
-          - macos-15-intel
           - macos-26-intel
+          - macos-26
+          - macos-15-intel
+          - macos-15
       skip_tests:
         description: "Skip simulator unit tests for a faster manual package"
         required: false
@@ -75,11 +75,10 @@ jobs:
     # how the app behaves on a current device. An app built against an older SDK
     # runs on newer iOS, but it asks the system for compatibility behaviour: it
     # does not adopt the appearance and defaults of the release it is running on.
-    # macos-26 carries Xcode 26 and the iOS 26 SDK, which is the newest the
-    # runners publish — so it is the closest the build can get to a device
-    # running the current release.
-    runs-on: ${{ inputs.runner || 'macos-26' }}
-    timeout-minutes: 30
+    # macos-26-intel carries the same Xcode 26 and iOS 26 SDK as macos-26 while
+    # avoiding GitHub's arm64 runner pool capacity timeouts (15m acquisition cap).
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
@@ -213,7 +212,7 @@ jobs:
               -only-testing:VelaTests/UIAndFilterRegressionTests/testInvalidCustomRuleDoesNotReplaceActiveSnapshot
     # The same image as the build, for the same SDK reason — and because a test
     # that passes against one SDK says nothing about the other.
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 55
 
     steps:
@@ -310,7 +309,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     continue-on-error: true
     strategy:
       fail-fast: false
