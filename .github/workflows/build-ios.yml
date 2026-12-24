@@ -185,8 +185,50 @@ jobs:
           retention-days: 7
 
 
+  build-tests:
+    name: Build unit tests
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.skip_tests }}
+    permissions:
+      contents: read
+    # Compiling the simulator test bundle once on a clean runner without a booted
+    # iOS Simulator avoids compiling three times and prevents CPU/RAM starvation
+    # (which can disconnect macos-26-intel runners during heavy builds).
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: xcodebuild -version
+
+      - name: Build for testing (iOS Simulator)
+        working-directory: .
+        run: |
+          set -euo pipefail
+          xcodebuild build-for-testing \
+            -project Vela.xcodeproj \
+            -scheme Vela \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-tests \
+            ARCHS="$(uname -m)" \
+            ONLY_ACTIVE_ARCH=YES
+
+          tar -cf test-products.tar -C build-tests/Build Products
+          ls -lh test-products.tar
+
+      - name: Upload test products
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-products
+          path: test-products.tar
+          retention-days: 1
+          compression-level: 1
+
   test:
     name: Run the unit tests (${{ matrix.label }})
+    needs: build-tests
     if: ${{ github.event_name != 'workflow_dispatch' || !inputs.skip_tests }}
     permissions:
       contents: read
@@ -214,20 +256,37 @@ jobs:
     # The same image as the build, for the same SDK reason — and because a test
     # that passes against one SDK says nothing about the other.
     runs-on: ${{ inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 55
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Download test products
+        uses: actions/download-artifact@v4
+        with:
+          name: test-products
+
       - name: Show toolchain
         run: xcodebuild -version
 
       - name: Run the tests
-        timeout-minutes: 45
+        timeout-minutes: 35
         working-directory: .
         run: |
           set -euo pipefail
+
+          tar -xf test-products.tar
+          shopt -s nullglob
+          XCTESTRUNS=(Products/*.xctestrun)
+          shopt -u nullglob
+          if [ "${#XCTESTRUNS[@]}" -eq 0 ]; then
+            echo "::error::No .xctestrun found in Products"
+            ls -la Products || true
+            exit 1
+          fi
+          XCTESTRUN="${XCTESTRUNS[0]}"
+          echo "Using xctestrun: $XCTESTRUN"
 
           # The simulator is chosen from what the image actually has rather than
           # named here. The device list changes with every Xcode release, so a
@@ -245,15 +304,16 @@ jobs:
                       print(runtime, device["name"], file=sys.stderr)
                       print(device["udid"])
                       raise SystemExit
-          raise SystemExit("no available iPhone simulator")
+          raise SystemExit("no available ${{ matrix.device }} simulator")
           ')
           echo "Testing on: $DEVICE"
+          xcrun simctl shutdown all >/dev/null 2>&1 || true
+          trap 'xcrun simctl shutdown "$DEVICE" >/dev/null 2>&1 || true' EXIT
           xcrun simctl bootstatus "$DEVICE" -b
 
           read -r -a selection <<< "${{ matrix.selection }}"
-          xcodebuild test \
-            -project Vela.xcodeproj \
-            -scheme Vela \
+          xcodebuild test-without-building \
+            -xctestrun "$XCTESTRUN" \
             -destination "platform=iOS Simulator,id=$DEVICE" \
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 180 \
