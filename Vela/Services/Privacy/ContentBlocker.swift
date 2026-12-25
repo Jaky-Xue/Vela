@@ -457,27 +457,27 @@ public final class ContentBlocker {
             ruleCount = prepared.compiled.rules.count; hiddenRuleCount = hidden
             skippedRuleCount = snapshot.skippedCount; loadedAt = snapshot.createdAt
             lastError = nil; onChange?()
-            pruneCaches()
+            await pruneCaches()
             return true
         } catch {
             lastError = error.localizedDescription
             isReady = compiledList != nil
-            pruneCaches()
+            await pruneCaches()
             return false
         }
     }
 
-    private func pruneCaches() {
+    private func pruneCaches() async {
         let config = settings.contentBlocker
         let hashes = Set((config.subscriptions ?? []).flatMap { [$0.cacheHash, $0.previousCacheHash].compactMap { $0 } })
         let cacheDir = self.cacheDirectory
-        Task.detached(priority: .utility) {
+        await Task.detached(priority: .utility) {
             for file in (try? FileManager.default.contentsOfDirectory(at: cacheDir, includingPropertiesForKeys: nil)) ?? [] {
                 let hash = file.deletingPathExtension().lastPathComponent
                 if file.pathExtension == "txt", hash.count == 64,
                    hash.allSatisfy({ $0.isHexDigit }), !hashes.contains(hash) { try? FileManager.default.removeItem(at: file) }
             }
-        }
+        }.value
         let keep = Set([config.activeSnapshot?.identifier, config.previousSnapshot?.identifier].compactMap { $0 })
         store.getAvailableContentRuleListIdentifiers { [weak self] identifiers in
             Task { @MainActor [weak self] in
