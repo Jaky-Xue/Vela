@@ -291,6 +291,11 @@ public final class WebDAVSyncService {
         }
     }
 
+    private struct PreparedSyncMerge: Sendable {
+        let outcome: WebDAVSyncMergeOutcome
+        let encodedUpload: Data?
+    }
+
     private func runMergeLoop(
         transport: any WebDAVSyncTransport,
         scope: WebDAVSyncScope,
@@ -307,7 +312,7 @@ public final class WebDAVSyncService {
 
             // Run JSON decode, SQLite export, merge computation, and JSON encode
             // completely off the main actor so large bookmark/history syncs never stall UI.
-            let prepared: (outcome: WebDAVSyncMergeOutcome, encodedUpload: Data?) = try await Task.detached(priority: .utility) {
+            let prepared: PreparedSyncMerge = try await Task.detached(priority: .utility) { () throws -> PreparedSyncMerge in
                 let remoteSnapshot: WebDAVSyncSnapshot?
                 if let remoteDoc {
                     remoteSnapshot = try WebDAVSyncSnapshot.decode(remoteDoc.data)
@@ -338,7 +343,7 @@ public final class WebDAVSyncService {
                 let encodedUpload = outcome.needsRemoteUpload
                     ? try outcome.mergedSnapshot.encoded()
                     : nil
-                return (outcome, encodedUpload)
+                return PreparedSyncMerge(outcome: outcome, encodedUpload: encodedUpload)
             }.value
 
             let outcome = prepared.outcome

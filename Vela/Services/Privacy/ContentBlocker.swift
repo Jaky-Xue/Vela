@@ -88,6 +88,21 @@ public final class ContentBlocker {
         }
     }
 
+    private struct PreparedTrackingCompile: Sendable {
+        let ruleCount: Int
+        let encoded: String
+        let id: String
+    }
+
+    private struct PreparedPublishCandidate: Sendable {
+        let compiled: AdBlockCompileResult
+        let selectors: [String]
+        let encoded: String
+        let id: String
+        let hidden: Int
+        let valid: Bool
+    }
+
     private func compileTracking(_ level: TrackingProtectionLevel) async {
         guard let text = TrackingProtectionRules.filterList(for: level) else {
             let changed = trackingList != nil
@@ -101,9 +116,9 @@ public final class ContentBlocker {
         }
         let levelRaw = level.rawValue
         let trackingPrefix = Self.trackingIdentifierPrefix
-        let prepared: (ruleCount: Int, encoded: String, id: String)
+        let prepared: PreparedTrackingCompile
         do {
-            prepared = try await Task.detached(priority: .utility) {
+            prepared = try await Task.detached(priority: .utility) { () throws -> PreparedTrackingCompile in
                 let compiled = AdBlockRuleCompiler.compile(filterList: text, includeCosmetic: false)
                 guard compiled.invalidRuleCount == 0, !compiled.rules.isEmpty else {
                     throw FilterError.invalid("跟踪保护规则无效")
@@ -111,7 +126,7 @@ public final class ContentBlocker {
                 let encoded = try AdBlockRuleCompiler.encode(compiled.rules)
                 let id = trackingPrefix + "." + levelRaw + "."
                     + String(Self.hash(Data(encoded.utf8)).prefix(16))
-                return (compiled.rules.count, encoded, id)
+                return PreparedTrackingCompile(ruleCount: compiled.rules.count, encoded: encoded, id: id)
             }.value
         } catch {
             trackingError = error.localizedDescription
@@ -367,7 +382,7 @@ public final class ContentBlocker {
 
             // Read multi-megabyte cached filter files, compile rules, encode up
             // to 45 MB JSON, and compute SHA-256 completely off the main actor.
-            let prepared = try await Task.detached(priority: .utility) {
+            let prepared: PreparedPublishCandidate = try await Task.detached(priority: .utility) { () throws -> PreparedPublishCandidate in
                 var parts = AdBlockBuiltInRules.filterLists.sorted { $0.key < $1.key }
                     .filter { !disabled.contains($0.key) }
                     .map { "! Source: 内置/" + $0.key + "\n" + $0.value }
@@ -385,7 +400,14 @@ public final class ContentBlocker {
                 }
                 let compiled = AdBlockRuleCompiler.compile(filterList: text)
                 guard compiled.invalidRuleCount == 0, compiled.rules.count <= AdBlockCompileResult.webKitRuleLimit else {
-                    return (compiled: compiled, selectors: [String](), encoded: "", id: "", hidden: 0, valid: false)
+                    return PreparedPublishCandidate(
+                        compiled: compiled,
+                        selectors: [],
+                        encoded: "",
+                        id: "",
+                        hidden: 0,
+                        valid: false
+                    )
                 }
                 // WebKit requires a nonempty list even when the user disabled every source.
                 let rules = compiled.rules.isEmpty
@@ -398,7 +420,14 @@ public final class ContentBlocker {
                 }
                 let id = baseIdentifier + ".v2." + Self.hash(Data(encoded.utf8))
                 let hidden = compiled.rules.filter { $0.action.type == "css-display-none" }.count
-                return (compiled: compiled, selectors: selectors, encoded: encoded, id: id, hidden: hidden, valid: true)
+                return PreparedPublishCandidate(
+                    compiled: compiled,
+                    selectors: selectors,
+                    encoded: encoded,
+                    id: id,
+                    hidden: hidden,
+                    valid: true
+                )
             }.value
 
             diagnostics = prepared.compiled.diagnostics

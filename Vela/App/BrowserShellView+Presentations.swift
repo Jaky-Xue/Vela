@@ -13,11 +13,13 @@ import QuickLook
 
 extension BrowserShellView {
     func presentations() -> some View {
-        webOverlayPresentations(
-            dialogPresentations(
-                secondarySheetPresentations(
-                    primarySheetPresentations(
-                        pageToolsPresentation(bookmarksPresentations())
+        modalSyncPresentation(
+            webOverlayPresentations(
+                dialogPresentations(
+                    secondarySheetPresentations(
+                        primarySheetPresentations(
+                            pageToolsPresentation(bookmarksPresentations())
+                        )
                     )
                 )
             )
@@ -389,25 +391,30 @@ extension BrowserShellView {
                 env.webCoordinator.resolveFileUpload(nil)
             }
         }
-        .onAppear {
-            env.overlays.setShellModalPresented(hasBlockingShellModal)
-        }
-        .onChange(of: hasBlockingShellModal) { _, presented in
-            env.overlays.setShellModalPresented(presented)
-        }
+    }
+
+    private func modalSyncPresentation<Content: View>(_ content: Content) -> some View {
+        content
+            .onAppear {
+                env.overlays.setShellModalPresented(hasBlockingShellModal)
+            }
+            .onChange(of: hasBlockingShellModal) { _, presented in
+                env.overlays.setShellModalPresented(presented)
+            }
     }
 
     private var hasBlockingShellModal: Bool {
-        shell.hasPresentedSheet
-            || shell.quickLookDownloadURL != nil
-            || offlineNotice != nil
-            || addressNotice != nil
-            || novelNotice != nil
-            || qrCopyNotice != nil
-            || env.privateAccessNotice != nil
-            || env.persistenceNotice != nil
-            || env.downloads.pendingPrompt(windowId: env.windowId) != nil
-            || env.overlays.externalNavigationNotice != nil
+        if shell.hasPresentedSheet { return true }
+        if shell.quickLookDownloadURL != nil { return true }
+        if offlineNotice != nil { return true }
+        if addressNotice != nil { return true }
+        if novelNotice != nil { return true }
+        if qrCopyNotice != nil { return true }
+        if env.privateAccessNotice != nil { return true }
+        if env.persistenceNotice != nil { return true }
+        if env.downloads.pendingPrompt(windowId: env.windowId) != nil { return true }
+        if env.overlays.externalNavigationNotice != nil { return true }
+        return false
     }
 
     /// The bookmarks surface — presented as a consistent sheet on both iPhone
