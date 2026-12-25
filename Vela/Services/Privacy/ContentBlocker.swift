@@ -99,18 +99,29 @@ public final class ContentBlocker {
             removeStaleTrackingLists(keeping: nil)
             return
         }
-        let compiled = await Task.detached(priority: .utility) {
-            AdBlockRuleCompiler.compile(filterList: text, includeCosmetic: false)
-        }.value
+        let levelRaw = level.rawValue
+        let trackingPrefix = Self.trackingIdentifierPrefix
+        let prepared: (ruleCount: Int, encoded: String, id: String)
+        do {
+            prepared = try await Task.detached(priority: .utility) {
+                let compiled = AdBlockRuleCompiler.compile(filterList: text, includeCosmetic: false)
+                guard compiled.invalidRuleCount == 0, !compiled.rules.isEmpty else {
+                    throw FilterError.invalid("跟踪保护规则无效")
+                }
+                let encoded = try AdBlockRuleCompiler.encode(compiled.rules)
+                let id = trackingPrefix + "." + levelRaw + "."
+                    + String(Self.hash(Data(encoded.utf8)).prefix(16))
+                return (compiled.rules.count, encoded, id)
+            }.value
+        } catch {
+            trackingError = error.localizedDescription
+            return
+        }
         guard !Task.isCancelled else { return }
         do {
-            guard compiled.invalidRuleCount == 0, !compiled.rules.isEmpty else {
-                throw FilterError.invalid("跟踪保护规则无效")
-            }
-            let encoded = try AdBlockRuleCompiler.encode(compiled.rules)
-            let id = Self.trackingIdentifierPrefix + "." + level.rawValue + "."
-                + String(Self.hash(Data(encoded.utf8)).prefix(16))
             let store = self.store
+            let id = prepared.id
+            let encoded = prepared.encoded
             let existing: WKContentRuleList? = await withCheckedContinuation { continuation in
                 store.lookUpContentRuleList(forIdentifier: id) { list, _ in
                     continuation.resume(returning: list)
@@ -125,7 +136,7 @@ public final class ContentBlocker {
             guard !Task.isCancelled else { return }
             guard let list else { throw FilterError.invalid("WebKit 未返回跟踪保护规则") }
             trackingList = list
-            trackingRuleCount = compiled.rules.count
+            trackingRuleCount = prepared.ruleCount
             trackingLevelInForce = level
             trackingError = nil
             onChange?()
@@ -301,11 +312,15 @@ public final class ContentBlocker {
                   response.mimeType?.lowercased() != "text/html", let text = String(data: data, encoding: .utf8) else { throw FilterError.invalid("include 下载失败") }
             return (text, response.url ?? child)
         }
-        try FilterValidation.validate(expanded, limit: FilterValidation.combinedByteLimit)
-        let expandedData = Data(expanded.utf8)
-        let hash = Self.hash(expandedData)
-        try FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
-        try expandedData.write(to: cacheURL(hash), options: .atomic)
+        let cacheDir = self.cacheDirectory
+        let hash = try await Task.detached(priority: .utility) {
+            try FilterValidation.validate(expanded, limit: FilterValidation.combinedByteLimit)
+            let expandedData = Data(expanded.utf8)
+            let hash = Self.hash(expandedData)
+            try FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+            try expandedData.write(to: Self.cacheURL(in: cacheDir, hash: hash), options: .atomic)
+            return hash
+        }.value
         if source.cacheHash != hash { source.previousCacheHash = source.cacheHash }
         source.cacheHash = hash
         source.resolvedURL = response.url?.absoluteString
@@ -315,8 +330,13 @@ public final class ContentBlocker {
         return source
     }
 
-    private func cacheURL(_ hash: String) -> URL { cacheDirectory.appendingPathComponent(hash + ".txt") }
-    private static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+    private func cacheURL(_ hash: String) -> URL { Self.cacheURL(in: cacheDirectory, hash: hash) }
+    nonisolated private static func cacheURL(in directory: URL, hash: String) -> URL {
+        directory.appendingPathComponent(hash + ".txt")
+    }
+    nonisolated private static func hash(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
 
     private func restoreCache() async {
         guard !hasRestoredCache else { return }
@@ -339,37 +359,62 @@ public final class ContentBlocker {
     private func publish(_ proposed: ContentBlockerSettings) async -> Bool {
         await restoreCache()
         do {
+            let cacheDir = self.cacheDirectory
+            let baseIdentifier = Self.identifier
             let disabled = Set(proposed.disabledBuiltIns ?? [])
-            var parts = AdBlockBuiltInRules.filterLists.sorted { $0.key < $1.key }
-                .filter { !disabled.contains($0.key) }.map { "! Source: 内置/" + $0.key + "\n" + $0.value }
-            for source in proposed.subscriptions ?? [] where source.enabled {
-                guard let hash = source.cacheHash else { throw FilterError.invalid("订阅缺少缓存，请先更新") }
-                parts.append("! Source: " + (source.resolvedURL ?? source.url) + "\n" + (try String(contentsOf: cacheURL(hash), encoding: .utf8)))
-            }
-            parts.append("! Source: 自定义\n" + (proposed.customRules ?? ""))
-            let text = parts.joined(separator: "\n")
-            guard text.utf8.count <= FilterValidation.combinedByteLimit else { throw FilterError.invalid("合并规则超过 8 MB 上限") }
-            let compiled = await Task.detached(priority: .utility) {
-                let result = AdBlockRuleCompiler.compile(filterList: text)
-                return result
+            let enabledSubscriptions = (proposed.subscriptions ?? []).filter(\.enabled)
+            let customRules = proposed.customRules ?? ""
+
+            // Read multi-megabyte cached filter files, compile rules, encode up
+            // to 45 MB JSON, and compute SHA-256 completely off the main actor.
+            let prepared = try await Task.detached(priority: .utility) {
+                var parts = AdBlockBuiltInRules.filterLists.sorted { $0.key < $1.key }
+                    .filter { !disabled.contains($0.key) }
+                    .map { "! Source: 内置/" + $0.key + "\n" + $0.value }
+                for source in enabledSubscriptions {
+                    guard let hash = source.cacheHash else {
+                        throw FilterError.invalid("订阅缺少缓存，请先更新")
+                    }
+                    let fileURL = Self.cacheURL(in: cacheDir, hash: hash)
+                    parts.append("! Source: " + (source.resolvedURL ?? source.url) + "\n" + (try String(contentsOf: fileURL, encoding: .utf8)))
+                }
+                parts.append("! Source: 自定义\n" + customRules)
+                let text = parts.joined(separator: "\n")
+                guard text.utf8.count <= FilterValidation.combinedByteLimit else {
+                    throw FilterError.invalid("合并规则超过 8 MB 上限")
+                }
+                let compiled = AdBlockRuleCompiler.compile(filterList: text)
+                guard compiled.invalidRuleCount == 0, compiled.rules.count <= AdBlockCompileResult.webKitRuleLimit else {
+                    return (compiled: compiled, selectors: [String](), encoded: "", id: "", hidden: 0, valid: false)
+                }
+                // WebKit requires a nonempty list even when the user disabled every source.
+                let rules = compiled.rules.isEmpty
+                    ? [ContentBlockerRule(trigger: .init(urlFilter: ".*"), action: .ignorePreviousRules)]
+                    : compiled.rules
+                let selectors = rules.compactMap { $0.action.selector }
+                let encoded = try AdBlockRuleCompiler.encode(rules)
+                guard encoded.utf8.count < 45_000_000 else {
+                    throw FilterError.invalid("编译输出过大")
+                }
+                let id = baseIdentifier + ".v2." + Self.hash(Data(encoded.utf8))
+                let hidden = compiled.rules.filter { $0.action.type == "css-display-none" }.count
+                return (compiled: compiled, selectors: selectors, encoded: encoded, id: id, hidden: hidden, valid: true)
             }.value
-            diagnostics = compiled.diagnostics
-            guard compiled.invalidRuleCount == 0, compiled.rules.count <= AdBlockCompileResult.webKitRuleLimit else {
+
+            diagnostics = prepared.compiled.diagnostics
+            guard prepared.valid else {
                 throw FilterError.invalid("规则无效或超过 WebKit 条数上限；上一版本已保留")
             }
-            // WebKit requires a nonempty list even when the user disabled every source.
-            let rules = compiled.rules.isEmpty ? [ContentBlockerRule(trigger: .init(urlFilter: ".*"), action: .ignorePreviousRules)] : compiled.rules
-            try await CSSSelectorValidation.validate(rules.compactMap { $0.action.selector })
-            let encoded = try AdBlockRuleCompiler.encode(rules)
-            guard encoded.utf8.count < 45_000_000 else { throw FilterError.invalid("编译输出过大") }
-            let id = Self.identifier + ".v2." + Self.hash(Data(encoded.utf8))
+            try await CSSSelectorValidation.validate(prepared.selectors)
+            let id = prepared.id
+            let encoded = prepared.encoded
             let list: WKContentRuleList?
             if compiledList?.identifier == id { list = compiledList }
             else { list = try await store.compileContentRuleList(forIdentifier: id, encodedContentRuleList: encoded) }
             guard let list else { throw FilterError.invalid("WebKit 未返回有效规则") }
-            let hidden = compiled.rules.filter { $0.action.type == "css-display-none" }.count
-            let snapshot = FilterSnapshotInfo(identifier: id, networkCount: compiled.rules.count - hidden,
-                hiddenCount: hidden, skippedCount: compiled.unsupportedRuleCount, createdAt: Date())
+            let hidden = prepared.hidden
+            let snapshot = FilterSnapshotInfo(identifier: id, networkCount: prepared.compiled.rules.count - hidden,
+                hiddenCount: hidden, skippedCount: prepared.compiled.unsupportedRuleCount, createdAt: Date())
             // Only commit source configuration and metadata once WebKit accepted the candidate.
             var committed = proposed
             // Preserve independent switches edited while compilation was in flight.
@@ -380,7 +425,7 @@ public final class ContentBlocker {
             committed.activeSnapshot = snapshot
             settings.updateContentBlocker { $0 = committed }
             compiledList = list; isReady = true
-            ruleCount = compiled.rules.count; hiddenRuleCount = hidden
+            ruleCount = prepared.compiled.rules.count; hiddenRuleCount = hidden
             skippedRuleCount = snapshot.skippedCount; loadedAt = snapshot.createdAt
             lastError = nil; onChange?()
             pruneCaches()
@@ -396,10 +441,13 @@ public final class ContentBlocker {
     private func pruneCaches() {
         let config = settings.contentBlocker
         let hashes = Set((config.subscriptions ?? []).flatMap { [$0.cacheHash, $0.previousCacheHash].compactMap { $0 } })
-        for file in (try? FileManager.default.contentsOfDirectory(at: cacheDirectory, includingPropertiesForKeys: nil)) ?? [] {
-            let hash = file.deletingPathExtension().lastPathComponent
-            if file.pathExtension == "txt", hash.count == 64,
-               hash.allSatisfy({ $0.isHexDigit }), !hashes.contains(hash) { try? FileManager.default.removeItem(at: file) }
+        let cacheDir = self.cacheDirectory
+        Task.detached(priority: .utility) {
+            for file in (try? FileManager.default.contentsOfDirectory(at: cacheDir, includingPropertiesForKeys: nil)) ?? [] {
+                let hash = file.deletingPathExtension().lastPathComponent
+                if file.pathExtension == "txt", hash.count == 64,
+                   hash.allSatisfy({ $0.isHexDigit }), !hashes.contains(hash) { try? FileManager.default.removeItem(at: file) }
+            }
         }
         let keep = Set([config.activeSnapshot?.identifier, config.previousSnapshot?.identifier].compactMap { $0 })
         store.getAvailableContentRuleListIdentifiers { [weak self] identifiers in

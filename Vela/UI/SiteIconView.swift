@@ -73,7 +73,7 @@ struct SiteIconView: View {
         self.persistentCacheKey = persistentCacheKey
         self.refreshToken = refreshToken
         if let persistentCacheKey,
-           let cached = HomeFavoriteIconStore.shared.cachedIcon(forKey: persistentCacheKey) {
+           let cached = HomeFavoriteIconStore.shared.memoryCachedIcon(forKey: persistentCacheKey) {
             _image = State(initialValue: cached.image)
             _hasOpaqueCanvas = State(initialValue: cached.hasOpaqueCanvas)
         } else {
@@ -207,7 +207,7 @@ struct SiteIconView: View {
     /// better picture than its next guess returns.
     private func loadIcon() async {
         if let persistentCacheKey,
-           let cached = HomeFavoriteIconStore.shared.cachedIcon(forKey: persistentCacheKey) {
+           let cached = await HomeFavoriteIconStore.shared.loadCachedIconAsync(forKey: persistentCacheKey) {
             present(cached.image, opaque: cached.hasOpaqueCanvas)
             return
         }

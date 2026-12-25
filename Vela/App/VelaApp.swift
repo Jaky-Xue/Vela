@@ -157,8 +157,10 @@ private struct BrowserWindowRoot: View {
             .onAppear {
                 BrowserActivity.record()
                 applyAppearance()
+                environment.hangMonitor.setForeground(scenePhase == .active)
             }
             .onChange(of: scenePhase) { _, phase in
+                environment.hangMonitor.setForeground(phase == .active)
                 switch phase {
                 case .background:
                     // The vault does not stay open behind a backgrounded app:

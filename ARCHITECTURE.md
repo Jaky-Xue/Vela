@@ -137,11 +137,11 @@ SwiftUI 环境注入。视图不 new 服务。
 `AppServices` 是进程级的组合根：数据库、设置、书签、历史、下载、小说、密码、
 离线页面和命令中心都在这里构造一次，并启动一次（`bootOnce`）。`AppEnvironment`
 是每个窗口的组合根：它持有该窗口的 `TabManager`、`BrowserWebCoordinator`、
-`WebPageOverlays`、`NavigationLog` 和 `TranslationService`，并从 `AppServices`
+`WebPageOverlays`、`NavigationLog` 与 `MainThreadHangMonitor`，并从 `AppServices`
 转发共享服务。`VelaApp` 的 `WindowGroup` 为每个场景建立一个
 `WindowEnvironmentStore`，因此 Stage Manager 里的两个窗口各有自己的标签会话；
 `tab_sessions.window_id` 是这条边界的持久化形式。第一个窗口使用 `window-main`，
-启动时只有它的会话会被恢复，其余窗口 id 在下次启动时清理。
+启动时只有它的会话会被恢复，其余窗口 id 在下次启动时异步清理。
 
 ## 用户脚本
 
@@ -154,19 +154,6 @@ GM 值存储与创建时间。`UserScriptInjector` 把依赖、资源和 API 一
 和 `GM_getTab/saveTab/getTabs` 通过消息桥回到
 `BrowserWebCoordinator`，再用 `__velaUserScriptBridge.resolve` 把结果送回页面。
 `GM_registerMenuCommand` 注册的命令显示在菜单面板的“用户脚本”区。
-
-## 网页翻译
-
-`WebPageScripts.translationSupportScript` 按“叶子块元素”（段落、列表项、标题、
-表格单元等）提取翻译单元，单元带着 `innerHTML` 走请求，所以链接、加粗和其它
-行内标记在译文里保留；写回时先按元素结构逐文本节点替换，结构不一致才回退到整块
-`innerHTML`。原文记录在文本节点上，`显示原文` 是原地恢复，不重新加载文档。
-`TranslationService` 负责识别语言（NaturalLanguage）、按服务商批量上限发送、
-处理 Google 返回的包装元素、以及翻译 MutationObserver 报告的新增内容。
-Google / DeepL / OpenAI 兼容接口、目标语言、自动提示开关和按网站的
-总是/不再翻译规则保存在独立的 `TranslationSettings` 文档中。界面是页面顶部的
-`TranslationBar`，而不是弹窗：检测到外语页面时出现，翻译中显示进度，翻译后可
-显示原文或修改规则。
 
 ## 离线页面
 
@@ -191,16 +178,22 @@ App 因后台事件被唤起时，`VelaAppDelegate` 把
 `pendingScrollRestore`；会话恢复的标签页同样带这个标记。`didFinish` 消费一次标记，
 用 `WebPageScripts.scrollRestoreScript` 在布局稳定后把文档滚回原位置。
 
+## 并发与防卡死约束
+
+- **WebKit 阻塞回调防悬空与呈现队列**：`WebPageOverlays` 通过 `WebKitCompletionBox` 保证 JS `alert`/`confirm`/`prompt`、媒体/传感器权限、文件上传的 `completionHandler` 在任何路径（取消、导航、关页、超时、对象释放）下均恰好调用一次；当外壳已有 Modal Sheet/Alert 展示时，当前页的 WebKit 弹窗自动入队等待关闭后再呈现（最长排队 60 秒自动安全取消），后台标签页请求立即安全拒绝。
+- **Hero 转场与手势兜底**：`BrowserShellView+TabOverview` 的进入/退出 Hero 转场带有基于 generation 的超时看门狗，防止 `tabOverviewHero` 残留锁死全屏点击；全局边缘返回手势使用可取消 Task 并在切页/退后台时立即复位。
+- **重任务与 I/O 离主线程**：TLS 证书校验（`SecTrustEvaluateWithError`）、WebDAV 同步编解码与合并、广告拦截规则读盘/编译/JSON 编码、内置 6MB 用户脚本加载、标签会话常规落盘（防抖异步写）以及首页收藏图标读盘/PNG 编码均在后台执行。
+- **代理与安全 DNS 状态去重**：`AppProxyService` 与 `SecureDnsService` 仅在实际状态变化时更新 `WKWebsiteDataStore.proxyConfigurations` 与广播通知，杜绝双向通知死循环；本地环回监听启动与 CSS 选择器 DOM 校验均带超时保护。
+
 ## 验证
 
 本机没有 Swift 工具链。可编译性由 `.github/workflows/build-ios.yml` 在 macOS
-runner 上验证；单元测试是独立 job。提交前先跑仓库里的结构性检查（大括号/字符串
-平衡），再推送，阅读两个 job 的结果。
+runner 上验证；单元测试是独立 job。提交前先跑仓库里的结构性检查（SQL 静态校验、本地化与语法平衡），再推送，阅读两个 job 的结果。
 
 ## 实现状态
 
-当前源码版本为 4.4 / Build 118，最低 iOS 17；工程最低 Xcode 16，CI 请求 macos-26。更新说明见 `RELEASE_4.4.118.md`。
+当前工程最低 iOS 17、Xcode 16，CI 请求 macos-26-intel。
 下载仍由进程 DownloadService 调度，任务与确认提示记录窗口归属；私密下载还记录会话 UUID。每窗口派生自身私密列表，结束会话仅撤销本窗口本会话，启动时清理旧私密下载。
-数据库建表/补字段/版本更新在同一事务内；迁移失败回滚、未来版本拒绝，不重置原数据。普通/私密标签持久化偏好保留现有行为，不声称私密标签从不落盘。
-NavigationLog 默认关闭，仅记录调用方事件；recordHang 不提供实际检测，没有 MetricKit/MainThreadHangMonitor 或系统崩溃采集。无自动上传。
-既有 CI 的 build 保持 needs: test，iPhone 与 iPad 都成功才打包。工作分支构建，禁止把历史基线或静态检查当作本轮测试通过。以最终 ReleaseReport 为实际结果；UI/真机/Instruments 未验证。
+数据库建表/补字段/版本更新在同一事务内并配置 `PRAGMA busy_timeout = 3000`；迁移失败回滚、未来版本拒绝，不重置原数据。普通/私密标签持久化偏好保留现有行为，不声称私密标签从不落盘。
+`NavigationLog` 默认关闭，仅在内存环形缓冲区记录脱敏事件；`MainThreadHangMonitor` 以 500ms 阈值仅在前台且诊断日志开启时运行，卡顿恢复后调用 `NavigationLog.recordHang`，无落盘、无自动上传。
+既有 CI 的 build 保持 needs: test，iPhone 与 iPad 都成功才打包。工作分支构建，禁止把历史基线或静态检查当作本轮测试通过。

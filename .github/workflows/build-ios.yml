@@ -365,40 +365,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  mirror:
-    name: Mirror legacy CI evidence (${{ matrix.kind }})
-    needs: [test, build]
-    if: always() && (github.ref == 'refs/heads/feature/complete-runtime-motion-3.9.56' || github.ref == 'refs/heads/feature/phase1-shell-boundaries' || github.ref == 'refs/heads/feature/phase2-theme-materials')
-    permissions:
-      contents: write
-      actions: read
-    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - kind: build
-            artifact: Vela-unsigned-ipa
-          - kind: tests-iPhone
-            artifact: test-results-iPhone
-          - kind: tests-iPad
-            artifact: test-results-iPad
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: ${{ matrix.artifact }}
-      - name: Download legacy UI evidence
-        if: matrix.kind != 'build'
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: ui-previews-${{ matrix.kind == 'tests-iPhone' && 'iPhone' || 'iPad' }}
-          path: ui-previews
-      - name: Mirror evidence on a generated branch
-        run: python3 Scripts/publish_ci_bundle.py '${{ matrix.kind }}'
-
   release:
     name: Publish GitHub Release
     needs: build

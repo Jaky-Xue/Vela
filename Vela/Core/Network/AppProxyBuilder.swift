@@ -351,10 +351,32 @@ public final class AppProxyRuntime: @unchecked Sendable {
     private var _dohPolicy: AppProxyDoHPolicy?
     private var _activeCredential: (username: String, password: String)?
     private var _usesUnifiedRelay = false
+    private var _configurationVersion: UInt64 = 0
     private var _recentProxyFailures: [String: RecentProxyFailure] = [:]
     private let failureWindowSeconds: TimeInterval = 15
 
     public init() {}
+
+    /// Monotonic version incremented whenever effective proxy/DoH configurations change.
+    public var configurationVersion: UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return _configurationVersion
+    }
+
+    /// True when an explicit user proxy configuration is currently published.
+    public var hasUserWebProxyConfiguration: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return !_webConfigurations.isEmpty || !_appServiceConfigurations.isEmpty || _activeCredential != nil || _usesUnifiedRelay
+    }
+
+    /// True when a local DoH loopback configuration or policy is currently published.
+    public var hasDoHConfiguration: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return _dohConfiguration != nil || _dohPolicy != nil
+    }
 
     /// Active proxy credentials for `URLAuthenticationChallenge` fallback when
     /// WebKit or URLSession issues an `NSURLAuthenticationMethodHTTPProxy` challenge.
@@ -426,17 +448,29 @@ public final class AppProxyRuntime: @unchecked Sendable {
         usesUnifiedRelay: Bool = false
     ) {
         lock.lock()
+        let wasEmpty = _webConfigurations.isEmpty && _appServiceConfigurations.isEmpty
+            && _activeCredential == nil && !_usesUnifiedRelay
+        let becomesEmpty = webConfigurations.isEmpty && appServiceConfigurations.isEmpty
+            && credential == nil && !usesUnifiedRelay
         _webConfigurations = webConfigurations
         _appServiceConfigurations = appServiceConfigurations
         _activeCredential = credential
         _usesUnifiedRelay = usesUnifiedRelay
+        if !(wasEmpty && becomesEmpty) {
+            _configurationVersion &+= 1
+        }
         lock.unlock()
     }
 
     public func updateDoHConfiguration(_ configuration: ProxyConfiguration?, policy: AppProxyDoHPolicy? = nil) {
         lock.lock()
+        let wasEmpty = _dohConfiguration == nil && _dohPolicy == nil
+        let becomesEmpty = configuration == nil && policy == nil
         _dohConfiguration = configuration
         _dohPolicy = policy
+        if !(wasEmpty && becomesEmpty) {
+            _configurationVersion &+= 1
+        }
         lock.unlock()
     }
 

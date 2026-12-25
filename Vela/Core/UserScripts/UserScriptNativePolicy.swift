@@ -50,23 +50,3 @@ enum UserScriptNativePolicy {
         return path == scope || (path.hasPrefix(scope) && (scope.hasSuffix("/") || path.dropFirst(scope.count).hasPrefix("/")))
     }
 }
-
-/// Cross-origin redirects are declined because inherited Cookie/Authorization
-/// headers must never be forwarded to another origin. Same-origin hops still
-/// have to satisfy @connect. A caller can request an allowed new origin directly.
-final class UserScriptRedirectPolicy: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    let script: InstalledUserScriptState
-    let origin: URL
-    init(script: InstalledUserScriptState, origin: URL) { self.script = script; self.origin = origin }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask,
-                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
-                    completionHandler: @escaping (URLRequest?) -> Void) {
-        guard let source = response.url, let target = request.url,
-              source.scheme == target.scheme, source.host == target.host, source.port == target.port,
-              UserScriptNativePolicy.allowsConnection(to: target, script: script, origin: origin) else {
-            completionHandler(nil); return
-        }
-        completionHandler(request)
-    }
-}

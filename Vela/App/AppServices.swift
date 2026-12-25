@@ -192,6 +192,7 @@ public final class AppServices {
         homeFavorites.migrateFromLegacyHomeStoreIfNeeded(
             bookmarks: bookmarks.bookmarkNodesInTreeOrder()
         )
+        HomeFavoriteIconStore.shared.prewarm(keys: homeFavorites.favorites.map(\.id))
         history.reload()
         downloads.reload()
         // Background URLSession events can arrive before the first window is
@@ -215,7 +216,10 @@ public final class AppServices {
         // window ids are records of a Stage Manager session that no longer
         // exists, and restoring them later would duplicate another window's
         // tabs into the first one.
-        try? tabSessions.removeSessions(except: [TabSessionRepository.defaultWindowId])
+        let sessionsRepo = tabSessions
+        Task.detached(priority: .utility) {
+            try? sessionsRepo.removeSessions(except: [TabSessionRepository.defaultWindowId])
+        }
 
         // The rule list is compiled once; the first pages of the session may
         // be built before it is ready, and the environment re-attaches it when
@@ -242,10 +246,14 @@ public final class AppServices {
         guard let url = Bundle(for: AppServices.self).url(
             forResource: "ImmersiveTranslate.user",
             withExtension: "js"
-        ), let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+        ) else { return }
 
         let service = userScripts
         Task { @MainActor in
+            // Load the ~6 MB bundled script off the main thread before installing.
+            guard let text = await Task.detached(priority: .utility, operation: {
+                try? String(contentsOf: url, encoding: .utf8)
+            }).value else { return }
             let result = await service.install(
                 text: text,
                 source: .file,

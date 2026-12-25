@@ -218,17 +218,6 @@ struct ExternalNavigationSettingsView: View {
         }
     }
 
-    private func policyDescription(_ policy: ExternalNavigationAppOpenPolicy) -> String {
-        switch policy {
-        case .block:
-            return "阻止：拦截第三方 App 协议并将支持的通用链接强制留在 Vela 内打开。"
-        case .ask:
-            return "询问：网页尝试唤起外部 App 或通用链接跳转时弹窗确认，支持记住单个网站。"
-        case .allow:
-            return "允许：允许网页直接唤起已安装的第三方 App；未安装时通用链接自动回退浏览器内打开。"
-        }
-    }
-
     private func policySymbol(for policy: ExternalNavigationAppOpenPolicy) -> String {
         switch policy {
         case .ask: return "questionmark.circle.fill"

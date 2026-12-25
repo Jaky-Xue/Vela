@@ -163,11 +163,28 @@ extension BrowserShellView {
                 }
             }
 
+            shell.tabOverviewWatchdogTask?.cancel()
+            shell.tabOverviewWatchdogTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 900_000_000)
+                guard !Task.isCancelled,
+                      shell.tabOverviewTransitionGeneration == generation,
+                      shell.tabOverviewHero != nil else { return }
+                var recover = Transaction()
+                recover.disablesAnimations = true
+                withTransaction(recover) {
+                    shell.hiddenHeroTabId = nil
+                    shell.tabOverviewHero = nil
+                    shell.tabOverviewChromeOpacity = 1.0
+                }
+            }
+
             withAnimation(BrowserMotion.overviewHero(reduceMotion)) {
                 shell.tabOverviewHero?.isExpandedToTarget = true
                 shell.tabOverviewChromeOpacity = 1.0
             } completion: {
                 guard shell.tabOverviewTransitionGeneration == generation else { return }
+                shell.tabOverviewWatchdogTask?.cancel()
+                shell.tabOverviewWatchdogTask = nil
                 var finishTransaction = Transaction()
                 finishTransaction.disablesAnimations = true
                 withTransaction(finishTransaction) {
@@ -229,6 +246,24 @@ extension BrowserShellView {
             )
         }
 
+        shell.tabOverviewWatchdogTask?.cancel()
+        shell.tabOverviewWatchdogTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_100_000_000)
+            guard !Task.isCancelled,
+                  shell.tabOverviewTransitionGeneration == generation,
+                  shell.tabOverviewHero != nil else { return }
+            var recover = Transaction()
+            recover.disablesAnimations = true
+            withTransaction(recover) {
+                showTabsOverview = false
+                shell.hiddenHeroTabId = nil
+                shell.tabOverviewHero = nil
+                shell.tabOverviewChromeOpacity = 1.0
+                homePreview = nil
+                homePreviewTabId = nil
+            }
+        }
+
         shell.tabOverviewTransitionTask = Task { @MainActor in
             await Task.yield()
             guard shell.tabOverviewTransitionGeneration == generation else { return }
@@ -257,6 +292,8 @@ extension BrowserShellView {
                     shell.tabOverviewHero?.isFadingOut = true
                 } completion: {
                     guard shell.tabOverviewTransitionGeneration == generation else { return }
+                    shell.tabOverviewWatchdogTask?.cancel()
+                    shell.tabOverviewWatchdogTask = nil
                     shell.tabOverviewHero = nil
                 }
             }

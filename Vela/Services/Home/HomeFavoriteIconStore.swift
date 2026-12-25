@@ -16,7 +16,7 @@ import Foundation
 import UIKit
 
 public final class HomeFavoriteIconStore: @unchecked Sendable {
-    public struct CachedIcon {
+    public struct CachedIcon: @unchecked Sendable {
         public let image: UIImage
         public let hasOpaqueCanvas: Bool
     }
@@ -49,6 +49,47 @@ public final class HomeFavoriteIconStore: @unchecked Sendable {
                 .appendingPathComponent("HomeFavoriteIcons", isDirectory: true)
         }
         memoryCache.countLimit = 256
+    }
+
+    /// Memory-only cache lookup for SwiftUI view initialization (zero disk I/O).
+    public func memoryCachedIcon(forKey key: String) -> CachedIcon? {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let fileKey = Self.hashedKey(trimmed)
+        return memoryCache.object(forKey: fileKey as NSString)?.icon
+    }
+
+    /// Loads a cached icon from memory immediately or from disk off the main thread.
+    public func loadCachedIconAsync(forKey key: String) async -> CachedIcon? {
+        if let memory = memoryCachedIcon(forKey: key) {
+            return memory
+        }
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let fileKey = Self.hashedKey(trimmed)
+        lock.lock()
+        let isKnownMissing = missingKeys.contains(fileKey)
+        lock.unlock()
+        if isKnownMissing {
+            return nil
+        }
+        return await withCheckedContinuation { continuation in
+            ioQueue.async { [weak self] in
+                let result = self?.cachedIcon(forKey: trimmed)
+                continuation.resume(returning: result)
+            }
+        }
+    }
+
+    /// Prewarms memory cache for homepage favorite icons off the main thread.
+    public func prewarm(keys: [String]) {
+        guard !keys.isEmpty else { return }
+        ioQueue.async { [weak self] in
+            guard let self else { return }
+            for key in keys {
+                _ = self.cachedIcon(forKey: key)
+            }
+        }
     }
 
     /// Synchronously returns a cached icon from memory or disk if available.
@@ -99,10 +140,10 @@ public final class HomeFavoriteIconStore: @unchecked Sendable {
         missingKeys.remove(fileKey)
         lock.unlock()
 
-        guard let pngData = image.pngData() else { return }
         let targetURL = fileURL(forHashedKey: fileKey)
         let dir = directory
         ioQueue.async {
+            guard let pngData = image.pngData() else { return }
             let fm = FileManager.default
             if !fm.fileExists(atPath: dir.path) {
                 try? fm.createDirectory(at: dir, withIntermediateDirectories: true)

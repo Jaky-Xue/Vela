@@ -297,28 +297,53 @@ public final class WebDAVSyncService {
         deviceId: String,
         now: Date
     ) async throws -> WebDAVSyncMergeOutcome {
+        let bookmarkRepository = self.bookmarkRepository
+        let historyRepository = self.historyRepository
         var attempt = 0
         while true {
             attempt += 1
             let remoteDoc = try await transport.downloadSyncDocument()
-            let remoteSnapshot: WebDAVSyncSnapshot?
-            if let remoteDoc {
-                remoteSnapshot = try WebDAVSyncSnapshot.decode(remoteDoc.data)
-            } else {
-                remoteSnapshot = nil
-            }
+            let favoriteRecords = scope.homeFavorites ? homeFavorites.exportSyncRecords() : []
 
-            let localSnapshot = try buildLocalSnapshot(scope: scope, deviceId: deviceId, now: now)
-            let outcome = WebDAVSyncEngine.merge(
-                local: localSnapshot,
-                remote: remoteSnapshot,
-                scope: scope,
-                deviceId: deviceId,
-                now: now
-            )
+            // Run JSON decode, SQLite export, merge computation, and JSON encode
+            // completely off the main actor so large bookmark/history syncs never stall UI.
+            let prepared: (outcome: WebDAVSyncMergeOutcome, encodedUpload: Data?) = try await Task.detached(priority: .utility) {
+                let remoteSnapshot: WebDAVSyncSnapshot?
+                if let remoteDoc {
+                    remoteSnapshot = try WebDAVSyncSnapshot.decode(remoteDoc.data)
+                } else {
+                    remoteSnapshot = nil
+                }
 
-            if outcome.needsRemoteUpload {
-                let encoded = try outcome.mergedSnapshot.encoded()
+                let bookmarkRecords = scope.bookmarks ? try bookmarkRepository.exportSyncRecords() : []
+                let historyPayload = scope.history
+                    ? try historyRepository.exportSyncPayload()
+                    : (visits: [], tombstones: [])
+
+                let localSnapshot = WebDAVSyncSnapshot(
+                    updatedAt: now,
+                    updatedByDeviceId: deviceId,
+                    bookmarks: bookmarkRecords,
+                    historyVisits: historyPayload.visits,
+                    historyTombstones: historyPayload.tombstones,
+                    homeFavorites: favoriteRecords
+                )
+                let outcome = WebDAVSyncEngine.merge(
+                    local: localSnapshot,
+                    remote: remoteSnapshot,
+                    scope: scope,
+                    deviceId: deviceId,
+                    now: now
+                )
+                let encodedUpload = outcome.needsRemoteUpload
+                    ? try outcome.mergedSnapshot.encoded()
+                    : nil
+                return (outcome, encodedUpload)
+            }.value
+
+            let outcome = prepared.outcome
+
+            if let encoded = prepared.encodedUpload {
                 do {
                     let newETag = try await transport.uploadSyncDocument(encoded, ifMatch: remoteDoc?.etag)
                     settings.updateWebDAVSyncSettings { $0.lastKnownETag = newETag ?? remoteDoc?.etag }
@@ -333,43 +358,31 @@ public final class WebDAVSyncService {
             }
 
             if outcome.needsLocalApply {
-                try applyMergedLocally(outcome.mergedSnapshot, scope: scope)
+                try await applyMergedLocally(outcome.mergedSnapshot, scope: scope)
             }
             return outcome
         }
     }
 
-    private func buildLocalSnapshot(
-        scope: WebDAVSyncScope,
-        deviceId: String,
-        now: Date
-    ) throws -> WebDAVSyncSnapshot {
-        let bookmarkRecords = scope.bookmarks ? try bookmarkRepository.exportSyncRecords() : []
-        let historyPayload = scope.history
-            ? try historyRepository.exportSyncPayload()
-            : (visits: [], tombstones: [])
-        let favoriteRecords = scope.homeFavorites ? homeFavorites.exportSyncRecords() : []
+    private func applyMergedLocally(_ snapshot: WebDAVSyncSnapshot, scope: WebDAVSyncScope) async throws {
+        let bookmarkRepository = self.bookmarkRepository
+        let historyRepository = self.historyRepository
+        try await Task.detached(priority: .utility) {
+            if scope.bookmarks {
+                try bookmarkRepository.applySyncRecords(snapshot.bookmarks)
+            }
+            if scope.history {
+                try historyRepository.applySyncPayload(
+                    visits: snapshot.historyVisits,
+                    tombstones: snapshot.historyTombstones
+                )
+            }
+        }.value
 
-        return WebDAVSyncSnapshot(
-            updatedAt: now,
-            updatedByDeviceId: deviceId,
-            bookmarks: bookmarkRecords,
-            historyVisits: historyPayload.visits,
-            historyTombstones: historyPayload.tombstones,
-            homeFavorites: favoriteRecords
-        )
-    }
-
-    private func applyMergedLocally(_ snapshot: WebDAVSyncSnapshot, scope: WebDAVSyncScope) throws {
         if scope.bookmarks {
-            try bookmarkRepository.applySyncRecords(snapshot.bookmarks)
             bookmarks.reload()
         }
         if scope.history {
-            try historyRepository.applySyncPayload(
-                visits: snapshot.historyVisits,
-                tombstones: snapshot.historyTombstones
-            )
             history.reload()
         }
         if scope.homeFavorites {

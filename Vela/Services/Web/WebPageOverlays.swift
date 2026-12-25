@@ -21,9 +21,57 @@ import Foundation
 import WebKit
 import Observation
 
+/// Guarantees that a WebKit completion/decision handler is invoked exactly once,
+/// even if the owning overlay request is dropped, replaced, or deallocated.
+public final class WebKitCompletionBox<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var handler: ((Value) -> Void)?
+    private let fallbackValue: Value
+
+    public init(fallback: Value, _ handler: @escaping (Value) -> Void) {
+        self.fallbackValue = fallback
+        self.handler = handler
+    }
+
+    public func resolve(_ value: Value) {
+        lock.lock()
+        let callback = handler
+        handler = nil
+        lock.unlock()
+        guard let callback else { return }
+        if Thread.isMainThread {
+            callback(value)
+        } else {
+            DispatchQueue.main.async {
+                callback(value)
+            }
+        }
+    }
+
+    deinit {
+        lock.lock()
+        let callback = handler
+        handler = nil
+        lock.unlock()
+        guard let callback else { return }
+        let fallback = fallbackValue
+        if Thread.isMainThread {
+            callback(fallback)
+        } else {
+            DispatchQueue.main.async {
+                callback(fallback)
+            }
+        }
+    }
+}
+
 @MainActor
 @Observable
 public final class WebPageOverlays {
+    /// Maximum time a queued WebKit prompt waits behind another modal before
+    /// being auto-cancelled so the web content process is never stranded.
+    public static let queuedPromptTimeoutNanoseconds: UInt64 = 60_000_000_000
+
     /// An `alert` / `confirm` / `prompt` a page raised, held until the user
     /// answers the shell's dialog.
     public var javascriptDialog: JavaScriptDialog?
@@ -74,7 +122,181 @@ public final class WebPageOverlays {
     var javascriptConfirmCompletion: ((Bool) -> Void)?
     var javascriptPromptCompletion: ((String?) -> Void)?
 
+    // MARK: - Modal presentation coordination queue
+
+    enum QueuedPromptKind {
+        case javascriptAlert(JavaScriptDialog, WebKitCompletionBox<Void>)
+        case javascriptConfirm(JavaScriptDialog, WebKitCompletionBox<Bool>)
+        case javascriptPrompt(JavaScriptDialog, WebKitCompletionBox<String?>)
+        case permission(SitePermissionRequest)
+        case fileUpload(FileUploadRequest)
+        case externalNavigation(ExternalNavigationRequest)
+
+        var tabId: String {
+            switch self {
+            case let .javascriptAlert(dialog, _),
+                 let .javascriptConfirm(dialog, _),
+                 let .javascriptPrompt(dialog, _):
+                return dialog.tabId
+            case let .permission(request):
+                return request.tabId
+            case let .fileUpload(request):
+                return request.tabId
+            case let .externalNavigation(request):
+                return request.tabId
+            }
+        }
+
+        @MainActor
+        func cancelSafely() {
+            switch self {
+            case let .javascriptAlert(_, box):
+                box.resolve(())
+            case let .javascriptConfirm(_, box):
+                box.resolve(false)
+            case let .javascriptPrompt(_, box):
+                box.resolve(nil)
+            case let .permission(request):
+                request.respond(false)
+            case let .fileUpload(request):
+                request.completionHandler(nil)
+            case let .externalNavigation(request):
+                request.onStayInBrowser?()
+            }
+        }
+    }
+
+    private struct QueuedPromptEntry {
+        let id: UUID
+        let kind: QueuedPromptKind
+        let timeoutTask: Task<Void, Never>
+    }
+
+    /// True while the browser shell is presenting a native modal sheet or alert.
+    /// WebKit prompts wait in `queuedPrompts` until this clears so UIKit never
+    /// drops a blocking WebKit dialog during a concurrent presentation.
+    @ObservationIgnored public private(set) var isShellModalPresented = false
+    @ObservationIgnored private var queuedPrompts: [QueuedPromptEntry] = []
+    @ObservationIgnored private var promoteTask: Task<Void, Never>?
+
+    public var queuedPromptCount: Int { queuedPrompts.count }
+
+    public var hasActiveWebModal: Bool {
+        javascriptDialog != nil
+            || permissionRequest != nil
+            || fileUpload != nil
+            || externalNavigation != nil
+            || elementPick != nil
+            || pendingUserScriptInstall != nil
+    }
+
+    public var canPresentWebModalNow: Bool {
+        !isShellModalPresented && !hasActiveWebModal
+    }
+
     public init() {}
+
+    public func setShellModalPresented(_ presented: Bool) {
+        guard isShellModalPresented != presented else { return }
+        isShellModalPresented = presented
+        if !presented {
+            schedulePromotion()
+        }
+    }
+
+    func presentOrEnqueue(
+        _ kind: QueuedPromptKind,
+        timeoutNanoseconds: UInt64 = WebPageOverlays.queuedPromptTimeoutNanoseconds
+    ) {
+        if canPresentWebModalNow {
+            installImmediately(kind)
+            return
+        }
+        // Cap queue depth to prevent runaway scripts from piling up unbounded prompts.
+        guard queuedPrompts.count < 16 else {
+            kind.cancelSafely()
+            return
+        }
+        let id = UUID()
+        let timeoutTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: timeoutNanoseconds)
+            guard !Task.isCancelled, let self else { return }
+            self.expireQueuedPrompt(id: id)
+        }
+        queuedPrompts.append(QueuedPromptEntry(id: id, kind: kind, timeoutTask: timeoutTask))
+    }
+
+    private func expireQueuedPrompt(id: UUID) {
+        guard let index = queuedPrompts.firstIndex(where: { $0.id == id }) else { return }
+        let removed = queuedPrompts.remove(at: index)
+        removed.timeoutTask.cancel()
+        removed.kind.cancelSafely()
+    }
+
+    func schedulePromotion() {
+        guard !queuedPrompts.isEmpty else { return }
+        promoteTask?.cancel()
+        promoteTask = Task { @MainActor [weak self] in
+            // Yield one turn so UIKit finishes dismissing the outgoing sheet/alert.
+            await Task.yield()
+            guard !Task.isCancelled, let self else { return }
+            self.promoteTask = nil
+            self.promoteNextQueuedPromptIfPossible()
+        }
+    }
+
+    public func promoteNextQueuedPromptIfPossible() {
+        guard canPresentWebModalNow, !queuedPrompts.isEmpty else { return }
+        let next = queuedPrompts.removeFirst()
+        next.timeoutTask.cancel()
+        installImmediately(next.kind)
+    }
+
+    public func cancelQueuedPrompts(forTabId tabId: String) {
+        guard !tabId.isEmpty else { return }
+        var remaining: [QueuedPromptEntry] = []
+        remaining.reserveCapacity(queuedPrompts.count)
+        for entry in queuedPrompts {
+            if entry.kind.tabId == tabId {
+                entry.timeoutTask.cancel()
+                entry.kind.cancelSafely()
+            } else {
+                remaining.append(entry)
+            }
+        }
+        queuedPrompts = remaining
+    }
+
+    public func cancelAllQueuedPrompts() {
+        promoteTask?.cancel()
+        promoteTask = nil
+        let pending = queuedPrompts
+        queuedPrompts.removeAll()
+        for entry in pending {
+            entry.timeoutTask.cancel()
+            entry.kind.cancelSafely()
+        }
+    }
+
+    private func installImmediately(_ kind: QueuedPromptKind) {
+        switch kind {
+        case let .javascriptAlert(dialog, box):
+            javascriptDialog = dialog
+            javascriptAlertCompletion = { box.resolve(()) }
+        case let .javascriptConfirm(dialog, box):
+            javascriptDialog = dialog
+            javascriptConfirmCompletion = { box.resolve($0) }
+        case let .javascriptPrompt(dialog, box):
+            javascriptDialog = dialog
+            javascriptPromptCompletion = { box.resolve($0) }
+        case let .permission(request):
+            permissionRequest = request
+        case let .fileUpload(request):
+            fileUpload = request
+        case let .externalNavigation(request):
+            externalNavigation = request
+        }
+    }
 }
 
 // MARK: - Overlay values
@@ -175,8 +397,19 @@ public struct SitePermissionRequest: Identifiable {
 /// A file upload holding the completion handler the page is blocked on.
 public struct FileUploadRequest: Identifiable {
     public let id = UUID()
+    public var tabId: String = ""
     public var allowsMultipleSelection: Bool
     public var completionHandler: ([URL]?) -> Void
+
+    public init(
+        tabId: String = "",
+        allowsMultipleSelection: Bool,
+        completionHandler: @escaping ([URL]?) -> Void
+    ) {
+        self.tabId = tabId
+        self.allowsMultipleSelection = allowsMultipleSelection
+        self.completionHandler = completionHandler
+    }
 }
 
 /// What the element picker reported for a tap.

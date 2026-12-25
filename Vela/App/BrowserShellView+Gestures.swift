@@ -138,12 +138,21 @@ extension BrowserShellView {
         // A brisk flick past 24 pt commits just like a steady pull past the arm mark.
         let shouldComplete = translation >= threshold || (translation > 24 && velocity > 420)
 
+        shell.swipeBackGeneration &+= 1
+        let generation = shell.swipeBackGeneration
+        shell.swipeBackTask?.cancel()
+
         guard shouldComplete, let committedTarget else {
             withAnimation(BrowserMotion.settle(reduceMotion)) {
                 swipeBackTranslation = 0
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
-                guard !isSwipeBackTracking, !isSwipeBackCompleting, swipeBackTranslation <= 0.5 else { return }
+            shell.swipeBackTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 280_000_000)
+                guard !Task.isCancelled,
+                      shell.swipeBackGeneration == generation,
+                      !isSwipeBackTracking,
+                      !isSwipeBackCompleting,
+                      swipeBackTranslation <= 0.5 else { return }
                 swipeBackActiveTarget = nil
                 swipeBackTouchY = nil
             }
@@ -156,8 +165,17 @@ extension BrowserShellView {
             isSwipeBackCompleting = true
         }
 
-        let actionDelay: TimeInterval = reduceMotion ? 0 : 0.055
-        DispatchQueue.main.asyncAfter(deadline: .now() + actionDelay) {
+        let actionDelayNs: UInt64 = reduceMotion ? 0 : 55_000_000
+        let settleDelayNs: UInt64 = reduceMotion ? 0 : 110_000_000
+        shell.swipeBackTask = Task { @MainActor in
+            if actionDelayNs > 0 {
+                try? await Task.sleep(nanoseconds: actionDelayNs)
+            }
+            guard !Task.isCancelled, shell.swipeBackGeneration == generation else {
+                finishSwipeBackReset(animated: false)
+                return
+            }
+
             if committedTarget.appliesToBaseContent, activeTab?.id != swipedTabId {
                 finishSwipeBackReset(animated: false)
                 return
@@ -165,10 +183,14 @@ extension BrowserShellView {
 
             handleEdgeSwipeBack(target: committedTarget)
 
-            let settleDelay: TimeInterval = reduceMotion ? 0 : 0.11
-            DispatchQueue.main.asyncAfter(deadline: .now() + settleDelay) {
-                finishSwipeBackReset(animated: !reduceMotion)
+            if settleDelayNs > 0 {
+                try? await Task.sleep(nanoseconds: settleDelayNs)
             }
+            guard !Task.isCancelled, shell.swipeBackGeneration == generation else {
+                finishSwipeBackReset(animated: false)
+                return
+            }
+            finishSwipeBackReset(animated: !reduceMotion)
         }
     }
 
@@ -176,11 +198,19 @@ extension BrowserShellView {
         guard isSwipeBackTracking else { return }
         isSwipeBackTracking = false
         swipeBackArmed = false
+        shell.swipeBackGeneration &+= 1
+        let generation = shell.swipeBackGeneration
+        shell.swipeBackTask?.cancel()
         withAnimation(BrowserMotion.settle(reduceMotion)) {
             swipeBackTranslation = 0
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
-            guard !isSwipeBackTracking, !isSwipeBackCompleting, swipeBackTranslation <= 0.5 else { return }
+        shell.swipeBackTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 280_000_000)
+            guard !Task.isCancelled,
+                  shell.swipeBackGeneration == generation,
+                  !isSwipeBackTracking,
+                  !isSwipeBackCompleting,
+                  swipeBackTranslation <= 0.5 else { return }
             swipeBackActiveTarget = nil
             swipeBackTouchY = nil
         }
@@ -188,12 +218,17 @@ extension BrowserShellView {
 
     private func finishSwipeBackReset(animated: Bool) {
         if animated {
+            let generation = shell.swipeBackGeneration
             withAnimation(BrowserMotion.settle(reduceMotion)) {
                 swipeBackTranslation = 0
                 isSwipeBackCompleting = false
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
-                guard !isSwipeBackTracking, !isSwipeBackCompleting else { return }
+            shell.swipeBackTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 240_000_000)
+                guard !Task.isCancelled,
+                      shell.swipeBackGeneration == generation,
+                      !isSwipeBackTracking,
+                      !isSwipeBackCompleting else { return }
                 swipeBackActiveTarget = nil
                 swipeBackTouchY = nil
             }
@@ -201,10 +236,7 @@ extension BrowserShellView {
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
-                swipeBackTranslation = 0
-                isSwipeBackCompleting = false
-                swipeBackActiveTarget = nil
-                swipeBackTouchY = nil
+                shell.resetSwipeBackImmediately()
             }
         }
     }

@@ -122,6 +122,9 @@ final class ShellState {
     @ObservationIgnored var tabOverviewCardFrames: [String: CGRect] = [:]
     /// In-flight task driving Hero snapshot preparation or teardown.
     @ObservationIgnored var tabOverviewTransitionTask: Task<Void, Never>?
+    /// Safety watchdog guaranteeing `tabOverviewHero` can never remain stuck
+    /// non-nil (which disables root hit-testing) if SwiftUI drops a completion.
+    @ObservationIgnored var tabOverviewWatchdogTask: Task<Void, Never>?
     /// Monotonic generation token invalidating stale Hero completion callbacks.
     @ObservationIgnored var tabOverviewTransitionGeneration: Int = 0
 
@@ -129,6 +132,8 @@ final class ShellState {
         tabOverviewTransitionGeneration &+= 1
         tabOverviewTransitionTask?.cancel()
         tabOverviewTransitionTask = nil
+        tabOverviewWatchdogTask?.cancel()
+        tabOverviewWatchdogTask = nil
         tabOverviewHero = nil
         hiddenHeroTabId = nil
         tabOverviewChromeOpacity = 1.0
@@ -209,6 +214,22 @@ final class ShellState {
     var isSwipeBackCompleting = false
     /// Whether the drag has passed the distance that commits the back action.
     var swipeBackArmed = false
+    /// Cancellable task coordinating edge-swipe completion and state reset.
+    @ObservationIgnored var swipeBackTask: Task<Void, Never>?
+    /// Monotonic token invalidating stale swipe-back reset callbacks.
+    @ObservationIgnored var swipeBackGeneration: Int = 0
+
+    func resetSwipeBackImmediately() {
+        swipeBackGeneration &+= 1
+        swipeBackTask?.cancel()
+        swipeBackTask = nil
+        isSwipeBackTracking = false
+        isSwipeBackCompleting = false
+        swipeBackArmed = false
+        swipeBackTranslation = 0
+        swipeBackActiveTarget = nil
+        swipeBackTouchY = nil
+    }
 
     init() {}
 

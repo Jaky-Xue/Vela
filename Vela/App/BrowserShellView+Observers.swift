@@ -70,7 +70,10 @@ extension BrowserShellView {
     /// The observers that follow the active document.
     var shellTabObservers: some View {
         shellInteractions
-        .onChange(of: tabManager.activeTabId) { _, _ in
+        .onChange(of: tabManager.activeTabId) { oldId, _ in
+            if !oldId.isEmpty {
+                env.webCoordinator.cancelPendingPrompts(forTabId: oldId)
+            }
             handleActiveTabChanged()
         }
         .onChange(of: env.privateNovelSessionGeneration) { _, generation in
@@ -205,12 +208,14 @@ extension BrowserShellView {
     /// The shell state that belongs to the tab on screen, not to the window.
     func handleActiveTabChanged() {
         // A swipe belongs to the page it started on.
-        isSwipeBackTracking = false
-        swipeBackArmed = false
         if !isSwipeBackCompleting {
-            swipeBackTranslation = 0
-            swipeBackActiveTarget = nil
-            swipeBackTouchY = nil
+            shell.resetSwipeBackImmediately()
+        } else {
+            isSwipeBackTracking = false
+            swipeBackArmed = false
+        }
+        if shell.tabOverviewHero?.direction == .entering {
+            shell.resetTabOverviewTransition()
         }
         showFindBar = false
         findQuery = ""
@@ -241,6 +246,9 @@ extension BrowserShellView {
     @MainActor
     func handleScenePhaseChanged(_ phase: ScenePhase) {
         env.commands.setActive(owner: env.windowId, active: phase == .active)
+        if phase == .background {
+            shell.resetSwipeBackImmediately()
+        }
         guard phase == .background, showTabsOverview || shell.tabOverviewHero != nil else { return }
         shell.resetTabOverviewTransition()
         homePreview = nil

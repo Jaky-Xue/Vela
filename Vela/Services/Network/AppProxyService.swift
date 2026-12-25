@@ -23,8 +23,18 @@ public final class AppProxyService {
     private let keychain: KeychainStore
     private let runtime: AppProxyRuntime
     private let isExternalProxyActive: @Sendable () -> Bool
+    private struct AppliedProxySnapshot: Equatable {
+        let profileId: String
+        let profileUpdatedAt: Date
+        let applyToAppServices: Bool
+        let overrideExternalProxy: Bool
+        let dohEnabled: Bool
+        let usesDirectNative: Bool
+    }
+
     private var relayServer: LocalAppProxyServer?
     private var applyTask: Task<Void, Never>?
+    private var lastAppliedSnapshot: AppliedProxySnapshot?
     @ObservationIgnored private let secureDnsObserver = NotificationObserverToken()
     @ObservationIgnored private let externalProxyObserver = NotificationObserverToken()
 
@@ -191,6 +201,27 @@ public final class AppProxyService {
         }
         isPausedForExternalProxy = false
 
+        let dohEnabled = (runtime.dohPolicy != nil)
+        let needsRelay = AppProxyBuilder.requiresLocalRelay(for: profile, dohEnabled: dohEnabled)
+        let desiredSnapshot = AppliedProxySnapshot(
+            profileId: profile.id,
+            profileUpdatedAt: profile.updatedAt,
+            applyToAppServices: current.applyToAppServices,
+            overrideExternalProxy: current.overrideExternalProxy,
+            dohEnabled: dohEnabled,
+            usesDirectNative: !needsRelay
+        )
+        let alreadyAppliedAndLive: Bool = {
+            guard lastAppliedSnapshot == desiredSnapshot else { return false }
+            if !needsRelay {
+                return isUsingDirectNativeProxy && runtime.hasUserWebProxyConfiguration
+            }
+            return relayServer?.isRunning == true && isRelayRunning && runtime.hasUserWebProxyConfiguration
+        }()
+        if alreadyAppliedAndLive {
+            return
+        }
+
         let pass = password(forProfileId: profile.id)
         do {
             try AppProxyBuilder.validate(profile, password: pass)
@@ -200,8 +231,6 @@ public final class AppProxyService {
             return
         }
 
-        let dohEnabled = (runtime.dohPolicy != nil)
-        let needsRelay = AppProxyBuilder.requiresLocalRelay(for: profile, dohEnabled: dohEnabled)
         let directCredential: (username: String, password: String)? = {
             guard profile.requiresAuth else { return nil }
             let user = profile.username.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -223,6 +252,7 @@ public final class AppProxyService {
                 let nativeConfig = try AppProxyBuilder.makeConfiguration(for: profile, password: pass, forProbe: false)
                 isUsingDirectNativeProxy = true
                 relayError = nil
+                lastAppliedSnapshot = desiredSnapshot
                 runtime.resetProxyFailures()
                 runtime.update(
                     webConfigurations: [nativeConfig],
@@ -233,6 +263,7 @@ public final class AppProxyService {
                 syncWebKitDataStores()
                 return
             } catch {
+                lastAppliedSnapshot = nil
                 relayError = error.localizedDescription
                 stopRelayAndUnbind(preserveError: true)
                 return
@@ -248,6 +279,7 @@ public final class AppProxyService {
             existingServer.updatePolicy(policy, disconnectActiveSessions: true)
             runtime.resetProxyFailures()
             if let relayConfig = existingServer.makeProxyConfiguration() {
+                lastAppliedSnapshot = desiredSnapshot
                 publishRelayConfiguration(
                     relayConfig,
                     applyToAppServices: current.applyToAppServices,
@@ -294,6 +326,7 @@ public final class AppProxyService {
                 let boundPort = try await server.start()
                 guard !Task.isCancelled else { return }
                 if let relayConfig = server.makeProxyConfiguration() {
+                    self.lastAppliedSnapshot = desiredSnapshot
                     self.publishRelayConfiguration(
                         relayConfig,
                         applyToAppServices: applyToAppServices,
@@ -303,6 +336,7 @@ public final class AppProxyService {
                 }
             } catch {
                 guard !Task.isCancelled else { return }
+                self.lastAppliedSnapshot = nil
                 self.isRelayRunning = false
                 self.listeningPort = nil
                 self.relayError = error.localizedDescription
@@ -352,6 +386,7 @@ public final class AppProxyService {
     }
 
     private func handleRelayDropped(error: Error) {
+        lastAppliedSnapshot = nil
         isRelayRunning = false
         isUsingDirectNativeProxy = false
         listeningPort = nil
@@ -365,6 +400,12 @@ public final class AppProxyService {
     private func stopRelayAndUnbind(preserveError: Bool = false) {
         applyTask?.cancel()
         applyTask = nil
+        let hadActiveState = relayServer != nil
+            || isRelayRunning
+            || isUsingDirectNativeProxy
+            || listeningPort != nil
+            || runtime.hasUserWebProxyConfiguration
+        lastAppliedSnapshot = nil
         relayServer?.stop()
         relayServer = nil
         isRelayRunning = false
@@ -381,7 +422,9 @@ public final class AppProxyService {
             credential: nil,
             usesUnifiedRelay: false
         )
-        syncWebKitDataStores()
+        if hadActiveState {
+            syncWebKitDataStores()
+        }
     }
 
     private func syncWebKitDataStores() {
@@ -455,6 +498,7 @@ public final class AppProxyService {
             }
         }
         profileLatencies.removeValue(forKey: normalized.id)
+        lastAppliedSnapshot = nil
         applyCurrentProxy()
     }
 

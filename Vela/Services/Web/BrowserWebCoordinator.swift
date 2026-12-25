@@ -98,6 +98,7 @@ public final class BrowserWebCoordinator: NSObject {
     @ObservationIgnored private let userScriptValueObserver = UserScriptValueObserver()
     @ObservationIgnored let userScriptPolicyObserver = UserScriptValueObserver()
     @ObservationIgnored private let proxyObserver = NotificationObserverToken()
+    @ObservationIgnored private var lastAppliedProxyConfigVersion: UInt64?
 
     /// What is known about the navigation each live web view is running.
     ///
@@ -237,6 +238,7 @@ public final class BrowserWebCoordinator: NSObject {
     /// timeout; the GM tab state and menu commands belong to the document and
     /// are meaningless without it.
     func cleanupClosedTab(_ tab: BrowserTabState) {
+        cancelPendingPrompts(forTabId: tab.id)
         pendingAppLinkReloads.removeValue(forKey: tab.id)
         httpsUpgradeOrigins.removeValue(forKey: tab.id)
         let prefix = "\(tab.id)|"
@@ -549,13 +551,13 @@ public final class BrowserWebCoordinator: NSObject {
                 )
             }
         case .ask:
-            overlays.externalNavigation = ExternalNavigationRequest(
+            overlays.presentOrEnqueue(.externalNavigation(ExternalNavigationRequest(
                 url: url,
                 sourceHost: host,
                 sourceURL: sourceURL,
                 isUniversalLink: false,
                 tabId: tab.id
-            )
+            )))
         }
     }
 
@@ -714,6 +716,7 @@ public final class BrowserWebCoordinator: NSObject {
     public func confirmExternalNavigation(allow: Bool, remember: Bool) {
         guard let request = overlays.externalNavigation else { return }
         overlays.externalNavigation = nil
+        defer { overlays.schedulePromotion() }
 
         let isPrivate = tabManager?.tab(id: request.tabId)?.privacyMode == .private
         let rememberHost = request.sourceHost.isEmpty ? (request.url.host ?? "") : request.sourceHost
@@ -800,6 +803,72 @@ extension BrowserWebCoordinator: BrowserWebViewConfigurationProviding {
         WKUserScript(source: WebPageScripts.historyApiBridge, injectionTime: .atDocumentStart, forMainFrameOnly: true),
         WKUserScript(source: WebPageScripts.fullscreenBridge, injectionTime: .atDocumentStart, forMainFrameOnly: false)
     ]
+    private static let dntUserScript = WKUserScript(
+        source: """
+        (function () {
+          try {
+            Object.defineProperty(navigator, 'doNotTrack', {
+              get: function () { return '1'; },
+              configurable: true
+            });
+          } catch (_e) {}
+        })();
+        """,
+        injectionTime: .atDocumentStart,
+        forMainFrameOnly: false
+    )
+    private static let forcedZoomScripts = [
+        WKUserScript(source: WebPageScripts.gestureZoomViewportScript(enabled: true), injectionTime: .atDocumentStart, forMainFrameOnly: true),
+        WKUserScript(source: WebPageScripts.gestureZoomViewportScript(enabled: true), injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+    ]
+    private static let desktopViewportUserScript = WKUserScript(
+        source: WebPageScripts.desktopViewportScript,
+        injectionTime: .atDocumentEnd,
+        forMainFrameOnly: true
+    )
+    private static let scrollReporterUserScript = WKUserScript(
+        source: WebPageScripts.scrollReporter,
+        injectionTime: .atDocumentEnd,
+        forMainFrameOnly: true
+    )
+    private static let pageBackgroundReporterUserScript = WKUserScript(
+        source: WebPageScripts.pageBackgroundReporter,
+        injectionTime: .atDocumentEnd,
+        forMainFrameOnly: true
+    )
+    private static let elementPickerUserScript = WKUserScript(
+        source: WebPageScripts.elementPickerScript,
+        injectionTime: .atDocumentEnd,
+        forMainFrameOnly: true
+    )
+    private static let manualHideBootstrapSource = """
+    (function(){
+      window.__velaManualDocument = typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g,function(c){return (Number(c)^crypto.getRandomValues(new Uint8Array(1))[0]&15>>Number(c)/4).toString(16);});
+      window.__velaApplyManualCSS = function(selectors) {
+        var css=(selectors||[]).filter(function(selector){try{document.querySelector(selector);return true;}catch(_){return false;}}).map(function(selector){return selector+' {display:none!important;}';}).join('\\n');
+        var apply=function(){
+          if(!document.documentElement) return false;
+          var style=document.getElementById('\(BrowserWebCoordinator.manualHideStyleIdentifier)');
+          if(!style){style=document.createElement('style');style.id='\(BrowserWebCoordinator.manualHideStyleIdentifier)';document.documentElement.appendChild(style);}
+          style.textContent=css;return true;
+        };
+        if(!apply()){var observer=new MutationObserver(function(){if(apply())observer.disconnect();});observer.observe(document,{childList:true,subtree:true});}
+      };
+      window.webkit.messageHandlers.velaManualStyle.postMessage({token:window.__velaManualDocument});
+    })();
+    """
+    private static let manualHideMainFrameScript = WKUserScript(
+        source: manualHideBootstrapSource,
+        injectionTime: .atDocumentStart,
+        forMainFrameOnly: true,
+        in: .defaultClient
+    )
+    private static let manualHideAllFramesScript = WKUserScript(
+        source: manualHideBootstrapSource,
+        injectionTime: .atDocumentStart,
+        forMainFrameOnly: false,
+        in: .defaultClient
+    )
 
     /// Attaches every page script a navigation needs: the browser's own
     /// bridges, the cosmetic filter for this host, and the user scripts that
@@ -833,23 +902,7 @@ extension BrowserWebCoordinator: BrowserWebViewConfigurationProviding {
         }
 
         if settings.preferences.webSecurity.sendDoNotTrack {
-            let dntScript = """
-            (function () {
-              try {
-                Object.defineProperty(navigator, 'doNotTrack', {
-                  get: function () { return '1'; },
-                  configurable: true
-                });
-              } catch (_e) {}
-            })();
-            """
-            controller.addUserScript(
-                WKUserScript(
-                    source: dntScript,
-                    injectionTime: .atDocumentStart,
-                    forMainFrameOnly: false
-                )
-            )
+            controller.addUserScript(Self.dntUserScript)
         }
 
         // Limit each bridge to the frames where its work is needed.
@@ -864,14 +917,8 @@ extension BrowserWebCoordinator: BrowserWebViewConfigurationProviding {
         if settings.preferences.allowsPinchZoom {
             // Remove the page's own zoom lock before and after its markup is
             // parsed: the viewport meta usually arrives with the document.
-            for time in [WKUserScriptInjectionTime.atDocumentStart, .atDocumentEnd] {
-                controller.addUserScript(
-                    WKUserScript(
-                        source: WebPageScripts.gestureZoomViewportScript(enabled: true),
-                        injectionTime: time,
-                        forMainFrameOnly: true
-                    )
-                )
+            for script in Self.forcedZoomScripts {
+                controller.addUserScript(script)
             }
         }
         // The layout this page is about to be given. The desktop viewport
@@ -889,71 +936,29 @@ extension BrowserWebCoordinator: BrowserWebViewConfigurationProviding {
             // Document end, once the site's own viewport declaration has been
             // parsed. The script re-checks on DOMContentLoaded and load for a
             // meta a site adds later.
-            controller.addUserScript(
-                WKUserScript(
-                    source: WebPageScripts.desktopViewportScript,
-                    injectionTime: .atDocumentEnd,
-                    forMainFrameOnly: true
-                )
-            )
+            controller.addUserScript(Self.desktopViewportUserScript)
         }
         // Main frame only: the toolbar reacts to the page scrolling, and a
         // frame scrolling inside the page is not the page scrolling. The
         // report also crosses the bridge, so a frame's report was both wrong
         // and a message the host had to reject.
-        controller.addUserScript(
-            WKUserScript(
-                source: WebPageScripts.scrollReporter,
-                injectionTime: .atDocumentEnd,
-                forMainFrameOnly: true
-            )
-        )
+        controller.addUserScript(Self.scrollReporterUserScript)
         // The page ends above the command bar, so the strip the bar sits in is
         // painted by the shell. This is what tells it which colour the page
         // itself uses there.
-        controller.addUserScript(
-            WKUserScript(
-                source: WebPageScripts.pageBackgroundReporter,
-                injectionTime: .atDocumentEnd,
-                forMainFrameOnly: true
-            )
-        )
+        controller.addUserScript(Self.pageBackgroundReporterUserScript)
         // The top document keeps the bridge so a newly picked element can be
         // hidden immediately. Frames only need it when manual rules exist at
         // all. The default empty rule set otherwise causes a native round trip
         // and a JavaScript evaluation for every iframe on every page.
         manualHideFrames = manualHideFrames.filter { !$0.key.hasPrefix(tab.id + "|") }
-        let manualBootstrap = """
-        (function(){
-          window.__velaManualDocument = typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g,function(c){return (Number(c)^crypto.getRandomValues(new Uint8Array(1))[0]&15>>Number(c)/4).toString(16);});
-          window.__velaApplyManualCSS = function(selectors) {
-            var css=(selectors||[]).filter(function(selector){try{document.querySelector(selector);return true;}catch(_){return false;}}).map(function(selector){return selector+' {display:none!important;}';}).join('\\n');
-            var apply=function(){
-              if(!document.documentElement) return false;
-              var style=document.getElementById('\(Self.manualHideStyleIdentifier)');
-              if(!style){style=document.createElement('style');style.id='\(Self.manualHideStyleIdentifier)';document.documentElement.appendChild(style);}
-              style.textContent=css;return true;
-            };
-            if(!apply()){var observer=new MutationObserver(function(){if(apply())observer.disconnect();});observer.observe(document,{childList:true,subtree:true});}
-          };
-          window.webkit.messageHandlers.velaManualStyle.postMessage({token:window.__velaManualDocument});
-        })();
-        """
-        controller.addUserScript(WKUserScript(
-            source: manualBootstrap,
-            injectionTime: .atDocumentStart,
-            forMainFrameOnly: settings.manualElementHide.sites.allSatisfy { $0.rules.isEmpty },
-            in: .defaultClient
-        ))
+        let manualMainFrameOnly = settings.manualElementHide.sites.allSatisfy { $0.rules.isEmpty }
+        controller.addUserScript(
+            manualMainFrameOnly ? Self.manualHideMainFrameScript : Self.manualHideAllFramesScript
+        )
 
         if overlays.isElementPickerArmed {
-            controller.addUserScript(
-                WKUserScript(
-                    source: WebPageScripts.elementPickerScript,
-                    injectionTime: .atDocumentEnd,
-                    forMainFrameOnly: true
-                )
-            )
+            controller.addUserScript(Self.elementPickerUserScript)
         }
 
         for (key, world) in userScriptWorlds where key.hasPrefix(tab.id + "|") {
@@ -1035,6 +1040,9 @@ extension BrowserWebCoordinator: BrowserWebViewConfigurationProviding {
     }
 
     private func syncProxyToPrivateDataStore() {
+        let version = AppProxyRuntime.shared.configurationVersion
+        if lastAppliedProxyConfigVersion == version { return }
+        lastAppliedProxyConfigVersion = version
         let configs = AppProxyRuntime.shared.webConfigurations
         WKWebsiteDataStore.default().proxyConfigurations = configs
         sharedPrivateDataStore?.proxyConfigurations = configs

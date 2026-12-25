@@ -306,6 +306,7 @@ extension BrowserShellView {
                 if value == nil {
                     env.webCoordinator.disarmElementPicker(in: activeWebView)
                     env.overlays.elementPick = nil
+                    env.overlays.promoteNextQueuedPromptIfPossible()
                 }
             }
         )) { pick in
@@ -315,6 +316,7 @@ extension BrowserShellView {
                 onCancel: {
                     env.webCoordinator.disarmElementPicker(in: activeWebView)
                     env.overlays.elementPick = nil
+                    env.overlays.promoteNextQueuedPromptIfPossible()
                 }
             )
             .environment(env)
@@ -326,11 +328,13 @@ extension BrowserShellView {
             set: { value in
                 if value == nil {
                     env.overlays.pendingUserScriptInstall = nil
+                    env.overlays.promoteNextQueuedPromptIfPossible()
                 }
             }
         )) { request in
             UserScriptInstallPromptView(request: request) {
                 env.overlays.pendingUserScriptInstall = nil
+                env.overlays.promoteNextQueuedPromptIfPossible()
             }
             .environment(env)
             .browserAmbientSheet()
@@ -385,10 +389,25 @@ extension BrowserShellView {
                 env.webCoordinator.resolveFileUpload(nil)
             }
         }
-        // A sheet's content changing state (a section opening, a row
-        // arriving) uses the softer sheet curve rather than each screen
-        // picking its own spring.
-        .animation(BrowserMotion.sheet(reduceMotion), value: shell.overlays)
+        .onAppear {
+            env.overlays.setShellModalPresented(hasBlockingShellModal)
+        }
+        .onChange(of: hasBlockingShellModal) { _, presented in
+            env.overlays.setShellModalPresented(presented)
+        }
+    }
+
+    private var hasBlockingShellModal: Bool {
+        shell.hasPresentedSheet
+            || shell.quickLookDownloadURL != nil
+            || offlineNotice != nil
+            || addressNotice != nil
+            || novelNotice != nil
+            || qrCopyNotice != nil
+            || env.privateAccessNotice != nil
+            || env.persistenceNotice != nil
+            || env.downloads.pendingPrompt(windowId: env.windowId) != nil
+            || env.overlays.externalNavigationNotice != nil
     }
 
     /// The bookmarks surface — presented as a consistent sheet on both iPhone

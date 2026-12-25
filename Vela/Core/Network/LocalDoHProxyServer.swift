@@ -143,6 +143,23 @@ public final class LocalDoHProxyServer: @unchecked Sendable {
 
         return try await withCheckedThrowingContinuation { continuation in
             let gate = OneShotFlag()
+            let startupTimeout = DispatchWorkItem { [weak self, weak newListener] in
+                guard gate.tryClaim() else { return }
+                newListener?.stateUpdateHandler = nil
+                newListener?.newConnectionHandler = nil
+                newListener?.cancel()
+                if let self, let newListener {
+                    self.stateLock.lock()
+                    if self.listener === newListener {
+                        self.running = false
+                        self.currentPort = nil
+                        self.listener = nil
+                    }
+                    self.stateLock.unlock()
+                }
+                continuation.resume(throwing: ServerError.listenerFailed("本地 DoH 监听启动超时"))
+            }
+            queue.asyncAfter(deadline: .now() + 5.0, execute: startupTimeout)
 
             newListener.stateUpdateHandler = { [weak self, weak newListener] state in
                 guard let self, let newListener else { return }
@@ -150,6 +167,7 @@ public final class LocalDoHProxyServer: @unchecked Sendable {
                 case .ready:
                     let boundPort = newListener.port?.rawValue ?? 0
                     let shouldResume = gate.tryClaim()
+                    if shouldResume { startupTimeout.cancel() }
 
                     if boundPort > 0 {
                         self.stateLock.lock()
@@ -178,6 +196,7 @@ public final class LocalDoHProxyServer: @unchecked Sendable {
                     self.stateLock.unlock()
 
                     if gate.tryClaim() {
+                        startupTimeout.cancel()
                         continuation.resume(throwing: ServerError.listenerFailed(error.localizedDescription))
                     } else {
                         failureCallback?(error)
@@ -193,7 +212,24 @@ public final class LocalDoHProxyServer: @unchecked Sendable {
                     self.stateLock.unlock()
 
                     if gate.tryClaim() {
+                        startupTimeout.cancel()
                         continuation.resume(throwing: ServerError.failedToBindPort)
+                    }
+
+                case let .waiting(error):
+                    self.stateLock.lock()
+                    let wasRunning = (self.listener === newListener && self.running)
+                    if wasRunning {
+                        self.running = false
+                        self.currentPort = nil
+                        self.listener = nil
+                    }
+                    let failureCallback = self.onListenerFailure
+                    self.stateLock.unlock()
+
+                    if wasRunning {
+                        newListener.cancel()
+                        failureCallback?(error)
                     }
 
                 default:

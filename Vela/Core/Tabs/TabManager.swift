@@ -85,6 +85,13 @@ public final class TabManager {
 
     private let configurationProvider: BrowserWebViewConfigurationProviding
     private let sessionRepository: TabSessionRepository?
+    /// Dedicated utility queue for debounced off-main session persistence so
+    /// tab mutations and page finishes never contend for SQLite on the main thread.
+    @ObservationIgnored private let sessionWriteQueue = DispatchQueue(
+        label: "org.vela.browser.tab-session-writer",
+        qos: .utility
+    )
+    @ObservationIgnored private var pendingSessionSaveTask: Task<Void, Never>?
     /// The `window_id` this manager's tabs are stored under.
     ///
     /// A Stage Manager window gets its own manager and its own id, so opening
@@ -195,7 +202,7 @@ public final class TabManager {
         tab.isHome = true
         tab.isLoading = false
         tab.estimatedProgress = 0
-        persistSession()
+        schedulePersistSession()
     }
 
     /// The tab-owned half of returning from home to the page it kept.
@@ -409,7 +416,7 @@ public final class TabManager {
         if activate || singleTabOnly {
             activateTab(id: tab.id)
         }
-        persistSession()
+        schedulePersistSession()
         return tab
     }
 
@@ -539,7 +546,7 @@ public final class TabManager {
         if activate || singleTabOnly {
             activateTab(id: tab.id)
         }
-        persistSession()
+        schedulePersistSession()
         return tab
     }
 
@@ -685,25 +692,6 @@ public final class TabManager {
         return tab.committedUrl.isEmpty
     }
 
-    /// Materialises and loads a cold tab's web view for live mini-window
-    /// rendering inside the tab overview without changing `activeTabId`.
-    @discardableResult
-    public func wakeWebViewForMiniWindow(tabId: String) -> WKWebView? {
-        guard let tab = tab(id: tabId), !tab.isHome else { return nil }
-        let webView = ensureWebView(for: tab)
-        if shouldFetchPage(for: tab, webView: webView) {
-            if let url = URL(string: tab.url) {
-                load(url: url, in: tab)
-            } else {
-                tab.isHome = true
-                tab.loadState = .idle
-            }
-        }
-        touchActivationOrder(tabId)
-        enforceLiveWebViewCap(keepingTabId: tabId)
-        return webView
-    }
-
     /// Moves the active tab by `offset` in the strip.
     public func switchTab(by offset: Int) {
         guard tabs.count > 1, let index = tabs.firstIndex(where: { $0.id == activeTabId }) else { return }
@@ -810,20 +798,26 @@ public final class TabManager {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) { [weak self] in
                 guard let self else { return }
                 if let record {
-                    try? self.sessionRepository?.recordClosed(record)
+                    let repo = self.sessionRepository
+                    self.sessionWriteQueue.async {
+                        try? repo?.recordClosed(record)
+                    }
                 }
                 self.destroyWebView(for: id)
-                self.persistSession()
+                self.schedulePersistSession()
             }
         } else {
             if let record = closedRecordToPersist {
-                try? sessionRepository?.recordClosed(record)
+                let repo = sessionRepository
+                sessionWriteQueue.async {
+                    try? repo?.recordClosed(record)
+                }
             }
             destroyWebView(for: id)
             if let nextActiveId {
                 activateTab(id: nextActiveId)
             }
-            persistSession()
+            schedulePersistSession()
         }
     }
 
@@ -861,7 +855,7 @@ public final class TabManager {
         } else {
             activeTabId = ""
         }
-        persistSession()
+        schedulePersistSession()
     }
 
     /// Reopens the most recently closed tab.
@@ -894,7 +888,7 @@ public final class TabManager {
         guard tabs.indices.contains(fromIndex), tabs.indices.contains(toIndex) else { return }
         let tab = tabs.remove(at: fromIndex)
         tabs.insert(tab, at: min(toIndex, tabs.count))
-        persistSession()
+        schedulePersistSession()
     }
 
     /// Pins or unpins a tab.
@@ -906,7 +900,7 @@ public final class TabManager {
         let pinnedTabs = tabs.filter(\.pinned)
         let unpinnedTabs = tabs.filter { !$0.pinned }
         tabs = pinnedTabs + unpinnedTabs
-        persistSession()
+        schedulePersistSession()
     }
 
     // MARK: - Web view ownership
@@ -1348,7 +1342,43 @@ public final class TabManager {
     /// fire-and-forget: a session save must never block a navigation.
     public private(set) var sessionSaveError: String?
 
+    /// Coalesces frequent tab/navigation mutations and writes the snapshot off
+    /// the main actor so rapid page finishes and tab edits never block UI frames.
+    public func schedulePersistSession() {
+        guard persistsSession, sessionRepository != nil else { return }
+        pendingSessionSaveTask?.cancel()
+        pendingSessionSaveTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled, let self, self.persistsSession,
+                  let repo = self.sessionRepository else { return }
+            self.pendingSessionSaveTask = nil
+            let snapshot = BrowserSessionSnapshot(
+                tabs: self.tabs.map(\.record),
+                activeTabId: self.activeTabId,
+                tabSequence: self.tabs.count
+            )
+            let windowId = self.windowId
+            self.sessionWriteQueue.async { [weak self] in
+                do {
+                    try repo.saveSession(snapshot, windowId: windowId)
+                    Task { @MainActor [weak self] in
+                        self?.sessionSaveError = nil
+                    }
+                } catch {
+                    let message = error.localizedDescription
+                    Task { @MainActor [weak self] in
+                        self?.sessionSaveError = message
+                    }
+                }
+            }
+        }
+    }
+
+    /// Immediately flushes the current tab session synchronously (used on app
+    /// backgrounding, private session termination, and direct persistence checks).
     public func persistSession() {
+        pendingSessionSaveTask?.cancel()
+        pendingSessionSaveTask = nil
         guard persistsSession, let sessionRepository else { return }
         let snapshot = BrowserSessionSnapshot(
             tabs: tabs.map(\.record),

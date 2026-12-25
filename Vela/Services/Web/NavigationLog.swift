@@ -217,8 +217,8 @@ public final class NavigationLog {
         }
     }
 
-    /// Stores a caller-reported stall. This method does not detect hangs.
-    /// Production diagnostics are disabled; no MetricKit subscriber or watchdog is installed.
+    /// Records a main-thread stall observed by `MainThreadHangMonitor` (or a
+    /// caller/test). Stored only in the redacted in-memory ring buffer.
     public func recordHang(
         durationMs: Int,
         tabId: String,

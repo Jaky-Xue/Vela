@@ -11,6 +11,10 @@ import Security
 import UIKit
 import WebKit
 
+private struct UncheckedTrustBox: @unchecked Sendable {
+    let trust: SecTrust
+}
+
 // MARK: - Navigation delegate
 
 extension BrowserWebCoordinator: WKNavigationDelegate {
@@ -314,7 +318,7 @@ extension BrowserWebCoordinator: WKNavigationDelegate {
                     return .cancel
 
                 case .ask:
-                    overlays.externalNavigation = ExternalNavigationRequest(
+                    overlays.presentOrEnqueue(.externalNavigation(ExternalNavigationRequest(
                         url: url,
                         sourceHost: url.host ?? sourceHost,
                         sourceURL: sourceURL,
@@ -324,7 +328,7 @@ extension BrowserWebCoordinator: WKNavigationDelegate {
                             guard let self, let webView, self.tab(for: webView)?.id == tab.id else { return }
                             self.rewriteAppLink(url, in: webView, tab: tab, type: typeName)
                         }
-                    )
+                    )))
                     return .cancel
                 }
             } else {
@@ -609,10 +613,10 @@ extension BrowserWebCoordinator: WKNavigationDelegate {
         // web view left marked as fullscreen would keep the keyboard away from
         // every field it has.
         fullscreenMediaWebViews.remove(webView)
-        // A permission sheet belongs to the document that asked. Navigating
-        // away without answering leaves WebKit or the page bridge blocked
-        // forever, so a start retires it as a denial.
-        cancelPendingPermission(tabId: tab.id)
+        // Prompts belong to the document that asked. Navigating away without
+        // answering leaves WebKit or the page bridge blocked forever, so a
+        // start retires all active and queued prompts for this tab safely.
+        cancelPendingPrompts(forTabId: tab.id)
         // The commands close over the document that registered them; the
         // document is being replaced.
         overlays.userScriptMenuCommands.removeAll { $0.tabId == tab.id }
@@ -768,7 +772,7 @@ extension BrowserWebCoordinator: WKNavigationDelegate {
             if self.tabManager?.activeTabId != tab.id {
                 self.tabManager?.capturePreview(for: tab.id)
             }
-            self.tabManager?.persistSession()
+            self.tabManager?.schedulePersistSession()
         }
     }
 
@@ -874,14 +878,20 @@ extension BrowserWebCoordinator: WKNavigationDelegate {
             return
         }
 
+        let trustBox = UncheckedTrustBox(trust: trust)
         Task { @MainActor in
             let refuseInvalid = self.settings.preferences.webSecurity.refuseInvalidCertificates
             guard refuseInvalid else {
                 completionHandler(.performDefaultHandling, nil)
                 return
             }
-            var error: CFError?
-            if SecTrustEvaluateWithError(trust, &error) {
+            // SecTrustEvaluateWithError can perform synchronous OCSP/CRL network
+            // fetches and must never execute on the main thread.
+            let trusted = await Task.detached(priority: .userInitiated) {
+                var error: CFError?
+                return SecTrustEvaluateWithError(trustBox.trust, &error)
+            }.value
+            if trusted {
                 completionHandler(.performDefaultHandling, nil)
             } else {
                 completionHandler(.cancelAuthenticationChallenge, nil)

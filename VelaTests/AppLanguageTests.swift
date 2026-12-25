@@ -3,7 +3,7 @@
 //  VelaTests
 //
 //  Unit tests for instant in-app language switching, `AppleLanguages` sync,
-//  RTL/LTR layout direction, and overview adjacent-close / mini-window wake.
+//  RTL/LTR layout direction, and overview adjacent-close behavior.
 //
 
 import SwiftUI
@@ -125,53 +125,5 @@ final class AppLanguageTests: XCTestCase {
         // Closing the rightmost tab falls back to its left neighbour (`newest`).
         manager.closeTab(id: oldest.id, preferAdjacent: true)
         XCTAssertEqual(manager.activeTabId, newest.id)
-    }
-
-    func testWakeWebViewForMiniWindowMaterialisesColdTabWithoutStealingActiveTab() {
-        let manager = TabManager(configurationProvider: MiniWindowStubProvider())
-        let snapshot = BrowserSessionSnapshot(
-            tabs: [
-                TabRecord(
-                    id: "tab-1",
-                    profileId: browserMainProfileId,
-                    title: "One",
-                    url: "https://one.example",
-                    isHome: false,
-                    lastActiveAt: Date(),
-                    pinned: false,
-                    privacyMode: .regular,
-                    dataScope: .profilePersistent,
-                    openSource: .restore,
-                    lastGoodUrl: "",
-                    lastGoodTitle: "",
-                    scrollOffsetY: 0
-                ),
-                TabRecord(
-                    id: "tab-2",
-                    profileId: browserMainProfileId,
-                    title: "Two",
-                    url: "https://two.example",
-                    isHome: false,
-                    lastActiveAt: Date(),
-                    pinned: false,
-                    privacyMode: .regular,
-                    dataScope: .profilePersistent,
-                    openSource: .restore,
-                    lastGoodUrl: "",
-                    lastGoodTitle: "",
-                    scrollOffsetY: 0
-                )
-            ],
-            activeTabId: "tab-1",
-            tabSequence: 2
-        )
-
-        manager.restoreSession(snapshot)
-        XCTAssertNil(manager.webView(for: "tab-2"))
-
-        let woken = manager.wakeWebViewForMiniWindow(tabId: "tab-2")
-        XCTAssertNotNil(woken)
-        XCTAssertNotNil(manager.webView(for: "tab-2"))
-        XCTAssertEqual(manager.activeTabId, "tab-1")
     }
 }

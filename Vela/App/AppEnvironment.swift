@@ -35,6 +35,9 @@ public final class AppEnvironment {
     public let overlays: WebPageOverlays
     public let webCoordinator: BrowserWebCoordinator
     public let tabManager: TabManager
+    /// Lightweight foreground main-thread stall detector (500 ms threshold),
+    /// active only when `navigationLog.settings.enabled` is true.
+    @ObservationIgnored public let hangMonitor: MainThreadHangMonitor
     /// The private session's novel shelf, created on demand and dropped when
     /// the session ends. It runs on its own in-memory database, so nothing it
     /// writes can reach the regular novel tables.
@@ -86,6 +89,24 @@ public final class AppEnvironment {
             sessionRepository: services.tabSessions,
             windowId: windowId
         )
+        let weakCoordinator = coordinator
+        let weakTabManager = self.tabManager
+        self.hangMonitor = MainThreadHangMonitor(
+            thresholdMs: MainThreadHangMonitor.defaultThresholdMs
+        ) { [weak weakCoordinator, weak weakTabManager] durationMs in
+            Task { @MainActor [weak weakCoordinator, weak weakTabManager] in
+                guard let coordinator = weakCoordinator else { return }
+                let tab = weakTabManager?.activeTab
+                coordinator.navigationLog.recordHang(
+                    durationMs: durationMs,
+                    tabId: tab?.id ?? "",
+                    navigationSerial: tab?.navigationSerial ?? 0,
+                    phase: tab?.loadState ?? .idle,
+                    url: tab?.url ?? ""
+                )
+            }
+        }
+        self.hangMonitor.setEnabled(navigationLog.settings.enabled)
         coordinator.downloadWindowId = windowId
         coordinator.downloadPrivateSessionId = privateDownloadSessionId
         services.downloads.beginPrivateSession(windowId: windowId, sessionId: privateDownloadSessionId)
@@ -135,6 +156,12 @@ public final class AppEnvironment {
     public var webdavSync: WebDAVSyncService { services.webdavSync }
     public var commands: BrowserCommandCenter { services.commands }
     public var startupError: String? { services.startupError }
+
+    /// Enables or disables in-memory navigation & main-thread hang diagnostics.
+    public func setDiagnosticsEnabled(_ enabled: Bool) {
+        webCoordinator.navigationLog.settings.enabled = enabled
+        hangMonitor.setEnabled(enabled)
+    }
 
     // MARK: - Window startup
 

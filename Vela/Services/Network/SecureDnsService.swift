@@ -175,8 +175,12 @@ public final class SecureDnsService {
         // modes so local DoH never breaks Fake-IP or slows overseas traffic.
         let externalActive = isSystemVPNActive()
         if externalActive {
+            let alreadyPaused = isPausedForSystemVPN && !isPausedForAppProxy
             isPausedForSystemVPN = true
             isPausedForAppProxy = false
+            if alreadyPaused && server == nil && !isProxyRunning && !runtime.hasDoHConfiguration {
+                return
+            }
             stopServerAndUnbind()
             return
         }
@@ -184,8 +188,12 @@ public final class SecureDnsService {
         // Priority 2: Yield when in-app proxy is actively enabled so remote
         // proxy DNS is used directly without spawning a competing local relay.
         if settings.proxySettings.isEffectivelyEnabled {
+            let alreadyPaused = isPausedForAppProxy && !isPausedForSystemVPN
             isPausedForSystemVPN = false
             isPausedForAppProxy = true
+            if alreadyPaused && server == nil && !isProxyRunning && !runtime.hasDoHConfiguration {
+                return
+            }
             stopServerAndUnbind()
             return
         }
@@ -286,14 +294,20 @@ public final class SecureDnsService {
     private func stopServerAndUnbind() {
         applyTask?.cancel()
         applyTask = nil
+        let hadActiveState = server != nil
+            || isProxyRunning
+            || listeningPort != nil
+            || runtime.hasDoHConfiguration
         server?.stop()
         server = nil
         isProxyRunning = false
         listeningPort = nil
         lastError = nil
-        runtime.updateDoHConfiguration(nil)
+        runtime.updateDoHConfiguration(nil, policy: nil)
         dnsRuntime.reset()
-        syncWebKitDataStores()
+        if hadActiveState {
+            syncWebKitDataStores()
+        }
     }
 
     private func publishProxyConfiguration(

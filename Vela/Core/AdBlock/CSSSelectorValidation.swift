@@ -18,12 +18,34 @@ final class CSSSelectorValidation: NSObject, WKNavigationDelegate {
         web.navigationDelegate = self
     }
 
+    @MainActor
+    private final class SelectorEvalGate {
+        private var continuation: CheckedContinuation<[String], Error>?
+
+        init(_ continuation: CheckedContinuation<[String], Error>) {
+            self.continuation = continuation
+        }
+
+        func resume(with result: Result<[String], Error>) {
+            guard let continuation else { return }
+            self.continuation = nil
+            continuation.resume(with: result)
+        }
+    }
+
     static func validate(_ selectors: [String]) async throws {
         let pending = Set(selectors).subtracting(accepted).sorted()
         guard !pending.isEmpty else { return }
         let validator = CSSSelectorValidation()
         try await validator.load()
         let invalid: [String] = try await withCheckedThrowingContinuation { continuation in
+            let gate = SelectorEvalGate(continuation)
+            let evalTimeout = Task { @MainActor [weak validator] in
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                guard !Task.isCancelled else { return }
+                validator?.web.stopLoading()
+                gate.resume(with: .failure(URLError(.timedOut)))
+            }
             validator.web.callAsyncJavaScript("""
                 var invalid = [];
                 for (var selector of selectors) {
@@ -32,9 +54,12 @@ final class CSSSelectorValidation: NSObject, WKNavigationDelegate {
                 }
                 return invalid;
                 """, arguments: ["selectors": pending], in: nil, in: .defaultClient) { result in
+                    evalTimeout.cancel()
                     switch result {
-                    case let .success(value): continuation.resume(returning: value as? [String] ?? ["无法验证选择器"])
-                    case let .failure(error): continuation.resume(throwing: error)
+                    case let .success(value):
+                        gate.resume(with: .success(value as? [String] ?? ["无法验证选择器"]))
+                    case let .failure(error):
+                        gate.resume(with: .failure(error))
                     }
                 }
         }

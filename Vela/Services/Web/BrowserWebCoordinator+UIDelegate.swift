@@ -120,19 +120,24 @@ extension BrowserWebCoordinator: WKUIDelegate {
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping () -> Void
     ) {
+        let box = WebKitCompletionBox(fallback: (), completionHandler)
         Task { @MainActor in
-            retirePendingDialog()
-            self.overlays.javascriptDialog = JavaScriptDialog(
+            let tabId = self.tab(for: webView)?.id ?? ""
+            if !tabId.isEmpty, let activeId = self.tabManager?.activeTabId, !activeId.isEmpty, tabId != activeId {
+                box.resolve(())
+                return
+            }
+            let dialog = JavaScriptDialog(
                 kind: .alert,
                 message: message,
                 defaultText: "",
                 fromUserScript: false,
-                tabId: self.tab(for: webView)?.id ?? ""
+                tabId: tabId
             )
-            // The pending value is only consumed by the UI, so the completion
-            // handler is deferred until the user dismisses it. WebKit blocks the
-            // page on this handler, which is the intended `alert()` behaviour.
-            self.overlays.javascriptAlertCompletion = completionHandler
+            if self.overlays.javascriptDialog != nil {
+                self.retirePendingDialog()
+            }
+            self.overlays.presentOrEnqueue(.javascriptAlert(dialog, box))
         }
     }
 
@@ -142,16 +147,24 @@ extension BrowserWebCoordinator: WKUIDelegate {
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping (Bool) -> Void
     ) {
+        let box = WebKitCompletionBox(fallback: false, completionHandler)
         Task { @MainActor in
-            retirePendingDialog()
-            self.overlays.javascriptDialog = JavaScriptDialog(
+            let tabId = self.tab(for: webView)?.id ?? ""
+            if !tabId.isEmpty, let activeId = self.tabManager?.activeTabId, !activeId.isEmpty, tabId != activeId {
+                box.resolve(false)
+                return
+            }
+            let dialog = JavaScriptDialog(
                 kind: .confirm,
                 message: message,
                 defaultText: "",
                 fromUserScript: false,
-                tabId: self.tab(for: webView)?.id ?? ""
+                tabId: tabId
             )
-            self.overlays.javascriptConfirmCompletion = completionHandler
+            if self.overlays.javascriptDialog != nil {
+                self.retirePendingDialog()
+            }
+            self.overlays.presentOrEnqueue(.javascriptConfirm(dialog, box))
         }
     }
 
@@ -162,16 +175,24 @@ extension BrowserWebCoordinator: WKUIDelegate {
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping (String?) -> Void
     ) {
+        let box = WebKitCompletionBox<String?>(fallback: nil, completionHandler)
         Task { @MainActor in
-            retirePendingDialog()
-            self.overlays.javascriptDialog = JavaScriptDialog(
+            let tabId = self.tab(for: webView)?.id ?? ""
+            if !tabId.isEmpty, let activeId = self.tabManager?.activeTabId, !activeId.isEmpty, tabId != activeId {
+                box.resolve(nil)
+                return
+            }
+            let dialog = JavaScriptDialog(
                 kind: .prompt,
                 message: prompt,
                 defaultText: defaultText ?? "",
                 fromUserScript: false,
-                tabId: self.tab(for: webView)?.id ?? ""
+                tabId: tabId
             )
-            self.overlays.javascriptPromptCompletion = completionHandler
+            if self.overlays.javascriptDialog != nil {
+                self.retirePendingDialog()
+            }
+            self.overlays.presentOrEnqueue(.javascriptPrompt(dialog, box))
         }
     }
 
@@ -200,6 +221,7 @@ extension BrowserWebCoordinator: WKUIDelegate {
         type: WKMediaCaptureType,
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
+        let box = WebKitCompletionBox(fallback: WKPermissionDecision.deny, decisionHandler)
         Task { @MainActor in
             let kinds: [SitePermissionKind]
             switch type {
@@ -216,7 +238,7 @@ extension BrowserWebCoordinator: WKUIDelegate {
                 pageTitle: tab?.title ?? "",
                 tabId: tab?.id ?? ""
             ) { allowed in
-                decisionHandler(allowed ? .grant : .deny)
+                box.resolve(allowed ? .grant : .deny)
             }
         }
     }
@@ -228,6 +250,7 @@ extension BrowserWebCoordinator: WKUIDelegate {
         initiatedByFrame frame: WKFrameInfo,
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
+        let box = WebKitCompletionBox(fallback: WKPermissionDecision.deny, decisionHandler)
         Task { @MainActor in
             let tab = self.tab(for: webView)
             self.requestPermission(
@@ -237,7 +260,7 @@ extension BrowserWebCoordinator: WKUIDelegate {
                 pageTitle: tab?.title ?? "",
                 tabId: tab?.id ?? ""
             ) { allowed in
-                decisionHandler(allowed ? .grant : .deny)
+                box.resolve(allowed ? .grant : .deny)
             }
         }
     }
@@ -278,9 +301,11 @@ extension BrowserWebCoordinator: WKUIDelegate {
                 }
             }
             request.respond(false)
+            overlays.schedulePromotion()
             return
         }
 
+        overlays.schedulePromotion()
         Task { @MainActor [weak self] in
             guard let self else {
                 request.respond(false)
@@ -446,7 +471,8 @@ extension BrowserWebCoordinator: WKUIDelegate {
 
         let askKind = resolved.first(where: { $0.rule == .ask })?.kind ?? ordered[0]
         let currentOSStatus = systemPermissions.status(for: askKind)
-        overlays.permissionRequest = SitePermissionRequest(
+        let guardedRespond = WebKitCompletionBox(fallback: false, respond)
+        let request = SitePermissionRequest(
             tabId: tabId,
             host: host,
             pageURL: pageURL,
@@ -455,8 +481,9 @@ extension BrowserWebCoordinator: WKUIDelegate {
             coveredKinds: ordered,
             isPrivate: isPrivate,
             systemStatus: currentOSStatus,
-            respond: respond
+            respond: { guardedRespond.resolve($0) }
         )
+        overlays.presentOrEnqueue(.permission(request))
     }
 
     @MainActor
@@ -586,11 +613,19 @@ extension BrowserWebCoordinator: WKUIDelegate {
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping ([URL]?) -> Void
     ) {
+        let box = WebKitCompletionBox<[URL]?>(fallback: nil, completionHandler)
         Task { @MainActor in
-            self.overlays.fileUpload = FileUploadRequest(
+            let tabId = self.tab(for: webView)?.id ?? ""
+            if !tabId.isEmpty, let activeId = self.tabManager?.activeTabId, !activeId.isEmpty, tabId != activeId {
+                box.resolve(nil)
+                return
+            }
+            let request = FileUploadRequest(
+                tabId: tabId,
                 allowsMultipleSelection: parameters.allowsMultipleSelection,
-                completionHandler: completionHandler
+                completionHandler: { box.resolve($0) }
             )
+            self.overlays.presentOrEnqueue(.fileUpload(request))
         }
     }
 
@@ -618,15 +653,19 @@ extension BrowserWebCoordinator {
 
         switch dialog.kind {
         case .alert:
-            overlays.javascriptAlertCompletion?()
+            let completion = overlays.javascriptAlertCompletion
             overlays.javascriptAlertCompletion = nil
+            completion?()
         case .confirm:
-            overlays.javascriptConfirmCompletion?(confirmed)
+            let completion = overlays.javascriptConfirmCompletion
             overlays.javascriptConfirmCompletion = nil
+            completion?(confirmed)
         case .prompt:
-            overlays.javascriptPromptCompletion?(text)
+            let completion = overlays.javascriptPromptCompletion
             overlays.javascriptPromptCompletion = nil
+            completion?(text)
         }
+        overlays.schedulePromotion()
     }
 
     /// Resolves the pending file upload.
@@ -637,7 +676,27 @@ extension BrowserWebCoordinator {
     /// a question nobody can answer.
     public func resolveFileUpload(_ urls: [URL]?) {
         guard let request = overlays.fileUpload else { return }
-        defer { overlays.fileUpload = nil }
+        overlays.fileUpload = nil
         request.completionHandler(urls)
+        overlays.schedulePromotion()
+    }
+
+    /// Retires every active and queued blocking WebKit prompt belonging to `tabId`.
+    /// Called on tab navigation, tab close, or tab switch so no WebKit completion
+    /// handler is ever stranded.
+    public func cancelPendingPrompts(forTabId tabId: String) {
+        guard !tabId.isEmpty else { return }
+        overlays.cancelQueuedPrompts(forTabId: tabId)
+        cancelPendingPermission(tabId: tabId)
+        if overlays.javascriptDialog?.tabId == tabId {
+            resolveJavaScriptDialog(confirmed: false, text: nil)
+        }
+        if overlays.fileUpload?.tabId == tabId {
+            resolveFileUpload(nil)
+        }
+        if overlays.externalNavigation?.tabId == tabId {
+            overlays.externalNavigation = nil
+            overlays.schedulePromotion()
+        }
     }
 }
